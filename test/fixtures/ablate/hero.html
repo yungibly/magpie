@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Made-up section with known decisions</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0 }
+  body { font: 16px/1.6 sans-serif; color: #2b2118; background: #fff }
+  .intro { background: #f3e9d8; padding-block: 150px 40px }
+  .in { width: 1160px; margin: 0 auto }
+  h1 {
+    max-width: 900px;
+    font-weight: 300;
+    font-size: 64px;
+    line-height: 1.02;
+    letter-spacing: -0.03em;
+  }
+  h1 span { color: #b08a55 }
+  .go { display: inline-block; margin-top: 28px; padding: 6px 14px; border-radius: 0; background: #8a2b12; color: #fff; text-decoration: none }
+  .split { display: grid; grid-template-columns: 2fr 1fr; gap: 60px; margin-top: 72px }
+  .row { border-top: 1px solid #c9b594; padding: 14px 0; height: 64px; list-style: none }
+  .note { align-self: start; border-radius: 28px; padding: 40px; background: #fffaf0; box-shadow: 0 2px 0 #c9b594, 0 30px 60px -20px rgb(138 43 18 / .45) }
+  .note b { display: block; font-size: 13px; text-transform: uppercase; letter-spacing: .14em }
+  .plain { letter-spacing: normal }
+</style>
+<section class="intro" data-ref-root>
+  <div class="in">
+    <h1>Bread is slow. <span>We start the dough on Monday and it is ready when it is ready.</span></h1>
+    <a class="go" href="#x">See this week</a>
+    <div class="split">
+      <ul>
+        <li class="row">Rye with caraway, two kilos</li>
+        <li class="row">Plain white, one kilo</li>
+        <li class="row">Oat and honey, half a kilo</li>
+        <li class="row">Seeded rolls, a dozen</li>
+      </ul>
+      <div class="note"><b>Oven hours</b><p>The oven is lit from five until noon and cools down after that.</p></div>
+    </div>
+  </div>
+</section>
+</html>
