@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Made-up panel: a disc lies under the line ends, and every second line steps in</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { background: #dfe6e2; font: 16px/1.5 sans-serif }
+  .panel {
+    position: relative;
+    display: grid;
+    align-items: center;
+    height: 660px;
+    margin: 40px;
+    padding: 40px 7%;
+    overflow: hidden;
+    background: #fbfaf4;
+  }
+  .panel::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #f2784b;
+  }
+  h1 { position: relative; font-size: min(84px, 9vw); font-weight: 400; line-height: 1.2; color: #10312b }
+  .line { display: block; white-space: nowrap }
+  .line:nth-child(even) { margin-left: 5% }
+</style>
+<section class="panel" data-ref-root>
+  <h1>
+    <span class="line">The ferry to Ostrel</span>
+    <span class="line">leaves at a quarter</span>
+    <span class="line">past nine, bring</span>
+    <span class="line">a warm coat and</span>
+    <span class="line">something to read</span>
+  </h1>
+</section>
+</html>
