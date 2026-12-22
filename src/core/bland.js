@@ -80,6 +80,16 @@ const rows = F => F.sets.filter(s => /flex|grid/.test(s.el.get('display'))).map(
   first.sort((a, b) => a.r[0] - b.r[0]); const gaps = first.slice(1).map((k, i) => k.r[0] - first[i].r[0] - first[i].r[2])
   return first.length > 1 ? { el, items, first, gaps, gap: Math.min(...gaps) } : null
 }).filter(Boolean)
+/** The columns of a one-row grid as its tracks have them, {w, gaps}: a name that hugs its text, or spills out, says nothing about its column. Null if the items do not sit where the tracks say. */
+const columnsOf = (el, items) => {
+  const t = (/grid/.test(el.get('display')) && el.get('grid-template-columns').match(/[\d.]+(?=px)/g) || []).map(Number), gap = px(el.get('column-gap')), out = []; let at = 0
+  for (const i of items) {
+    const from = +i.get('grid-column-start') || 0, to = +i.get('grid-column-end') || 0, n = +`${i.get('grid-column-start')} ${i.get('grid-column-end')}`.match(/span (\d+)/)?.[1] || (from > 0 && to > from ? to - from : 1), a = from > 0 ? from - 1 : at; at = a + n; if (at > t.length) return null
+    const x = el.r[0] + px(el.get('padding-left')) + t.slice(0, a).reduce((p, q) => p + q + gap, 0), w = t.slice(a, at).reduce((p, q) => p + q, 0) + gap * (n - 1), mid = i.r[0] + i.r[2] / 2; if (mid < x - 2 || mid > x + w + 2) return null
+    out.push({ x, w })
+  }
+  out.sort((p, q) => p.x - q.x); return out.length ? { w: out.map(c => c.w), gaps: out.slice(1).map((c, i) => c.x - out[i].x - out[i].w) } : null
+}
 /** Does the site ship a bold for this family? Without one the browser fakes it, which would rig the comparison. */
 const hasWeight = (F, fam, to) => !F.fonts[fam] || F.fonts[fam].some(w => { const [a, b = a] = String(w).replace('normal', '400').replace('bold', '700').split(' ').map(Number); return to >= a - 40 && to <= b + 40 })
 const hasBold = (F, fam) => !F.fonts[fam] || F.fonts[fam].some(w => { const [a, b = a] = String(w).replace('normal', '400').replace('bold', '700').split(' ').map(Number); return b >= 600 })
@@ -278,6 +288,13 @@ export function evenGrid(F, { el, items }) {
     return [{ el: c, css: { 'max-height': num(c.r[3] - over - air, 0) + 'px', ...(air && { 'margin-bottom': num(air, 0) + 'px' }), overflow: 'hidden', ...(c.media && { 'object-fit': 'cover' }) } }] }
   return { columns, crops, targets: [{ el, css: { ...EVEN(columns * 2), 'grid-template-rows': 'none', 'grid-auto-rows': 'auto' } }, ...items.flatMap((i, k) => [{ el: i, css: { ...LOOSE, 'grid-column': rest && k === n - rest ? `${columns - rest + 1} / span 2` : 'span 2' } }, ...crop(i)])] }
 }
+/** One decision covers everything it was made for. Finds that say the same of several containers are joined, so that a pair changes all of them. */
+const together = list => list.filter(Boolean).reduce((out, d) => {
+  const o = out.find(o => o.title === d.title); if (!o) return [...out, d]
+  for (const k of ['of', 'targets', 'about', 'crops']) if (o[k]) o[k] = [...o[k], ...(d[k] || [])]
+  if (o.rival && d.rival) o.rival = { ...o.rival, targets: [...o.rival.targets, ...d.rival.targets] }
+  return out
+}, [])
 const EVEN = n => ({ display: 'grid', 'grid-template-columns': `repeat(${n}, minmax(0, 1fr))`, 'grid-template-areas': 'none' })
 const LOOSE = { 'grid-column': 'auto', 'grid-row': 'auto', width: 'auto', 'max-width': 'none' }
 const composition = [
@@ -347,27 +364,34 @@ const composition = [
       return heads.length && { hold: 'parent', title: `${front.length > 1 ? 'Headings start' : 'Heading starts'} at the left edge, not centred`, of: els(front), props: [{ prop: 'text-align', from: 'left', to: 'center' }], targets: [...t].map(([el, css]) => ({ el, css })) }
     } },
   { id: 'columns', facet: 'composition', why: 'Generic splits are even columns.',
-    find: F => rows(F).filter(s => s.items.length === s.first.length && s.first.length <= 4 && s.el.r[2] > F.root.w * 0.5 && s.first.every(k => k.r[2] > s.el.r[2] * 0.12 && k.r[3] > 40 && k.kind !== 'button')).map(s => {
-      const w = s.first.map(k => k.r[2]), share = w.map(x => num(x / s.el.r[2] * 100, 0)), hole = Math.max(...s.gaps), n = w.length; if (Math.max(...w) / Math.min(...w) < 1.2 && hole < 90) return
-      return { key: label(s.el), hold: 'parent', title: `Columns split ${share.join(' / ')}${hole > 90 ? `, with ${num(hole, 0)}px left empty` : ''}, not evenly`, of: [s.el], props: [{ prop: 'grid-template-columns', from: share.map(x => x + '%').join(' '), to: `repeat(${n}, 1fr)` }], targets: [{ el: s.el, css: { ...EVEN(n), 'column-gap': '24px' } }, ...s.first.map((el, i) => ({ el, css: { ...LOOSE, ...NO_MARGIN, order: i } }))] }
-    }) },
+    find: F => {
+      const all = F.sets.filter(s => /grid|flex/.test(s.el.get('display')) && s.items.length <= 4 && s.el.r[2] > F.root.w * 0.5).map(({ el, items }) => { const first = [...items].sort((a, b) => a.r[0] - b.r[0]); return { el, first, ...(columnsOf(el, items) || { w: first.map(k => k.r[2]), gaps: first.slice(1).map((k, i) => k.r[0] - first[i].r[0] - first[i].r[2]) }) } })
+      const line = new Set(rows(F).filter(s => s.items.length === s.first.length).map(s => s.el)), share = s => s.w.map(w => w / s.el.r[2] * 100), high = s => s.first.map(k => k.r[3]), alike = (a, b) => a.w.length === b.w.length && share(a).every((x, i) => Math.abs(x - share(b)[i]) < 2.5)
+      const seeds = all.filter(s => line.has(s.el) && share(s).every(x => x > 12) && (Math.min(...high(s)) > 40 || Math.max(...high(s)) > 120) && !s.first.some(k => k.kind === 'button') && (Math.max(...s.w) / Math.min(...s.w) >= 1.2 || Math.max(...s.gaps) >= 90))
+      const groups = []; for (const s of [...seeds, ...all]) { const g = groups.find(g => alike(g[0], s)); if (g) { if (!g.some(q => q.el === s.el)) g.push(s) } else if (seeds.includes(s)) groups.push([s]) } // rows cut alike are one decision
+      return groups.map(g => {
+        const cut = share(g[0]).map(x => num(x, 0)), hole = Math.max(...g[0].gaps), n = cut.length
+        return { key: label(g[0].el), hold: 'parent', title: `Columns split ${cut.join(' / ')}${hole > 90 ? `, with ${num(hole, 0)}px left empty` : ''}, not evenly`, of: g.map(s => s.el), props: [{ prop: 'grid-template-columns', from: cut.map(x => x + '%').join(' '), to: `repeat(${n}, 1fr)` }],
+          targets: g.flatMap(s => [{ el: s.el, css: { ...EVEN(n), 'column-gap': '24px' } }, ...s.first.map((el, i) => ({ el, css: { ...LOOSE, ...NO_MARGIN, order: i } }))]) }
+      })
+    } },
   { id: 'varied-grid', facet: 'composition', why: 'Generic grids are equal columns of equal cards, each picture cropped to the same height.',
-    find: F => F.sets.filter(s => /grid|flex/.test(s.el.get('display')) && s.items.length >= 4 && s.el.r[2] > F.root.w * 0.5 && uniq(s.items.map(i => Math.round(i.r[1] / 8))).length > 1 && s.items.every(i => i.r[2] >= 120 && i.r[3] >= 90)).map(s => {
+    find: F => together(F.sets.filter(s => /grid|flex/.test(s.el.get('display')) && s.items.length >= 4 && s.el.r[2] > F.root.w * 0.5 && uniq(s.items.map(i => Math.round(i.r[1] / 8))).length > 1 && s.items.every(i => i.r[2] >= 120 && i.r[3] >= 90)).map(s => {
       const w = s.items.map(i => i.r[2]), h = s.items.map(i => i.r[3]); if (Math.max(...w) / Math.min(...w) < 1.25 && Math.max(...h) / Math.min(...h) < 1.4) return
       const { targets, columns, crops } = evenGrid(F, s), odd = s.items.filter(i => i.r[3] > median(h) * 1.4), wide = s.items.filter(i => i.r[2] > median(w) * 1.25), big = odd.length === 1 && !wide.length ? ', one of them tall' : wide.length === 1 && !odd.length ? ', one of them wide' : ''
       return { key: label(s.el), hold: 'parent', crops, title: `Grid of ${s.items.length} in mixed sizes${big}, ${uniq(w).length > 1 ? `${range(w, 'px', 0)} wide` : `${range(h, 'px', 0)} tall`}`, of: s.items, about: s.items, props: [{ prop: 'grid-template', from: 'mixed spans', to: `${columns} equal columns` }], targets }
-    }) },
+    })) },
   { id: 'rules', facet: 'composition', why: 'Generic lists put each item in its own bordered card.',
-    find: F => F.sets.map(s => {
+    find: F => together(F.sets.map(s => {
       const h = s.items.map(i => i.r[3]), row = F.beside(s.items[0], s.items[1]), lined = s.items.filter(i => i.r[2] > 120 && !F.fill(i) && (F.sides(i).length % 4 > 0 || hair(i.before) || hair(i.after)))
       if (lined.length < 2 || lined.length < s.items.length - 1 || s.items.some(i => i.kind === 'button') || Math.min(...h) < 32 || Math.max(...h) > Math.min(640, 3 * Math.min(...h))) return
       return { key: label(s.el), hold: 'parent', title: `${s.items.length} items divided by hairlines, not boxed`, of: s.items, props: [{ prop: 'border', from: 'one side', to: '1px all round, 12px radius, 24px padding, shadow' }],
         rival: { title: 'space alone, no lines', targets: s.items.flatMap(el => [{ el, css: { 'border-color': 'transparent' } }, ...['before', 'after'].filter(k => hair(el[k])).map(pseudo => ({ el, pseudo, css: { display: 'none' } }))]) },
         targets: [...(row ? [{ el: s.el, css: { 'column-gap': '24px' } }] : []), ...s.items.flatMap(el => [{ el, css: { ...stockCard(F, el), 'border-radius': '12px', padding: '24px', ...(!row && { 'margin-bottom': '16px' }) } }, ...['before', 'after'].filter(k => hair(el[k])).map(pseudo => ({ el, pseudo, css: { display: 'none' } }))])] }
-    }) },
+    })) },
   { id: 'joined', facet: 'composition', why: 'Generic grids float their cards apart.',
-    find: F => rows(F).filter(s => s.gap >= -1 && s.gap <= 2.1 && s.items.every(i => i.r[2] > 140 && i.r[3] > 90) && (F.fill(s.el) || F.sides(s.el).length === 4 || s.items.filter(i => F.sides(i).length === 4 || F.fill(i)).length >= s.items.length - 1)).map(s => (
-      { key: label(s.el), hold: 'parent', title: `${s.items.length} cells share hairlines in one frame, not separate cards`, of: s.items, props: [{ prop: 'gap', from: num(s.gap, 0) + 'px', to: '24px, each cell boxed with a 12px radius' }], targets: [{ el: s.el, css: { gap: '24px', 'background-color': 'transparent', 'border-color': 'transparent', 'box-shadow': 'none' } }, ...boxes(s.items, i => ({ ...stockCard(F, i, { fill: false }), 'border-radius': '12px', overflow: 'hidden' }))] })) },
+    find: F => together(rows(F).filter(s => s.gap >= -1 && s.gap <= 2.1 && s.items.every(i => i.r[2] > 140 && i.r[3] > 90) && (F.fill(s.el) || F.sides(s.el).length === 4 || s.items.filter(i => F.sides(i).length === 4 || F.fill(i)).length >= s.items.length - 1)).map(s => (
+      { key: label(s.el), hold: 'parent', title: `${s.items.length} cells share hairlines in one frame, not separate cards`, of: s.items, props: [{ prop: 'gap', from: num(s.gap, 0) + 'px', to: '24px, each cell boxed with a 12px radius' }], targets: [{ el: s.el, css: { gap: '24px', 'background-color': 'transparent', 'border-color': 'transparent', 'box-shadow': 'none' } }, ...boxes(s.items, i => ({ ...stockCard(F, i, { fill: false }), 'border-radius': '12px', overflow: 'hidden' }))] }))) },
   { id: 'guides', facet: 'composition', why: 'Generic pages do not draw their grid.',
     find: F => {
       const { w: W, h: H } = F.root, t = [], line = (w, h) => thin(w, h) && (w > W * 0.3 || h > 120)

@@ -10,7 +10,7 @@ import { settle, warm } from './page.js'
 import { COMMON_FONTS, distinctiveName, normValue, words } from './library.js'
 import { READ_PICTURES, edgeLikeness, plainEdges, sameShape, shape, shapesIn } from './drawing.js'
 
-export const VERSION = 3
+export const VERSION = 4
 export const LOOK = ['palette', 'type', 'layout', 'spacing'], LITERAL = ['copy', 'assets', 'code']
 export const NEAR = 0.45, CLOSE = 0.7
 
@@ -160,6 +160,13 @@ const COLLECT = () => {
     const wide = ks.filter(k => box(k).width >= 0.6 * r.width && box(k).height >= 100), most = Math.max(0, ...wide.map(k => box(k).height)) >= 0.8 * r.height
     return most || (wide.length >= 2 && wide.reduce((n, k) => n + box(k).height, 0) >= 0.6 * r.height) ? wide.flatMap(k => split(k, depth + 1)) : [e]
   }
+  /** A plain coloured box with nothing in it holds the place of a picture, unless it lies behind words or cannot be told from its ground. */
+  const plate = (e, s, r) => {
+    if (r.width < 60 || r.height < 60 || !(rgba(s.backgroundColor)[3] > 0.5 || s.backgroundImage.includes('gradient('))) return false
+    let up = e.parentElement; while (up && rgba(getComputedStyle(up).backgroundColor)[3] < 0.5) up = up.parentElement
+    if (!s.backgroundImage.includes('gradient(') && up && getComputedStyle(up).backgroundColor === s.backgroundColor) return false
+    const p = e.parentElement, q = box(p); return !(/absolute|fixed/.test(s.position) && r.width * r.height > 0.8 * q.width * q.height && (p.innerText || '').trim())
+  }
   const reduce = sec => {
     const S = box(sec), leaves = [], seq = []
     const leaf = (k, e) => { const r = box(e); leaves.push([k, ...[(r.left - S.left) / S.width, (r.top - S.top) / S.width, r.width / S.width, r.height / S.width].map(v => Math.round(v * 1000) / 1000)]); seq.push(k) }
@@ -168,19 +175,19 @@ const COLLECT = () => {
       if (/^(img|svg|video|canvas|iframe|picture)$/.test(e.localName) || (/url\(/.test(s.backgroundImage) && !t && r.width > 60)) return r.width < 6 ? null : leaf(Math.max(r.width, r.height) <= 64 ? 'I' : 'M', e)
       if (/^(a|button)$/.test(e.localName) && r.height < 80 && r.width < 420 && (boxed || e.localName === 'button')) return leaf('A', e)
       if (t) return leaf(parseFloat(s.fontSize) >= Math.max(26, bodySize * 1.45) ? 'H' : (e.innerText || t).length > 60 ? 'T' : 'L', e)
-      const ks = kids(e).filter(shown); if (!ks.length) return
+      const ks = kids(e).filter(shown); if (!ks.length) return plate(e, s, r) ? leaf('M', e) : null
       if (boxed && r.width < 0.95 * S.width && r.height > 40) leaves.push(['S', ...[(r.left - S.left) / S.width, (r.top - S.top) / S.width, r.width / S.width, r.height / S.width].map(v => Math.round(v * 1000) / 1000)])
       if (ks.length === 1 || depth > 16) return ks.forEach(k => go(k, depth + 1))
       const a = box(ks[0]), b = box(ks[1]), row = b.left >= a.right - 4 && b.top < a.bottom
       seq.push(`${row ? 'row' : 'col'}${Math.min(ks.length, 9)}`); ks.forEach(k => go(k, depth + 1)); seq.push('/')
     }
-    go(sec, 0); return { w: Math.round(S.width), h: Math.round(S.height), leaves, seq: seq.slice(0, 260) }
+    go(sec, 0); return { x: Math.round(S.left), y: Math.round(S.top + scrollY), w: Math.round(S.width), h: Math.round(S.height), leaves, seq: seq.slice(0, 260) }
   }
   const css = [...document.querySelectorAll('style')].map(s => { try { return s.sheet ? [...s.sheet.cssRules].map(r => r.cssText).join('\n') : '' } catch { return s.textContent } }).join('\n').slice(0, 3e6)
   return {
     size: { w: Math.round(R.width), h: Math.round(R.height) }, colours: [...colours.values()], type: [...type].map(([k, chars]) => { const [family, size, weight, ls, lh] = k.split('|'); return { family, size: +size, weight: +weight, ls: +ls, lh: +lh, chars } }),
     spacing: Object.fromEntries(spacing), recipes: Object.fromEntries([...recipes].sort((a, b) => b[1] - a[1]).slice(0, 500)), shadows: [...shadows], gradients: [...gradients].slice(0, 200), text,
-    sections: split(root).map(reduce).filter(s => s.leaves.length >= 3), classes: [...classes], pictures, css,
+    sections: split(root).map(reduce).filter(s => s.leaves.length > 0), classes: [...classes], pictures, css,
     broken: [...root.querySelectorAll('img')].filter(i => i.complete && !i.naturalWidth && (i.currentSrc || i.getAttribute('src')) && getComputedStyle(i).display !== 'none').map(i => i.currentSrc || i.src),
   }
 }
@@ -222,11 +229,14 @@ function typeface(a, b) {
   const list = p => { const n = chars(p); return p.type.filter(t => t.chars / n > 0.002).map(t => ({ ...t, odd: oddType(t), w: Math.sqrt(t.chars / n) + Math.min(0.5, t.size / 120) })) }
   const A = list(a), B = list(b), same = (x, y) => Math.abs(x.size - y.size) <= 0.015 * y.size && Math.abs(x.weight - y.weight) <= 20 && Math.abs(x.ls - y.ls) <= 0.0025 && Math.abs(x.lh - y.lh) <= 0.025
   const cover = (P, Q, keep) => { let got = 0, all = 0; for (const x of P) { const w = x.w * (0.04 + x.odd); all += w; if (Q.some(y => same(x, y))) { got += w; if (keep && x.odd >= 0.2) hits.push(x) } } return all ? got / all : 0 }
-  const recipe = Math.max(cover(A, B, true), cover(B, A)) * sat(hits.length, [0, 0.35, 0.6, 0.8, 0.95, 1])
+  const recipe = Math.max(cover(A, B, true), cover(B, A)) * proof(hits.reduce((s, x) => s + x.odd, 0))
   const feel = scaleLikeness(a, b)
   const show = t => `${t.size}px/${t.weight}${t.ls ? ` ${t.ls}em` : ''}`
   return { score: Math.min(1, Math.max(0.95 * recipe, (family.length ? 0.5 : 0) + 0.5 * recipe, feel.score)), family, why: [family.length ? `same typeface (${family.slice(0, 2).join(', ')})` : '', hits.length ? `${hits.length} unusual text style${hits.length > 1 ? 's' : ''} identical: ${hits.sort((x, y) => y.w - x.w).slice(0, 3).map(show).join(', ')}` : '', feel.score > 0.3 ? `same feel at ${feel.tiers.join(' and ')} size: ratio to body, weight, tracking and leading all agree` : ''].filter(Boolean).join('; ') || 'no unusual text style in common' }
 }
+
+/** One strange size can be chance, three are a hand. Counted by how strange they are: 76px at -0.04em says more than 17px. */
+const proof = odd => { const at = [0, 0.35, 0.6, 0.8, 0.95, 1], i = Math.min(4, Math.floor(odd / 0.4)); return odd >= 2 ? 1 : at[i] + (at[i + 1] - at[i]) * (odd / 0.4 - i) }
 
 /** The same scale rebuilt with rounder numbers. Judged by relation to body size, and only as far as those relations are unusual. */
 function scaleLikeness(a, b) {
@@ -264,8 +274,24 @@ function sectionLikeness(a, b) {
 }
 /** How much a section can tell us: a heading, a line and two buttons is everyone's hero. */
 const detail = s => Math.max(0, Math.min(1, (new Set(s.seq).size - 3) / 6)) * Math.max(0, Math.min(1, (s.leaves.length - 10) / 14))
+/** Is every box of this row found again in that one, in the same order and in the same column? */
+function repeats(row, before) {
+  const near = (x, y) => (x[0] === y[0] || /[TL]/.test(x[0]) && /[TL]/.test(y[0])) && Math.min(Math.abs(x[1] - y[1]), Math.abs(x[1] + x[3] - y[1] - y[3]), Math.abs(x[1] + x[3] / 2 - y[1] - y[3] / 2)) < 0.02
+  const [few, many] = row.leaves.length <= before.leaves.length ? [row.leaves, before.leaves] : [before.leaves, row.leaves]; let prev = new Uint16Array(many.length + 1)
+  for (const x of few) { const next = new Uint16Array(many.length + 1); many.forEach((y, j) => { next[j + 1] = Math.max(next[j], prev[j + 1], prev[j] + (near(x, y) ? 1 : 0)) }); prev = next }
+  return prev[many.length] >= 0.75 * few.length
+}
+/** The rows of a list are each too plain to judge, but four of a kind are a design. Neighbours that repeat are read as one section. */
+function joined(p) {
+  const out = []
+  for (const s of p.sections) {
+    const last = out.at(-1)
+    if (last && Math.abs(s.w - last.w) <= 0.02 * s.w && Math.abs(s.x - last.x) <= 0.02 * s.w && detail(s) < 0.5 && detail(last.row) < 0.5 && repeats(s, last.row)) { const down = (s.y - last.y) / last.w; last.leaves = [...last.leaves, ...s.leaves.map(l => [l[0], l[1], l[2] + down, l[3], l[4]])].slice(0, 200); last.seq = [...last.seq, ...s.seq].slice(0, 320); last.h = s.y + s.h - last.y; last.rows++; last.row = s } else out.push({ ...s, row: s, rows: 1 })
+  }
+  return out
+}
 function layout(a, b) {
-  const rich = p => p.sections.map((s, n) => ({ ...s, n: n + 1, know: detail(s) })).filter(s => s.know > 0.05); let A = rich(a), B = rich(b), flip = false
+  const rich = p => joined(p).map((s, n) => ({ ...s, n: n + 1, know: detail(s) })).filter(s => s.know > 0.05); let A = rich(a), B = rich(b), flip = false
   if (!A.length || !B.length) return { score: 0, why: 'sections too simple to compare: any page could share them' }
   if (A.length > B.length) { [A, B] = [B, A]; flip = true }
   const best = A.map(x => { const m = B.map(y => ({ y, ...sectionLikeness(x, y), know: Math.min(x.know, y.know) })).sort((p, q) => q.score * q.know - p.score * p.know)[0]; return { x, ...m } })
@@ -307,10 +333,11 @@ export function assets(a, b) {
     const own = x.shapes.filter(s => s.weight), ink = own.reduce((s, q) => s + q.weight, 0), rough = x.shapes.reduce((s, q) => s + q.n, 0)
     const got = own.filter(s => outlines.some(o => sameShape(s, o))).reduce((s, q) => s + q.weight, 0)
     const twin = theirs.find(y => (x.key && x.key === y.key) || (x.file && x.file === y.file) || (x.edges && y.edges && edgeLikeness(x.edges, y.edges) > ALIKE && Math.abs(Math.log(x.ratio / y.ratio)) < 0.12) || (x.shapes.length > 0 && rough > 4 && x.shapes.length === y.shapes.length && x.shapes.every(s => y.shapes.some(o => sameShape(s, o)))))
-    if (x.mark && (twin ? twin.mark : got > 0.7 * ink && theirs.every(y => y.mark || !y.shapes.some(o => own.some(s => sameShape(s, o)))))) marks.push(x)
+    // Two sites with the same customers share their logos, whole or a few letters of them. Small against small counts towards the set only.
+    if (x.mark && (twin ? twin.mark : got && theirs.every(y => y.mark || !y.shapes.some(o => o.weight && own.some(s => sameShape(s, o)))))) marks.push({ ...x, part: twin ? 1 : Math.min(1, got / ink) })
     else if (twin || got) big.push({ x, proof: twin && (twin.edges || ink) ? 0.8 : twin ? 0.3 : Math.min(0.8, 0.75 * got) })
   }
-  const all = a.pictures.filter(p => p.mark), count = marks.reduce((s, m) => s + (m.lib ? 0.25 : 1), 0), set = count && steps(count, [0, 0.12, 0.3, 0.5, 0.72, 0.8, 0.9, 1]) * (0.4 + 0.6 * marks.length / all.length)
+  const all = a.pictures.filter(p => p.mark), count = marks.reduce((s, m) => s + m.part * (m.lib ? 0.25 : 1), 0), set = count && steps(count, [0, 0.12, 0.3, 0.5, 0.72, 0.8, 0.9, 1]) * (0.4 + 0.6 * marks.length / all.length)
   const drawn = 1 - big.reduce((s, p) => s * (1 - p.proof), 1), most = big.sort((p, q) => q.proof - p.proof || q.x.w * q.x.h - p.x.w * p.x.h)[0]?.x
   return { score: 1 - (1 - drawn) * (1 - set), why: [big.length && `${big.length} picture${big.length > 1 ? 's' : ''} from the source (${big.length > 1 ? 'the clearest ' : ''}${most.w}x${most.h}px on your page)`, marks.length && `${marks.length} of your ${all.length} icons or small logos${big.length ? '' : ' also in the source'}`].filter(Boolean).join(', ') || 'nothing in common' }
 }
@@ -327,13 +354,31 @@ function code(a, b) {
   return { score, why: [names.length && `${names.length} of its own names shared (${names.slice(0, 3).join(', ')})`, recipes.length && `${recipes.length} identical element recipe${recipes.length > 1 ? 's' : ''} (${recipes[0].slice(0, 70)})`, signs.length && `${signs.length} identical shadow, gradient or easing`].filter(Boolean).join('; ') || 'nothing distinctive in common' }
 }
 
-/** a: the finished design. b: a source. */
+const MEASURES = { palette, type: typeface, layout, spacing: space, copy, assets, code }
+/** What a page scores against itself: the most that anything could ever score against it. Small pages hold little evidence. */
+const limits = new WeakMap(), limit = p => { if (!limits.has(p)) limits.set(p, Object.fromEntries(Object.entries(MEASURES).map(([k, f]) => [k, f(p, p).score]))); return limits.get(p) }
+const ENOUGH = k => LITERAL.includes(k) ? NEAR : 0.5
+/** Why a facet says nothing, seen from the page that has too little of it. */
+const THIN = { palette: 'too few colours of its own', type: 'no unusual text styles', layout: 'too few parts, any page could share them', spacing: 'only ordinary steps', copy: 'hardly any text', assets: 'no pictures of its own', code: 'nothing unusual in the code' }
+/**
+ * a: the finished design. b: a source. A facet scores 1 when everything that could match does, so a page equals itself.
+ * Where even an identical copy would not stand out, nothing can be said: score null, level 'unmeasured', and why names the side that is too thin.
+ * That holds for agreement only. Little evidence that disagrees is still an answer: plain type took nothing from a source with type of its own,
+ * and four boxes that stand elsewhere are another layout.
+ */
 export function likeness(a, b) {
-  const f = { palette: palette(a, b), type: typeface(a, b), layout: layout(a, b), spacing: space(a, b), copy: copy(a, b), assets: assets(a, b), code: code(a, b) }
-  for (const x of Object.values(f)) { x.score = Math.round(x.score * 100) / 100; x.level = x.score >= CLOSE ? 'close' : x.score >= NEAR ? 'near' : 'far' }
+  const f = {}, [la, lb] = [limit(a), limit(b)]
+  for (const [k, measure] of Object.entries(MEASURES)) {
+    const x = f[k] = measure(a, b), most = Math.min(la[k], lb[k])
+    const mine = la[k] < ENOUGH(k), theirs = lb[k] < ENOUGH(k), apart = most > 0 ? x.score / most < NEAR && (k === 'layout' || !theirs) : k !== 'layout' && !theirs
+    if ((mine || theirs) && !apart) { Object.assign(x, { raw: x.score, score: null, level: 'unmeasured', why: `${THIN[k]} (${mine && theirs ? 'both' : mine ? 'your page' : 'the source'})` }); continue }
+    x.score = most > 0 ? Math.round(Math.min(1, x.score / most) * 100) / 100 : 0; x.level = x.score >= CLOSE ? 'close' : x.score >= NEAR ? 'near' : 'far'
+  }
   return { facets: f, ...verdict(f) }
 }
 /** Material may never be shared. Of the four things that make a look, two from one source is the limit, as in mix. */
+/** Would this page be more than inspired if the layout, which could not be measured, were the same? Ordinary colours, type or steps in common prove nothing either way. */
+export const open = f => f.layout.level === 'unmeasured' && verdict(f).verdict === 'inspired' && verdict({ ...f, layout: { ...f.layout, level: 'close' } }).verdict !== 'inspired'
 export function verdict(f) {
   const at = (list, l) => list.filter(k => f[k].level === l), taken = at(LITERAL, 'close'), brushed = at(LITERAL, 'near'), close = at(LOOK, 'close'), near = at(LOOK, 'near')
   const and = l => l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0], thing = l => l.map(k => ({ copy: 'words', assets: 'pictures', code: 'code' })[k])

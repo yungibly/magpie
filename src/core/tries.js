@@ -62,8 +62,10 @@ const look = ([rootSel, A, rules]) => {
       for (const e of found) { if (!e.hasAttribute(A)) continue; const b = e.getBoundingClientRect(); got.hits.push({ h: e.getAttribute(A), pseudo, tag: e.localName, r: [b.left - rr.left, b.top - rr.top, b.width, b.height] }) }
     }
     for (const [p, v] of r.css) if (!CSS.supports(p, v) && !p.startsWith('--')) got.bad.push(`"${p}: ${v}" is not valid CSS`)
-    const first = got.hits[0] && document.querySelector(`[${A}="${got.hits[0].h}"]`); if (first) { const cs = getComputedStyle(first, got.hits[0].pseudo ? '::' + got.hits[0].pseudo : null); for (const [p] of r.css) got.from[p] = cs.getPropertyValue(p) }
   }
+  window.__mpAb?.rest(false) // what is held still for the pictures is sticky all the same
+  for (const [i, got] of out.rules.entries()) { const first = got.hits[0] && document.querySelector(`[${A}="${got.hits[0].h}"]`); if (first) { const cs = getComputedStyle(first, got.hits[0].pseudo ? '::' + got.hits[0].pseudo : null); for (const [p] of rules[i].css) got.from[p] = cs.getPropertyValue(p) } }
+  window.__mpAb?.rest(true)
   return out
 }
 

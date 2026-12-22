@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Pile</title>
+<style>
+* { box-sizing: border-box; margin: 0 }
+body { background: #10110f; color: #cfcfc8; font: 18px/1.2 sans-serif }
+.shelf { padding: 0 16px 16px }
+.head { position: sticky; top: 0; padding: 5vh 0 20px; font-size: 72px; line-height: 72px }
+.pin { position: sticky; top: 137px }
+.row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; padding: 16px 0; border-top: 1px solid #3a3b37; background: #10110f }
+.pic { grid-column: span 7; height: 420px; background: var(--c) }
+.words { grid-column: span 3; display: flex; flex-direction: column; justify-content: space-between }
+.tags { color: #fff; list-style: none; padding: 0 }
+.name { grid-column: span 2; justify-self: end; white-space: nowrap; font-size: 36px; line-height: 36px }
+footer { height: 900px; padding: 40px 16px }
+</style>
+<main>
+<section class="shelf" data-ref-root>
+<h2 class="head">Out of the kiln</h2>
+<div class="pin"><article class="row"><div class="pic" style="--c: #2e6f95"></div><div class="words"><p>A jug that pours without a drip, thrown in one go before the clay has time to think.</p><ul class="tags"><li>Stoneware</li><li>Two litres</li></ul></div><h3 class="name">Low jug</h3></article></div>
+<div class="pin"><article class="row"><div class="pic" style="--c: #d6b23f"></div><div class="words"><p>Six bowls that sit inside each other and make one sound when you put them down.</p><ul class="tags"><li>Porcelain</li></ul></div><h3 class="name">Nest</h3></article></div>
+<div class="pin"><article class="row"><div class="pic" style="--c: #93405a"></div><div class="words"><p>A plate with a raised rim, for people who carry soup up a flight of stairs.</p><ul class="tags"><li>Stoneware</li></ul></div><h3 class="name">The plate for stairs</h3></article></div>
+<div class="pin"><article class="row"><div class="pic" style="--c: #4d8c5c"></div><div class="words"><p>A lamp foot as heavy as a cat, so the dog can walk past it as often as he likes.</p><ul class="tags"><li>Terracotta</li></ul></div><h3 class="name">Cat foot</h3></article></div>
+</section>
+</main>
+<footer>Fired on the first Monday of the month</footer></html>
