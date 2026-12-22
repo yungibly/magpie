@@ -27,6 +27,7 @@ export const PAGE_RUNTIME = `(() => {
   Object.defineProperty(window, '__mp', { enumerable: false, value: {
     raf,
     get frozen() { return frozen },
+    paused,
     freeze() { frozen = true
       for (const a of document.getAnimations()) if (a.playState === 'running' && !(window.ScrollTimeline && a.timeline instanceof ScrollTimeline)) { try { a.pause(); paused.add(a) } catch {} }
       for (const v of document.querySelectorAll('video')) if (!v.paused) { v.pause(); v.__mpPaused = true } },
@@ -35,7 +36,9 @@ export const PAGE_RUNTIME = `(() => {
       for (const a of paused) try { a.play() } catch {} ; paused.clear()
       for (const v of document.querySelectorAll('video')) if (v.__mpPaused) { v.play().catch(() => {}); delete v.__mpPaused }
       const h = [...held.values()]; held.clear(); for (const cb of h) window.requestAnimationFrame(cb)
-      for (const go of [...late.values(), ...seen.splice(0)]) st(go, 0); late.clear()
+      // Frozen again before its turn came (a busy page, a short thaw): wait for the next thaw instead of slipping through.
+      const later = (key, go) => st(() => { if (frozen) late.set(key, go); else go() }, 0)
+      const due = [...late, ...seen.splice(0).map(go => [Symbol(), go])]; late.clear(); for (const [key, go] of due) later(key, go)
       window.dispatchEvent(new Event('scroll')) },
   } })
 })()`

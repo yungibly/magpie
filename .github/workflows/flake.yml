@@ -1,0 +1,29 @@
+# Push a branch named flake/<anything> to run the tests many times at once.
+# One green run says little about a test that fails one time in three.
+name: flake
+on:
+  push:
+    branches: ['flake/**']
+permissions:
+  contents: read
+jobs:
+  hammer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm i --no-save playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          fail=0
+          for i in 1 2 3 4 5; do npm test > out.txt 2>&1 && echo "run $i ok" || { fail=1; echo "run $i FAILED"; grep -A25 '^not ok' out.txt; }; done
+          exit $fail

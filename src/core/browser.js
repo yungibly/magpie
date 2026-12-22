@@ -45,5 +45,5 @@ export async function targetId(page) {
 }
 /** A separate, private headless browser: for rendering local files and for clean-room measurement. Caller closes it. */
 export async function privateBrowser() {
-  return playwright().chromium.launch({ args: ['--hide-scrollbars', '--force-color-profile=srgb'] })
+  return playwright().chromium.launch({ args: ['--hide-scrollbars', '--force-color-profile=srgb', '--disable-lcd-text'] })
 }

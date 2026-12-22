@@ -10,7 +10,9 @@ const IDLE_MS = 30 * 60_000
 
 const ctx = await chromium.launchPersistentContext(profile, {
   viewport: null,
-  args: ['--remote-debugging-port=0', '--window-size=1440,900', '--hide-scrollbars', '--force-color-profile=srgb'],
+  args: ['--remote-debugging-port=0', '--window-size=1440,900', '--hide-scrollbars', '--force-color-profile=srgb',
+    // Coloured text fringes vary by machine, skew colour measurements, and leave stray pixels when text repaints.
+    '--disable-lcd-text'],
 })
 const [port, wsPath] = readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').trim().split('\n')
 writeFileSync(info, JSON.stringify({ pid: process.pid, ws: `ws://127.0.0.1:${port}${wsPath}` }))
