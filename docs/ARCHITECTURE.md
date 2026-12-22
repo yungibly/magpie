@@ -17,12 +17,13 @@ captured code shows the cause without the effect. magpie joins them three ways:
 - **Authored over computed.** `font-size: max(min(6lvh,3rem),2.125rem)` teaches; `48px` does not. Show both.
 - **Relationships over values.** "3x body", "0.02em", "half the section padding".
 - **Errors say what to do next.** Throw `UserError` for anything expected.
-- **Honest.** If something can't be captured (canvas, cross-origin iframe, closed shadow root), say so in the output. No silent caps.
+- **Honest.** If something can't be captured (parts of a canvas, cross-origin iframe, closed shadow root), say so in the output. No silent caps.
 - **Respectful.** One visit at a time, no bot-detection evasion, no logging in. If a site refuses, report it. Captures under sessions/ and refs/ are private study material and git-ignored; moves contain no copy, logos, images, fonts or class names from the source.
 - Plain ESM JavaScript, Node 20+, no build step. Dependencies: sharp, css-tree, Playwright (resolved, not bundled). Don't add others without a strong reason. Small files, comments only for the non-obvious.
 
 ## Flow
     explore   open -> look -> why / act / sweep / motion
+    artwork   canvas (its own fresh page with a recorder: read, redraw one frame, undo one control at a time)
     study     take -> (agent rewrites draft.html into clean.html) <-> check -> ablate -> judge
     library   move add -> find -> mix -> similar
 

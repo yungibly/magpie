@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Artwork without a graphics card</title>
+<style>body { margin: 0; font: 18px/1.5 sans-serif } h1 { font-size: 48px; margin: 60px 120px 24px } canvas { display: block; margin: 0 120px; width: 1200px; height: 480px }</style>
+<!-- Stands in for a browser whose graphics process has crashed too often: asking for WebGL gives nothing, and no error. -->
+<script>OffscreenCanvas.prototype.getContext = () => null</script>
+<section><h1>Kites over the harbour</h1><canvas width="1200" height="480"></canvas></section>
+<script>const c = document.querySelector('canvas').getContext('2d'); c.fillStyle = '#2a7f9e'; c.fillRect(0, 0, 1200, 480)</script>
+</html>

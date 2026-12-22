@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { connect, targetId } from '../src/core/browser.js'
 import { Store } from '../src/core/store.js'
-import { steady } from '../src/core/util.js'
+import { alive, steady } from '../src/core/util.js'
 
 const bin = fileURLToPath(new URL('../bin/magpie.js', import.meta.url)), homes = []
 const place = () => { const h = mkdtempSync(path.join(tmpdir(), 'magpie-')); homes.push(h); return h }, home = place()
@@ -51,4 +51,10 @@ test('says why when the browser cannot start, and does not block the next try', 
   const h = place(); writeFileSync(path.join(h, 'profile'), 'a file where the folder should be')
   await assert.rejects(connect(new Store(h)), /The browser did not start\. Log:/); assert.ok(!existsSync(path.join(h, 'browser.json')))
   rmSync(path.join(h, 'profile')); const b = await connect(new Store(h)); await b.disconnect()
+})
+
+test('close comes back when the browser is gone, so its folder can be deleted at once', async () => {
+  const h = place(), b = await connect(new Store(h)); await (await b.newPage()).goto('data:text/html,<h1>Busy writing</h1>'); await b.disconnect(); const { pid } = info(h)
+  assert.match(execFileSync(process.execPath, [bin, 'close'], { env: { ...process.env, MAGPIE_HOME: h }, encoding: 'utf8' }), /^Closed\./)
+  assert.equal(alive(pid), false); rmSync(h, { recursive: true }); homes.splice(homes.indexOf(h), 1)
 })

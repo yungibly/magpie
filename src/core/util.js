@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 /** An expected failure: printed as one plain line, without a stack. Say what to do next. */
 export class UserError extends Error {}
 export const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -18,5 +19,8 @@ export async function steady(take, tries = 5) {
   for (let n = 1; ; n++) try { return await take() } catch (e) { if (n >= tries || !/Unable to capture screenshot/.test(e?.message)) throw e; await sleep(100 * n) }
 }
 
-/** Is this process still there? */
-export const alive = pid => { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
+/** Is this process still at work? One that has ended but was never collected by its parent answers signals, and is not. */
+export const alive = pid => {
+  try { process.kill(pid, 0) } catch (e) { return e.code === 'EPERM' }
+  try { return !/^\d+ \(.*\) [ZX]/s.test(readFileSync(`/proc/${pid}/stat`, 'utf8')) } catch { return true } // only Linux tells
+}

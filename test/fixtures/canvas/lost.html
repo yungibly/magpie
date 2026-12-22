@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>A canvas that loses its graphics context</title>
+<style>body { margin: 0; background: #fff } canvas { width: 480px; height: 300px; display: block; margin: 60px }</style>
+<canvas id="c" width="480" height="300"></canvas>
+<script>
+// Goes blank after a few frames, as every canvas does when the graphics process dies. With ?once only on the first visit.
+const gl = c.getContext('webgl'), p = gl.createProgram(), once = location.search === '?once', again = once && localStorage.visited; if (once) localStorage.visited = 1
+for (const [k, s] of [[gl.VERTEX_SHADER, 'attribute vec2 q; varying vec2 w; void main() { w = q; gl_Position = vec4(q, 0., 1.); }'], [gl.FRAGMENT_SHADER, 'precision highp float; varying vec2 w; uniform float t, k; void main() { gl_FragColor = vec4(.2 + .6 * step(.5, fract(w.x * k + w.y + t)), .45, .4, 1.); }']]) { const s1 = gl.createShader(k); gl.shaderSource(s1, s); gl.compileShader(s1); gl.attachShader(p, s1) }
+gl.linkProgram(p); gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
+let n = 0; requestAnimationFrame(function frame(now) { gl.uniform1f(gl.getUniformLocation(p, 't'), now / 4000); gl.uniform1f(gl.getUniformLocation(p, 'k'), 3); gl.drawArrays(gl.TRIANGLES, 0, 3); if (++n === 12 && !again) gl.getExtension('WEBGL_lose_context').loseContext(); requestAnimationFrame(frame) })
+</script>
+</html>

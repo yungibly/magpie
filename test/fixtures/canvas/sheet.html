@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>A bent sheet, drawn in two passes, with names that say nothing</title>
+<style>body { margin: 0; font: 18px/1.5 sans-serif; background: #f4f1ea } #hero { height: 420px; padding: 20px } #a { width: 480px; height: 300px; display: block }</style>
+<section id="hero"><h1>Tide gauge</h1><canvas id="a" width="480" height="300"></canvas></section>
+<script>
+// Written for these tests. Names are one or two letters on purpose: what a value does has to be read from how it is used.
+const gl = a.getContext('webgl2', { antialias: false }), make = (v, f) => { const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const q = gl.createShader(k); gl.shaderSource(q, s); gl.compileShader(q); if (!gl.getShaderParameter(q, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(q)); gl.attachShader(p, q) } gl.bindAttribLocation(p, 0, 'q'); gl.linkProgram(p); return p }
+const bent = make(`#version 300 es
+in vec2 q; out vec2 w; uniform float t0, a, b, c, s; uniform vec2 m;
+float neverUsed(float x) { return fract(sin(x * 91.7) * 4371.3); }
+float ripple(vec2 p) { return sin(p.x * 5. + t0 * s) * cos(p.y * 3.); }
+void main() { w = q; float r = pow(q.x, b); vec2 p = vec2(q.x * 1.6 - .8, q.y * .9 - .45); p.y += a * ripple(q * c) * r; p += m * .1; gl_Position = vec4(p, 0., 1.); }`, `#version 300 es
+precision highp float; in vec2 w; out vec4 o; uniform sampler2D t; uniform float d, g;
+void main() { vec3 k = texture(t, vec2(w.x, .5)).rgb; k = mix(k, vec3(1.), d * smoothstep(.4, 1., w.y)); k = mix(vec3(dot(k, vec3(.2126, .7152, .0722))), k, g); o = vec4(k, 1.); }`)
+const last = make(`#version 300 es
+in vec2 q; out vec2 w; void main() { w = q; gl_Position = vec4(q * 2. - 1., 0., 1.); }`, `#version 300 es
+precision highp float; in vec2 w; out vec4 o; uniform sampler2D t; uniform float e;
+float dust(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 9173.7); }
+void main() { vec4 k = texture(t, w); k.rgb += e * (dust(gl_FragCoord.xy) - .5) * k.a; o = k; }`)
+const NX = 48, NY = 16, spots = [], order = []
+for (let y = 0; y <= NY; y++) for (let x = 0; x <= NX; x++) spots.push(x / NX, y / NY)
+for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { const i = y * (NX + 1) + x; order.push(i, i + 1, i + NX + 1, i + 1, i + NX + 2, i + NX + 1) }
+const data = (kind, d) => { const b = gl.createBuffer(); gl.bindBuffer(kind, b); gl.bufferData(kind, d, gl.STATIC_DRAW); return b }, grid = data(gl.ARRAY_BUFFER, new Float32Array(spots)), index = data(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(order)), quad = data(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]))
+const picture = (w, h, px) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, px); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t }
+const ramp = new Uint8Array(64 * 4); for (let i = 0; i < 64; i++) ramp.set([30 + i * 3, 120 - i, 200 - i * 2, 255], i * 4)
+const colours = picture(64, 1, ramp), half = picture(480, 300, null), into = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, into); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, half, 0)
+const set = (p, o) => { for (const [n, v] of Object.entries(o)) { const l = gl.getUniformLocation(p, n); Array.isArray(v) ? gl.uniform2f(l, ...v) : gl.uniform1f(l, v) } }, mouse = [0, 0]
+addEventListener('pointermove', e => { mouse[0] = e.clientX / innerWidth - .5; mouse[1] = .5 - e.clientY / innerHeight })
+// Bound once and left bound, as sites do that draw one thing: a frame has to be redrawn from the state it started in.
+const arrays = [[grid, index], [quad, null]].map(([points, order]) => { const v = gl.createVertexArray(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, points); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); if (order) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, order); return v }); gl.bindVertexArray(arrays[0]); gl.activeTexture(gl.TEXTURE0)
+requestAnimationFrame(function frame(now) {
+  // A texture made and thrown away within the frame, as many sites do: redrawing has to survive it.
+  const brief = picture(2, 2, new Uint8Array(16).fill(90)); gl.bindTexture(gl.TEXTURE_2D, null); gl.deleteTexture(brief)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, into); gl.viewport(0, 0, 480, 300); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(bent); gl.bindTexture(gl.TEXTURE_2D, colours); set(bent, { t0: now / 1000, a: .34, b: 1.8, c: 1.5, s: .4, d: .7, g: 1, m: mouse })
+  gl.drawElements(gl.TRIANGLES, order.length, gl.UNSIGNED_SHORT, 0)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(last); gl.bindTexture(gl.TEXTURE_2D, half); set(last, { e: .16 }); gl.bindVertexArray(arrays[1]); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.bindVertexArray(arrays[0])
+  requestAnimationFrame(frame)
+})
+</script>
+</html>

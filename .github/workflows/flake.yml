@@ -9,7 +9,7 @@ permissions:
 jobs:
   hammer:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30 # five runs take about 12; a slow font mirror once took another 11
     strategy:
       fail-fast: false
       matrix:
