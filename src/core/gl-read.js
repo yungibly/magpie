@@ -116,17 +116,19 @@ export async function listen(site, c, { scroll = true } = {}) {
   if (scroll) { await phase('scroll'); for (const d of heavy ? [480] : [240, 240]) { await go(true); await page.mouse.wheel(0, d); await sleep(120); await run(350) } await phase('after'); await go(true); await page.mouse.wheel(0, -480); await sleep(120); await run(1500) }
   await phase('hold'); return { looped: far > 0 }
 }
+/** Next to nothing to see: one flat colour, or that with film grain on it. A sparse scene has some tenfold of either. */
+export const bare = r => r.spread < 0.012 && r.stuff < 0.003
 /** Holds a frame worth looking at: past any intro, so not blank and no longer changing wholesale. Returns the site's own picture of it. */
 export async function holdFrame(c, { tries = 5 } = {}) {
   let shot = null, waited = 0
   for (let i = 0; i < tries; i++) {
-    const r = await guard(c.scope.evaluate(async ([n, bg]) => { const G = __mpGl, s = await G.next(n); await G.tick(); if (G.gone(n)) return { lost: true }; if (!s) return { none: true }; const m = G.quietly(() => G.sum(s, bg)), was = G.seen?.[n]; (G.seen ??= {})[n] = m; let d = 1; if (was && was.d.length === m.d.length) { d = 0; for (let i = 0; i < m.d.length; i += 4) d += Math.abs(m.d[i] - was.d[i]) + Math.abs(m.d[i + 1] - was.d[i + 1]) + Math.abs(m.d[i + 2] - was.d[i + 2]); d /= (m.d.length / 4) * 765 } G.kept = s; return { spread: m.spread, alpha: m.alpha, d, grew: was ? m.spread / Math.max(was.spread, 1e-4) : 2 } }, [c.n, c.bg]), 30000, { none: true })
+    const r = await guard(c.scope.evaluate(async ([n, bg]) => { const G = __mpGl, s = await G.next(n); await G.tick(); if (G.gone(n)) return { lost: true }; if (!s) return { none: true }; const m = G.quietly(() => G.sum(s, bg)), was = G.seen?.[n]; (G.seen ??= {})[n] = m; let d = 1; if (was && was.d.length === m.d.length) { d = 0; for (let i = 0; i < m.d.length; i += 4) d += Math.abs(m.d[i] - was.d[i]) + Math.abs(m.d[i + 1] - was.d[i + 1]) + Math.abs(m.d[i + 2] - was.d[i + 2]); d /= (m.d.length / 4) * 765 } G.kept = s; return { spread: m.spread, stuff: m.stuff, alpha: m.alpha, d, grew: was ? m.spread / Math.max(was.spread, 1e-4) : 2 } }, [c.n, c.bg]), 30000, { none: true })
     if (r.lost) throw new Lost(); if (r.none) { if (!i) await guard(c.scope.evaluate(n => __mpGl.stay(n), c.n), 3000); shot = null; break }
     shot = r; if (r.spread > 0.02 && r.d < 0.03 && r.grew < 1.12) break // a dark scene fading in changes little from frame to frame, but its contrast keeps growing
     if (i < tries - 1) waited += await guard(c.scope.evaluate(() => __mpGl.run(1500, 2500)), 9000, 0)
   }
   const png = shot && await guard(c.scope.evaluate(bg => __mpGl.png(__mpGl.on(__mpGl.kept, bg)), c.bg), 15000)
-  return { png: png && Buffer.from(png, 'base64'), spread: shot?.spread ?? null, growing: shot?.grew > 1.12 && shot.d !== 1, waited: Math.round(waited) }
+  return { png: png && Buffer.from(png, 'base64'), spread: shot?.spread ?? null, bare: !!shot && bare(shot), growing: shot?.grew > 1.12 && shot.d !== 1, waited: Math.round(waited) }
 }
 
 // ---------- putting it into words

@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Tide tables</title><style>
+*{box-sizing:border-box}body{margin:0;font:18px/1.5 sans-serif;background:#fff;color:#222}section{padding:90px 40px}h1,h2{line-height:1.1;margin:0 0 20px}h1{font-size:56px}h2{font-size:36px}
+section:nth-of-type(even){background:#eef4f8}.pair{display:flex;gap:32px}.pair div{flex:1;border:1px solid #99a;padding:24px}</style>
+<section id="top"><h1>Know when to sail</h1><p>High and low water for forty harbours, worked out for every day of the year.</p></section>
+<section id="year"><h2>The whole year at once</h2><p>Every tide of the year on one sheet, with the moon in the margin and the storms marked.</p></section>
+<section id="ports"><h2>Forty harbours</h2><div class="pair"><div id="north"><h3>The north</h3><p>From the point to the old light, with the bar in between.</p></div><div id="south"><h3>The south</h3><p>Slow water, long flats and a channel that moves in winter.</p></div></div></section>
+<section id="crew"><h2>Who works them out</h2><p>Two sisters and a very old machine, checked against a stick in the mud each morning.</p></section>
+<script>
+// As frameworks do: below 700px other elements are drawn. Only #crew is the same element when it comes back.
+const small = matchMedia('(max-width:700px)'), crew = document.getElementById('crew')
+const draw = (id, html) => { const e = document.getElementById(id), n = document.createElement(e.tagName); n.id = id; n.innerHTML = html; e.replaceWith(n) }
+const year = document.getElementById('year').innerHTML, south = document.getElementById('south').innerHTML
+const fit = () => { draw('year', small.matches ? '<h2>Today</h2><p>The next two tides, large enough to read on deck.</p>' : year); draw('south', small.matches ? '<h3>South</h3>' : south); if (small.matches) crew.remove(); else document.getElementById('ports').after(crew) }
+small.addEventListener('change', fit); if (small.matches) fit()
+</script></html>

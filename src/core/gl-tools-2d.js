@@ -23,5 +23,5 @@ function tools2d() {
     for (const [k, f, o, a] of F.log) { if (gone.has(k)) continue; if (k[0] === '=') f.call(o, val(k.slice(1), a[0])); else { f.apply(o, a); if (k === 'reset') for (const q in fix) c[q] = fix[q] } }
   }
   const gl = G.draw
-  G.draw = async (n, spec, o = {}) => { const X = G.all[n]; if (X.type !== '2d') return gl(n, spec, o); const got = G.quietly(() => { replay(X, spec); const q = G.sum(X.canvas, o.bg); if (o.base) X.plain = q; const p = X.plain || q; let s = 0, ch = 0; for (let i = 0; i < q.d.length; i += 4) { const e = (Math.abs(q.d[i] - p.d[i]) + Math.abs(q.d[i + 1] - p.d[i + 1]) + Math.abs(q.d[i + 2] - p.d[i + 2])) / 765; s += e; if (e > 0.03) ch++ } return { big: o.png ? G.shrink(X.canvas) : null, r: { diff: s / (q.d.length / 4), changed: ch / (q.d.length / 4), spread: q.spread, stuff: q.stuff, alpha: q.alpha } } }); return { ...got.r, png: got.big && await G.png(G.on(got.big, o.bg)) } }
+  G.draw = async (n, spec, o = {}) => { const X = G.all[n]; if (X.type !== '2d') return gl(n, spec, o); const got = G.quietly(() => { replay(X, spec); return { big: o.png ? G.shrink(X.canvas) : null, r: G.judge(X, G.sum(X.canvas, o.bg), o) } }); return { ...got.r, png: got.big && await G.png(G.on(got.big, o.bg)) } }
 }

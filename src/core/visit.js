@@ -13,11 +13,24 @@ import { sleep } from './util.js'
 export async function visit(ctx, { width } = {}) {
   const session = ctx.store.session(ctx.flags.session), page = await (await ctx.browser()).page(session), usual = session.viewport
   const want = { width: width || usual.width, height: usual.height }, other = want.width !== usual.width
-  const to = async set => { await thaw(page); await set(); await sleep(200); await settle(page, { quiet: 400, limit: 4000 }); await freeze(page) }
+  const to = async set => { const had = await given(page); await thaw(page); await set(); await sleep(200); await settle(page, { quiet: 400, limit: 4000 }); await noteLost(page, had, usual.width); await freeze(page) }
   const now = await page.evaluate(() => [innerWidth, innerHeight, outerWidth, outerHeight].join()), off = now !== [usual.width, usual.height, usual.width, usual.height].join()
   if (off || other) await to(async () => { if (off) await resize(page, usual); if (other) await page.setViewportSize(want) })
   return { session, page, changed: off || other, ...want, leave: async () => { if (other) await to(() => page.setViewportSize(usual)) } }
 }
+
+/** Every handle on the page, with the section around it, and which load of the page this is. */
+const given = page => page.evaluate(() => ({ load: performance.timeOrigin, list: [...document.querySelectorAll('[data-mp]')].map(e => [e.getAttribute('data-mp'), e.closest('[data-mp^="s"]')?.getAttribute('data-mp') || '']) }))
+/**
+ * Many sites draw other parts below some width, and the old ones leave with their handles. Notes on the page which left at which
+ * width, so that resolve() can say so. Those that are back are struck off. After a reload nothing is known, and nothing is noted.
+ */
+const noteLost = (page, had, home) => page.evaluate(([had, home]) => {
+  if (performance.timeOrigin !== had.load) return
+  const lost = window.__mpLost ||= {}, now = new Set([...document.querySelectorAll('[data-mp]')].map(e => e.getAttribute('data-mp'))); window.__mpHome = home
+  for (const h of Object.keys(lost)) if (now.has(h)) delete lost[h]
+  for (const [h, section] of had.list) if (!now.has(h)) lost[h] = { width: innerWidth, section }
+}, [had, home])
 
 /** Body size, ink, face and base unit to state relationships against. Type may change with the width; the unit is the site's. */
 export async function baseFor(page, session, changed) {

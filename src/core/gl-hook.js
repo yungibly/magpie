@@ -127,13 +127,16 @@ function hook() {
     if (src || a.some(v => typeof v === 'object')) { i.uploads++; if (src) { i.from = kindOf(src); const u = src.currentSrc || src.src; if (u) i.url = String(u).slice(0, 300); if (/canvas/i.test(i.from)) { i.canvas = src; const C = byCanvas.get(src); if (C) (C.feeds ??= new Set()).add(X.n) } } }
   }
   const isArr = v => ArrayBuffer.isView(v) || v instanceof ArrayBuffer, copy = v => v instanceof ArrayBuffer ? v.slice(0) : ArrayBuffer.isView(v) ? (v.slice ? v.slice() : new DataView(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength))) : Array.isArray(v) ? v.slice() : v
+  const bits = { f: new Float64Array(1) }; bits.i = new Int32Array(bits.f.buffer)
   function onUniform(X, k, a) {
     const p = places.get(a[0]); if (!p) return; const u = p.rec
     if (!G.mute && u.in !== X.log) { u.in = X.log; X.start?.uniforms.push([p.p, a[0], u.last]) } u.last = [k, a.slice(1).map(copy)] // what it held before this frame touched it
     let v = /Matrix/.test(k) ? a[2] : a[1]; v = v?.length !== undefined ? Array.from(v.length > 64 ? Array.prototype.slice.call(v, 0, 64) : v) : a.slice(1).map(Number)
-    let h = 7; for (let i = 0; i < v.length; i++) h = (h * 31 + v[i] * 1009.7) % 1e15 // which values this frame, in order: the same draw list gives the same number
-    if (u.frame !== G.frame) { const w = (u.by[G.phase] ??= { frames: 0, changed: 0, s: [] }); if (u.frame !== undefined && u.hash !== u.before) (u.by[u.phase] ?? w).changed++; w.frames++; u.before = u.hash; u.hash = 0; u.frame = G.frame; u.phase = G.phase; u.list = []; if (w.s.length < 400 && v.length <= 16) w.s.push([+now().toFixed(1), ...v]) }
-    u.hash = (u.hash * 17 + h) % 1e15; u.v = v; u.sets++; if (u.list.length < 40 && !u.list.some(q => q.join() === v.join())) u.list.push(v)
+    let h = 7; for (let i = 0; i < v.length; i++) { bits.f[0] = v[i] + 0; h = Math.imul(Math.imul(h ^ bits.i[0], 16777619) ^ bits.i[1], 16777619) }
+    if (u.frame !== G.frame) { const w = (u.by[G.phase] ??= { frames: 0, changed: 0, s: [] }); if (u.frame !== undefined && u.hash !== u.before) (u.by[u.phase] ?? w).changed++; w.frames++; u.before = u.hash; u.hash = 0; u.told = new Set(); u.frame = G.frame; u.phase = G.phase; u.list = []; if (w.s.length < 400 && v.length <= 16) w.s.push([+now().toFixed(1), ...v]) }
+    // Which values this frame, however often: a page that draws twice in one frame, as happens on a busy machine, has changed nothing.
+    if (!u.told.has(h)) { u.told.add(h); u.hash += h }
+    u.v = v; u.sets++; if (u.list.length < 40 && !u.list.some(q => q.join() === v.join())) u.list.push(v)
   }
   const progOf = (X, p) => { let i = X.programs.get(p); if (!i) X.programs.set(p, i = { id: id(p, 'p'), p, sh: [], uni: new Map() }); return i }
 

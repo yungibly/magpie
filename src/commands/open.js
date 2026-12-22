@@ -4,7 +4,7 @@ import path from 'node:path'
 import { settle, freeze, resize, shootElement } from '../core/page.js'
 import { targetId } from '../core/browser.js'
 import { clearOverlays, waitForLoader } from '../core/overlays.js'
-import { findScroller, scrollToY, warmThrough } from '../core/scroll.js'
+import { findScroller, holdAt, warmThrough } from '../core/scroll.js'
 import { findSections } from '../core/sections.js'
 import { arrive, canvases, unfinished } from '../core/arrive.js'
 import { overview } from '../core/overview.js'
@@ -80,7 +80,8 @@ async function visitUrl(ctx, url, name, view = {}) {
   rmSync(store.dir('sessions', name, 'shots'), { recursive: true, force: true })
   const file = path.join(store.dir('sessions', name, 'shots'), 'overview.png')
   const sheet = await overview(page, { scroll, sections: found.sections, axis: found.axis, canvas: found.canvas, width, height: scroll.height, vh: height, given: wait.given, canvases: await canvases(page, found.sections), again: wait.again })
-  tick('photographed'); await scrollToY(page, scroll, 0, { dwell: 60 }); await freeze(page); writeFileSync(file, sheet.buf)
+  tick('photographed'); await holdAt(page, scroll, 0); writeFileSync(file, sheet.buf)
+  for (const h of sheet.faded) wait.notes.push(`${h}: its heading cannot be seen in the overview, because it has opacity 0 wherever it came into view. "magpie look ${h}" says whether it can be shown.`)
   const s = store.saveSession({ name, url: page.url(), title, targetId: await targetId(page), viewport: { width, height }, openedAt: new Date().toISOString(),
     height: scroll.height, scroll, axis: found.axis, base: found.base, canvas: found.canvas, sections: found.sections, overview: { file, ...(await size(sheet.buf)), scale: sheet.scale, moments: sheet.moments, unseen: sheet.unseen }, arrivals: wait.arrivals,
     notes: [status >= 400 && `The server answered ${status}.`, loader === 'stuck' && 'A loading screen was still showing after 40 seconds, so what you see may be incomplete.', ...wait.notes, ...cleared.map(c => `Cleared a ${c.what}${c.said ? ` ("${c.said}…")` : ''}: ${c.how}.`)].filter(Boolean) })
@@ -110,7 +111,7 @@ async function waitFor(page, scroll, found, vh, { budget = 12000 } = {}) {
     notes.push(...(r ? text.map(t => `${u.handle}: ${t}.`) : [`${u.handle} looks unfinished: ${u.w}x${u.h} with nothing in it, ${u.why}. "magpie look ${u.handle}" waits for it.`]))
   }
   if (!list.length) return { found, given, notes, arrivals, again }
-  await scrollToY(page, scroll, 0, { dwell: 60 }); await freeze(page)
+  await holdAt(page, scroll, 0)
   // What came may have moved the rest, or changed what a section is. Handles are only given anew when the bands differ.
   const now = await findSections(page), same = now.sections.length === found.sections.length && now.sections.every((s, i) => Math.abs(s.y - found.sections[i].y) < 4 && Math.abs(s.height - found.sections[i].height) < 4)
   // A picture that stays is photographed with the page; one that leaves with its section was photographed when it was there.

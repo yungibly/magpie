@@ -9,11 +9,11 @@ permissions:
 jobs:
   hammer:
     runs-on: ubuntu-latest
-    timeout-minutes: 30 # five runs take about 12; a slow font mirror once took another 11
+    timeout-minutes: 40 # four runs take about 24
     strategy:
       fail-fast: false
       matrix:
-        runner: [1, 2, 3, 4, 5, 6, 7, 8]
+        runner: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,5 +26,5 @@ jobs:
       - run: npx playwright install chromium
       - run: |
           fail=0
-          for i in 1 2 3 4 5; do npm test > out.txt 2>&1 && echo "run $i ok" || { fail=1; echo "run $i FAILED"; grep -A25 -E '^ *not ok' out.txt; }; done
+          for i in 1 2 3 4; do npm test > out.txt 2>&1 && echo "run $i ok" || { fail=1; echo "run $i FAILED"; grep -A25 -E '^ *not ok' out.txt; }; done
           exit $fail

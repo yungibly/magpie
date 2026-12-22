@@ -50,5 +50,5 @@ test('why shows the declarations that won, resolved through their tokens', async
 test('why compares, keeps to the properties asked for, and reports conditions', async () => {
   const { text } = await cli('why', '.btn', '.card'); assert.match(text, /border-radius\n +\w+ +999px \(pill\).*\n +\w+ +var\(--r\) => 20px/)
   assert.doesNotMatch((await cli('why', '.btn', 'padding')).text, /border-radius/); assert.match((await cli('why', '.card', 'place', '--width', 390)).text, /grid-column: +1 \/ -1 @ <=700px/)
-  await assert.rejects(cli('why', '.btn', 'corner-softness'), /neither a handle nor a CSS property/); await assert.rejects(cli('why', 'e9999'), /not on the page any more/)
+  await assert.rejects(cli('why', '.btn', 'corner-softness'), /neither a handle nor a CSS property/); await assert.rejects(cli('why', 'e9999'), /There is no e9999 on this page/)
 })

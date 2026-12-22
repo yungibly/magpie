@@ -80,3 +80,9 @@ test('inner scrollers and scripted wheels are read as one long page', async () =
   const wheel = (await cli('open', fixture('wheel'))).data; assert.equal(wheel.scroll.kind, 'virtual')
   assert.deepEqual(wheel.sections.map(s => [s.y, s.kind]), [[0, 'hero'], [900, 'band'], [1800, 'canvas'], [4500, 'band']]); assert.deepEqual(wheel.overview.unseen, [])
 })
+
+test('only what can be seen in front of the page is cleared as a pop-up, whatever size its box has', async () => {
+  const { text } = await cli('open', fixture('popups')), left = await onPage('popups', () => ['write', 'fold', 'under'].map(id => { const e = document.getElementById(id); return getComputedStyle(e).display + (e.getAttribute('style') || '') }))
+  assert.deepEqual(left, ['block', 'block', 'block'], 'a form scaled away, a dialog clipped away and a footer under the page are left alone')
+  assert.equal(text.match(/Cleared a/g)?.length, 1); assert.match(text, /Subscribe to our newsletter.*pressed "Close"/); assert.equal(await onPage('popups', () => window.closed1), true)
+})

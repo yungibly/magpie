@@ -7,6 +7,8 @@ import { connect } from '../../../src/core/browser.js'
 import { Store } from '../../../src/core/store.js'
 import { sleep } from '../../../src/core/util.js'
 
+if (+process.env.MAGPIE_SLOW > 1) await import('../distil/slow.mjs') // MAGPIE_SLOW=6 holds the CPU back throughout, as on a busy build machine
+
 export const fixture = n => new URL(`./${n}.html`, import.meta.url).href
 /** {store, cli(name, ...argv) -> {text, data}, onPage(session, fn), close()}. Await it before registering hooks or tests. */
 export async function workbench() {

@@ -17,7 +17,8 @@ after(() => { for (const h of homes) execFileSync(process.execPath, [bin, 'close
 test('takes a refused picture again, gives up in the end, and lets every other error through at once', async () => {
   let n = 0; const refuse = () => { n++; throw new Error('Protocol error (Page.captureScreenshot): Unable to capture screenshot') }
   assert.equal(await steady(() => n < 2 ? refuse() : 'picture'), 'picture'); assert.equal(n, 2)
-  n = 0; await assert.rejects(steady(refuse, 3), /Unable to capture/); assert.equal(n, 3)
+  const from = Date.now(); assert.equal(await steady(() => Date.now() - from < 1500 ? refuse() : 'late picture'), 'late picture', 'a busy machine can refuse for longer than a second')
+  n = 0; await assert.rejects(steady(refuse, 250), /Unable to capture/); assert.ok(n > 1 && n < 5, `tried ${n} times in 250ms`)
   n = 0; await assert.rejects(steady(() => { n++; throw new Error('Target closed') }), /Target closed/); assert.equal(n, 1)
 })
 

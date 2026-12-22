@@ -8,7 +8,9 @@ import { clip, round } from './util.js'
 
 /**
  * The design-relevant elements under `sel`, as a tree. Tags each with a handle.
- * Item: {handle, role, text, box:{x,y,w,h} (page coordinates), type?, surface?, layout?, media?, gap?, like?:[handle], hidden?, kids:[Item]}
+ * Item: {handle, role, text, box:{x,y,w,h} (page coordinates), type?, surface?, layout?, media?, gap?, like?:[handle], unseen?, sticky?, kids:[Item]}
+ *   unseen  true when nothing of it shows as the page rests: it has opacity 0 until something happens
+ *   sticky  "top 116" when it pins there while the page scrolls past
  */
 export async function outline(page, sel, o = {}) {
   const r = await atRest(page, () => inPage(page, readOutline, { sel, ATTR, limit: 34, depth: 0, ...o })), types = [], go = l => { for (const i of l) { if (i.type?.tints) types.push(i.type); go(i.kids) } }; if (!r) return r; go(r.items)
@@ -78,7 +80,7 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
   /** Inner air: distance from a box's edges to its content, which is what the eye reads as padding. */
   const airOf = n => { let k = null; for (const c of parts(n)) if (!L.backdrop(c, n)) k = L.join(k, c.ink); k = L.join(k, n.textBox); return k ? [k.y - n.box.y, n.box.x + n.box.w - k.x - k.w, n.box.y + n.box.h - k.y - k.h, k.x - n.box.x].map(v => Math.round(v)) : null }
   const layoutOf = n => {
-    const ks = parts(n).filter(k => (k.ink || k.bg) && !/absolute|fixed/.test(k.cs.position) && k.full.w > 8 && k.full.h > 8); if (ks.length < 2) return null
+    const ks = parts(n).filter(k => (k.ink || k.bg || k.area > 1600) && !/absolute|fixed/.test(k.cs.position) && k.full.w > 8 && k.full.h > 8); if (ks.length < 2) return null
     const rows = []; for (const k of ks.slice().sort((a, b) => a.full.y - b.full.y || a.full.x - b.full.x)) { const r = rows.find(r => k.full.y < r[0].full.y + r[0].full.h * 0.6 && !r.some(q => Math.abs(q.full.x - k.full.x) < 4)); r ? r.push(k) : rows.push([k]) }
     const wide = rows.reduce((a, r) => (r.length > a.length ? r : a)).sort((a, b) => a.full.x - b.full.x), grid = /grid/.test(n.cs.display), flex = /flex/.test(n.cs.display)
     if (wide.length < 2) return null
@@ -108,6 +110,20 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
       const leaves = [e, ...e.querySelectorAll('*')].filter(k => /^(path|rect|circle|ellipse|line|polyline|polygon|text|use|image)$/i.test(k.tagName) && !k.closest('defs,mask,clipPath')), inks = new Map(); for (const k of leaves) { const c = getComputedStyle(k), r = k.getBoundingClientRect(); for (const h of [...paint(c.fill), ...(parseFloat(c.strokeWidth) > 0 ? paint(c.stroke) : [])]) inks.set(h, (inks.get(h) || 0) + r.width * r.height + 1) }
       return { n: { e, cs: getComputedStyle(e) }, role: 'shape', box: L.box(e.getBoundingClientRect()), kids: [], text: L.clean(e.textContent), drawn: { kind: e.tagName.toLowerCase(), parts: leaves.length, inks: [...inks].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]) } }
     })
+  }
+  // Nothing about these two shows in a picture taken at rest, so they have to be said. What a scroll reveal brought in is in the
+  // picture (see wake() in scroll.js), and opacity that follows the scroll cannot be known from here: neither is called invisible.
+  const fades = new Map(), opacity = e => { const o = +(window.__mpKnown?.shown.get(e)?.opacity ?? getComputedStyle(e).opacity); return o < 0.05 && e.getAnimations().some(a => a.timeline && a.timeline !== document.timeline) ? 1 : o }
+  const fade = e => { if (!e || e === document.documentElement) return 1; if (!fades.has(e)) fades.set(e, fade(e.parentElement || e.getRootNode().host) * opacity(e)); return fades.get(e) }
+  const unseen = n => { const shows = []; if (n.kids) walk(n, k => { if (k.own || k.media || paints(k)) shows.push(k.e) }); return (shows.length ? shows : [n.e]).every(e => fade(e) < 0.05) }
+  /** "top 116" for the nearest sticky box from e up to `stop`, if it has room to travel in and nothing on the way that clips it. */
+  const pins = (e, stop) => {
+    for (let k = e; k && k !== stop && k !== document.body; k = k.parentElement || k.getRootNode().host) {
+      const c = getComputedStyle(k), side = c.position === 'sticky' && ['top', 'bottom'].find(s => c[s] !== 'auto'), p = k.parentElement; if (!side || !p || p.getBoundingClientRect().height - k.getBoundingClientRect().height < 8) continue
+      let held = false; for (let q = p; q && !held && q !== document.body && !q.hasAttribute('data-mp-scroll'); q = q.parentElement) held = /auto|scroll|hidden/.test(getComputedStyle(q).overflowY) && q.scrollHeight <= q.clientHeight + 1
+      if (!held) return `${side} ${Math.round(parseFloat(c[side]))}`
+    }
+    return ''
   }
   const cut = s => s.length > 90 ? s.slice(0, 90) : s
   function itemsOf(n) {
@@ -145,6 +161,8 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
     const covers = (k, m) => Math.abs(k.box.w - m.box.w) < m.box.w * 0.04 && Math.abs(k.box.h - m.box.h) < m.box.h * 0.06
     let skin = null; if (!paints(n) && parts(n).length > 1 && b.w >= 80 && b.h >= 40) for (let k = parts(n).find(k => /absolute/.test(k.cs.position) && covers(k, n)), d = 0; k && d < 4 && !skin; d++) { if (paints(k)) skin = k; else k = parts(k).find(c => covers(c, k)) }
     if (skin && kids.length > 1 && !(b.w >= R.w * 0.985 && b.h >= R.h * 0.97)) return [item('card', { surface: { ...ringed(n, skin), air: null }, kids: kids.filter(k => !(k.role === 'backdrop' && !k.kids.length)).flatMap(k => (k.role === 'backdrop' ? k.kids : [k])) })]
+    // A plain coloured box with nothing in it: a picture still to come, a tile, a swatch. Fades laid over an edge are not that.
+    if (!kids.length && !n.chars && !n.media && b.w >= 40 && b.h >= 40 && (n.bg && far(over(n.bg, behind(n)), behind(n)) > 12 || n.bgImage && !/absolute|fixed/.test(n.cs.position)) && !L.backdrop(n, n.up)) return [item('panel', { surface: surfaceOf(n) })]
     const surface = paints(n) && b.w >= 60 && b.h >= 28 && (kids.length || n.media)
     if (surface && !(b.w >= R.w * 0.985 && b.h >= R.h * 0.97)) {
       const layer = L.backdrop(n, n.up) && !n.chars, S = surfaceOf(n), only = kids.length === 1 && kids[0]
@@ -184,14 +202,16 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
     if (above) i.gap = { down: Math.round(i.box.y - above.box.y - above.box.h) }; else if (prev && i.box.x >= prev.box.x + prev.box.w - 3 && Math.abs(i.box.y + i.box.h / 2 - prev.box.y - prev.box.h / 2) < Math.max(i.box.h, prev.box.h)) i.gap = { beside: Math.round(i.box.x - prev.box.x - prev.box.w) } }); for (const i of list) spacing(i.kids) }
   spacing(top)
 
+  const gone = unseen(root), pinned = pins(el, null); for (const i of all) { if (!gone && !i.up?.unseen && unseen(i.n)) i.unseen = true; const s = pins(i.n.e, (i.up?.n || root).e); if (s) i.sticky = s }
+
   // Say a repeated thing once.
   const roles = i => i.kids.map(k => k.role)
   const alike = (a, b) => {
-    if (a.role !== b.role) return false
+    if (a.role !== b.role || !a.unseen !== !b.unseen) return false
     if (a.role === 'shape' && (a.drawn.kind !== b.drawn.kind || a.drawn.inks[0] !== b.drawn.inks[0] || Math.abs(a.box.h - b.box.h) > 3 + a.box.h * 0.3)) return false
     if (a.type && b.type && (Math.abs(a.type.size - b.type.size) > 1 || Math.abs(a.type.weight - b.type.weight) > 60)) return false
     if (/heading|body|eyebrow/.test(a.role) && !a.up) return false
-    if (/card|cell|media|grid|mock/.test(a.role) && Math.abs(a.box.w - b.box.w) > Math.max(a.box.w, b.box.w) * 0.16 && Math.abs(a.box.h - b.box.h) > Math.max(a.box.h, b.box.h) * 0.08) return false
+    if (/card|cell|media|grid|mock|panel/.test(a.role) && Math.abs(a.box.w - b.box.w) > Math.max(a.box.w, b.box.w) * 0.16 && Math.abs(a.box.h - b.box.h) > Math.max(a.box.h, b.box.h) * 0.08) return false
     const A = roles(a), B = roles(b); if (!A.length && !B.length) return true
     const set = new Set([...A, ...B]); let same = 0; for (const r of set) if (A.includes(r) && B.includes(r)) same++; return same / set.size >= 0.5
   }
@@ -229,7 +249,7 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
     return { handle: h, ...rest, ...(twin && { copy: name(twin) }), box: { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) }, ...(text && { text: cut(text) }), like, inside: open.has(i) ? 0 : i.role === 'mock' ? i.count - 1 : deep(i), kids: open.has(i) ? kids.map(out) : [] }
   }
   /** What sets one repeat apart from the first. */
-  const diff = (a, b) => { const d = []; if (a.surface && b.surface) { if (a.surface.bg !== b.surface.bg) d.push(b.surface.bg || 'no fill') } if (/card|media/.test(a.role) && Math.abs(a.box.w - b.box.w) > a.box.w * 0.16) d.push(`${Math.round(b.box.w)} wide`); return d.length ? { diff: d.join(', ') } : {} }
+  const diff = (a, b) => { const d = []; if (a.surface && b.surface) { if (a.surface.bg !== b.surface.bg) d.push(b.surface.bg || 'no fill') } if (/card|media/.test(a.role) && Math.abs(a.box.w - b.box.w) > a.box.w * 0.16) d.push(`${Math.round(b.box.w)} wide`); if (a.sticky !== b.sticky) d.push(b.sticky ? `sticky ${b.sticky}` : 'not sticky'); return d.length ? { diff: d.join(', ') } : {} }
   const items = top.map(out); window.__mpN = next
   const count = l => l.reduce((a, i) => a + 1 + count(i.kids), 0)
   // The section itself.
@@ -238,7 +258,7 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
   for (let n = root, d = 0; n && d < 6; d++) { if (n.bgImage && !fill) fill = /gradient/.test(n.bgImage) ? 'gradient' : 'image'; if (n.bg && n.box.w >= R.w * 0.95) bg = over(n.bg, bg || above); for (const k of parts(n)) if (L.backdrop(k, n) && k.box.w >= R.w * 0.95) { if (k.bg) bg = over(k.bg, bg || above); if (k.bgImage && !fill) fill = /gradient/.test(k.bgImage) ? 'gradient' : 'image' } n = parts(n).find(k => k.box.h >= R.h * 0.95 && k.box.w >= R.w * 0.9) }
   const wordy = all.filter(i => i.type), under = m => wordy.some(t => t.box.x >= m.box.x - 2 && t.box.y >= m.box.y - 2 && t.box.x < m.box.x + m.box.w && t.box.y < m.box.y + m.box.h)
   const lead = all.filter(i => !/backdrop|frame|rule|grid/.test(i.role) && !(i.role === 'media' && under(i))).reduce((a, i) => L.join(a, i.box), null) || ink
-  return { handle: name({ n: root }), box: { x: Math.round(R.x), y: Math.round(R.y), w: Math.round(R.w), h: Math.round(R.h) }, content: { x: Math.round(lead.x), y: Math.round(lead.y), w: Math.round(lead.w), h: Math.round(lead.h) }, layout: layoutOf(root), bg: hex(bg || above), fill, items, total: all.length, shown: count(items), base }
+  return { handle: name({ n: root }), box: { x: Math.round(R.x), y: Math.round(R.y), w: Math.round(R.w), h: Math.round(R.h) }, content: { x: Math.round(lead.x), y: Math.round(lead.y), w: Math.round(lead.w), h: Math.round(lead.h) }, layout: layoutOf(root), bg: hex(bg || above), fill, ...(gone && { unseen: true }), ...(pinned && { sticky: pinned, stuck: getComputedStyle(el).position === 'sticky' }), items, total: all.length, shown: count(items), base }
 }
 
 // ---- saying it --------------------------------------------------------------------------------
@@ -298,12 +318,13 @@ export function factsFor(i, root) {
     out.push(`${i.box.h} high`)
     if (i.surface) out.push(...surfaceFacts(i.surface, u, { pad: false })); if (i.surface?.air && i.text && !i.iconOnly) out.push(`${i.surface.air[3]} side padding`)
     if (i.type) out.push(typeFacts(i.type, b)); if (i.iconOnly) out.push('icon only')
-  } else if (i.type) { out.push(typeFacts(i.type, b)); if (i.centred && i.role !== 'label') out.push('centred'); if (i.surface) out.push(...surfaceFacts(i.surface, u)) } else if (i.role === 'grid') { out.push(layoutFacts(i.layout, u)); const m = Math.round((W - i.box.w) / 2); if (Math.abs(i.box.x - root.box.x - m) < 6 && m > 8) out.push(`${i.box.w} wide, centred`) } else if (i.role === 'cell') out.push(`${i.box.w}x${i.box.h}`); else if (/card|frame|backdrop/.test(i.role)) {
+  } else if (i.type) { out.push(typeFacts(i.type, b)); if (i.centred && i.role !== 'label') out.push('centred'); if (i.surface) out.push(...surfaceFacts(i.surface, u)) } else if (i.role === 'grid') { out.push(layoutFacts(i.layout, u)); const m = Math.round((W - i.box.w) / 2); if (Math.abs(i.box.x - root.box.x - m) < 6 && m > 8) out.push(`${i.box.w} wide, centred`) } else if (i.role === 'cell') out.push(`${i.box.w}x${i.box.h}`); else if (/card|frame|backdrop|panel/.test(i.role)) {
     out.push(`${i.box.w}x${i.box.h}`, ...surfaceFacts(i.surface, u, { pad: !i.surface.air || i.surface.pad.some(v => v > 1) })); if (i.also) out.push('inside ' + surfaceFacts(i.also, u, { pad: false }).filter(x => x !== 'square').join(' ')); if (i.layout) out.push(layoutFacts(i.layout, u))
   }
   if (i.role === 'shape') out.push(`${i.drawn.kind}${i.drawn.parts > 1 ? ` of ${i.drawn.parts} shapes` : ''}`, `${i.box.w}x${i.box.h}`, i.drawn.inks.join(' '))
   if (i.odd) out.push(i.odd)
   if (i.double) out.push(`set twice, its copy ${i.copy ? `${i.copy} ` : ''}is ${i.double === 'copy' ? 'in the same place' : `blended ${i.double}`}`)
+  if (i.sticky) out.unshift(`sticky ${i.sticky}`); if (i.unseen) out.unshift('invisible at rest (opacity 0)')
   return out.filter(Boolean).join(', ')
 }
 

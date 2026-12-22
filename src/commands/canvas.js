@@ -1,11 +1,11 @@
 import { existsSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { study, closeUp } from '../core/gl.js'
-import { shapeOf, sizeText } from '../core/gl-read.js'
+import { bare, shapeOf, sizeText } from '../core/gl-read.js'
 import { sig, join } from '../core/gl-ablate.js'
 import { pairSheet } from '../core/pairs.js'
 import { sheet } from '../core/image.js'
-import { sel } from '../core/handles.js'
+import { resolve, sel } from '../core/handles.js'
 import { atRest } from '../core/scroll.js'
 import { UserError, clip, slug, table } from '../core/util.js'
 
@@ -30,7 +30,7 @@ Shader source stays in the private reference. It is its author's code: learn the
     const { url, name, at, view } = await target(ctx), tick = w => process.env.MAGPIE_TIME && ctx.note(`${((Date.now() - t0) / 1000).toFixed(1)}s ${w}`)
     const s = await study(await ctx.browser(), url, { ...view, on: flags.on, at, max, quick: flags.quick, films, limit: limit * 1000, tick })
     if (!s.shown.length) return none(ctx, s, url)
-    const had = s.lost && ctx.store.read('refs', name, 'ref.json')?.canvas; if (had?.decisions?.length) { const why = reason(s); return ctx.print(`${why}\nThe earlier reading saved as ${name} is kept.`, { why, name, lost: true, kept: true }) }
+    const had = (s.lost || s.busy) && ctx.store.read('refs', name, 'ref.json')?.canvas; if (had?.decisions?.length) { const why = reason(s); return ctx.print(`${why}\nThe earlier reading saved as ${name} is kept.`, { why, name, lost: s.lost, busy: s.busy, kept: true }) }
     return report(ctx, s, name, { quick: flags.quick, limit, seconds: (Date.now() - t0) / 1000 })
   },
 }
@@ -40,13 +40,11 @@ async function target(ctx) {
   const { args: [t], flags, store } = ctx, named = n => slug(flags.as || n)
   if (t && /^[se]\d+$/.test(t)) {
     const s = store.session(flags.session), page = await (await ctx.browser()).page(s), also = s.sections?.find(q => q.handle === t)?.also || []
-    const at = await atRest(page, () => page.evaluate(([list]) => {
-      const els = list.map(q => document.querySelector(q)).filter(Boolean); if (!els.length) return null
+    const at = await atRest(page, async () => { await resolve(page, t); return page.evaluate(([list]) => {
+      const els = list.map(q => document.querySelector(q)).filter(Boolean)
       const pathOf = e => { const out = []; for (let n = e; n && n.nodeType === 1; n = n.parentNode) { const same = n.parentNode ? [...n.parentNode.children].filter(q => q.localName === n.localName) : [n]; out.unshift(n.localName + (same.length > 1 ? `:nth-of-type(${same.indexOf(n) + 1})` : '')) } return out.join('>') }
       const r = els.map(e => e.getBoundingClientRect()), top = Math.min(...r.map(q => q.top)); return { y: top + scrollY, h: Math.max(...r.map(q => q.bottom)) - top, paths: els.map(pathOf) }
-    }, [[sel(t), ...also]]))
-    ;(await ctx.browser()).free(s.name) // the artwork is read on a page of its own, which can take minutes
-    if (!at) throw new UserError(`Handle ${t} is not on the page any more. Run "magpie look" to get fresh handles.`)
+    }, [[sel(t), ...also]]) }).finally(async () => (await ctx.browser()).free(s.name)) // the artwork is read on a page of its own, which can take minutes
     const sec = s.sections?.find(q => q.handle === t); if (sec?.y !== undefined && s.axis !== 'x') Object.assign(at, { y: sec.y, h: sec.height })
     return { url: s.url, name: named(`${s.name}-${t}`), at: { ...at, name: `${s.name} ${t}` }, view: s.viewport }
   }
@@ -109,7 +107,7 @@ async function report(ctx, s, name, { quick, limit, seconds }) {
   const where = `${c.tag} ${c.cw}x${c.ch}${c.w !== c.cw ? ` (drawn at ${c.w}x${c.h})` : ''} at y ${c.y}${c.fixed ? ', fixed' : ''}`
   out.push(`${host} ${c.id}: ${where}. ${[TYPES[c.type] || c.type, s.engine].filter(Boolean).join(', ')}.${c.worker ? ' Drawn in a worker.' : ''}${c.frame ? ` Inside a frame from ${new URL(c.frame).hostname}.` : ''}${c.shadow === 'closed' ? ' It sits in a closed shadow root, so no selector reaches it; it was caught when it asked for its context.' : ''}${s.late ? ' It appeared only after some seconds in view.' : ''}${s.via ? ` The visible canvas only shows it (${TYPES[s.via.type] || s.via.type}).` : ''}`)
   if (s.shown.length > 1) { const like = new Map(); for (const q of s.shown) { const k = `${q.tag} ${q.cw}x${q.ch}`; like.set(k, [...(like.get(k) || []), q]) } out.push('', table([['', 'canvas', 'size', 'y', 'draws with', ''], ...[...like.values()].slice(0, 14).map(l => [l.length > 3 ? `${l[0].id}…${l.at(-1).id}` : l.map(q => q.id).join(' '), clip(l[0].tag, 44) + (l.length > 1 ? ` x${l.length}` : ''), `${l[0].cw}x${l[0].ch}`, l.map(q => q.y).slice(0, 2).join(', ') + (l.length > 2 ? '…' : ''), TYPES[l[0].type] || l[0].type, l.some(q => q === c || q.id === c.id) ? 'this one' : l[0].frames ? '' : 'not drawing'])]) + (like.size > 14 ? `\n  +${like.size - 14} more kinds` : '')) }
-  if (s.unread || s.never || s.lost) return unread(ctx, s, { out, name, put, dir, old, host })
+  if (s.unread || s.never || s.busy || s.lost) return unread(ctx, s, { out, name, put, dir, old, host })
 
   if (U) {
     out.push('', ...nature(s)); const shaders = []
@@ -151,7 +149,7 @@ async function report(ctx, s, name, { quick, limit, seconds }) {
     const sheets = []; for (let from = 0; from < pairs.length && sheets.length < 2;) { const q = await pairSheet(pairs.slice(from), { maxHeight: 1900 }); sheets.push(put(`sheet-${sheets.length + 1}.png`, q.buf)); from += q.count } save.sheets = sheets
     const WHY = { exponent: 'bends', divisor: 'divides', gain: 'contrast of', keep: 'fades', count: 'repeats', mix: 'mixes in', amount: 'scales', frequency: 'spacing of', offset: 'added to', switch: 'switch' }, row = d => [d.id, clip(d.title, 44), `${clip(String(d.from), 26)} -> ${d.to}`, reach(d.reach), pct(d.reach.changed), d.like ? `the same as ${d.like.slice(0, 2).map(q => `${q.title} -> ${q.to}`).join(', ')}${d.like.length > 2 ? `, +${d.like.length - 2}` : ''}` : d.sameAs ? `same as ${d.sameAs}` : d.at1 ? 'at 1, perhaps only the default' : d.role && d.on ? `${WHY[d.role] || d.role} ${d.on}` : { texture: 'what is drawn on it', textures: 'together', colour: 'hue only' }[d.kind] || '']
     if (decisions.length) out.push('', `Undone one at a time on a frame that stands still${U ? '' : ''}. ${quality(s)}`, table([['id', 'control', 'was -> neutral', 'reach', 'pixels', 'what it does'], ...decisions.map(row)])); else out.push('', `Nothing in it could be made neutral with a visible result. ${quality(s)}`)
-    const tail = [r.more.length && `measured but not pictured, rough reach: ${r.more.slice(0, 8).map(t => `${t.title} ${(t.quick * 100).toFixed(1)}${t.one ? ' (at 1, perhaps only the default)' : ''}`).join(', ')}${r.more.length > 8 ? `, +${r.more.length - 8}` : ''}`, r.still.length && `no visible effect in this frame: ${r.still.slice(0, 8).map(t => t.title).join(', ')}${r.still.length > 8 ? `, +${r.still.length - 8}` : ''}`, r.ruined.length && `nothing is left without: ${r.ruined.slice(0, 6).map(t => `${t.title} (${t.to})`).join(', ')}`, r.left && `not tried, out of time: ${r.left} (--limit ${Math.min(900, limit * 2)} gives it longer)`].filter(Boolean); if (tail.length) out.push(...tail.map(t => `  ${t}`))
+    const tail = [r.more.length && `measured but not pictured, rough reach: ${r.more.slice(0, 8).map(t => `${t.title} ${(t.quick * 100).toFixed(1)}${t.one ? ' (at 1, perhaps only the default)' : ''}`).join(', ')}${r.more.length > 8 ? `, +${r.more.length - 8}` : ''}`, r.still.length && `no visible effect in this frame: ${r.still.slice(0, 8).map(t => t.title).join(', ')}${r.still.length > 8 ? `, +${r.still.length - 8}` : ''}`, r.ruined.length && `these only hide or flip it: ${r.ruined.slice(0, 8).map(t => `${t.title} -> ${t.to}${t.blank.flip ? ` (${t.blank.flip})` : ''}`).join(', ')}${r.ruined.length > 8 ? `, +${r.ruined.length - 8}` : ''}`, r.left && `not tried, out of time: ${r.left} (--limit ${Math.min(900, limit * 2)} gives it longer)`].filter(Boolean); if (tail.length) out.push(...tail.map(t => `  ${t}`))
   }
   if (s.pictures?.length) { const small = s.pictures.sort((a, b) => /palette|table/.test(b.kind) - /palette|table/.test(a.kind)); for (const t of small.filter(t => /palette|table/.test(t.kind)).slice(0, 3)) put(`${t.id}-${t.kind}.png`, t.buf); save.textures = put('textures.png', await sheet(small.map(t => ({ buf: t.buf, label: `${t.id} ${t.kind} ${t.w}x${t.h}` })), { cols: Math.min(6, small.length), width: Math.min(1600, small.length * 270) })) }
   out.push('')
@@ -164,11 +162,11 @@ async function report(ctx, s, name, { quick, limit, seconds }) {
 
   const strip = u => ({ name: u.name, type: u.type, value: u.value && u.value.length <= 16 ? u.value : undefined, input: u.input || undefined, roles: [...new Set((u.roles || []).map(q => q.role))] })
   const data = { at: new Date().toISOString(), url: s.url, canvases: found(s), read: c.id, type: c.type, library: s.engine || null, nature: U ? nature(s) : null,
-    ...(U && { passes: U.passes.map(p => ({ into: p.screen ? 'screen' : sizeText(p.target), whole: p.full, draws: [...p.materials.values()].map(m => ({ program: m.program, count: m.draws.length, shape: m.shape.text, blend: m.blend, share: m.share ? +shareOf(m).toFixed(4) : null })) })), programs: [...U.programs.values()].map(p => ({ id: p.id, uniforms: p.uniforms.map(strip) })), textures: [...U.textures.values()].map(({ id, w, h, kind, from, url }) => ({ id, w, h, kind, from, url })) }), ...(D2 && { drawing: D2 }), decisions, ...(r && { notPictured: r.more.map(t => ({ title: t.title, to: t.to, distance: +t.quick.toFixed(5), changed: +t.part.toFixed(4) })), noEffect: r.still.map(t => t.title), nothingLeft: r.ruined.map(t => ({ title: t.title, to: t.to })), notTried: r.left }), leftAlone: (s.idle || []).map(i => ({ name: i.name, why: i.why })), notes: s.notes, noise: r?.floor ? { changed: r.floor.changed, distance: r.floor.distance } : null, matchesSite: s.match ? { changed: s.match.changed, distance: s.match.distance } : null, films: Object.fromEntries(Object.entries(s.films).filter(([, f]) => f).map(([k, f]) => [k, f.list.map(q => ({ at: q.t ?? q.y ?? q.label, changed: q.m?.changed ?? 0 }))])), ...save }
+    ...(U && { passes: U.passes.map(p => ({ into: p.screen ? 'screen' : sizeText(p.target), whole: p.full, draws: [...p.materials.values()].map(m => ({ program: m.program, count: m.draws.length, shape: m.shape.text, blend: m.blend, share: m.share ? +shareOf(m).toFixed(4) : null })) })), programs: [...U.programs.values()].map(p => ({ id: p.id, uniforms: p.uniforms.map(strip) })), textures: [...U.textures.values()].map(({ id, w, h, kind, from, url }) => ({ id, w, h, kind, from, url })) }), ...(D2 && { drawing: D2 }), decisions, ...(r && { notPictured: r.more.map(t => ({ title: t.title, to: t.to, distance: +t.quick.toFixed(5), changed: +t.part.toFixed(4) })), noEffect: r.still.map(t => t.title), onlyHides: r.ruined.map(t => ({ title: t.title, to: t.to, how: t.blank.how, flip: t.blank.flip })), notTried: r.left }), leftAlone: (s.idle || []).map(i => ({ name: i.name, why: i.why })), notes: s.notes, noise: r?.floor ? { changed: r.floor.changed, distance: r.floor.distance } : null, matchesSite: s.match ? { changed: s.match.changed, distance: s.match.distance } : null, films: Object.fromEntries(Object.entries(s.films).filter(([, f]) => f).map(([k, f]) => [k, f.list.map(q => ({ at: q.t ?? q.y ?? q.label, changed: q.m?.changed ?? 0 }))])), ...save }
   keep(store, name, s, old, data); ctx.print(out.join('\n').replace(/\n{3,}/g, '\n\n'), { name, ...data, dir })
 }
 
-function quality(s) { const { r, match: m } = s, f = r.floor; return `${r.base.spread < 0.002 && r.base.stuff < 0.003 ? 'This frame is nearly one flat colour here. ' : ''}${m ? (m.changed === 0 && m.distance < 1e-6 ? 'Our redraw is identical to the site\'s own frame' : `Our redraw differs from the site's own frame in ${m.changed ? `${pct(m.changed)} of pixels` : `tone by a hair (reach ${(m.distance * 100).toPrecision(2)})`}${m.changed > 0.02 ? ', so trust small figures less' : ''}`) : 'The site\'s own frame could not be compared'}; ${!f ? 'the final check failed' : f.changed === 0 && f.distance === 0 ? 'before and after, the untouched picture is the same to the pixel' : `WARNING: untouched, the picture itself changed (reach ${reach(f)}, ${pct(f.changed)} of pixels); ignore anything near that`}.` }
+function quality(s) { const { r, match: m } = s, f = r.floor; return `${bare(r.base) ? 'BUT this frame is nearly one flat colour. If the site shows more, its scene had not begun yet, and what follows says nothing about it: try again when less is running on this machine. ' : ''}${m ? (m.changed === 0 && m.distance < 1e-6 ? 'Our redraw is identical to the site\'s own frame' : `Our redraw differs from the site's own frame in ${m.changed ? `${pct(m.changed)} of pixels` : `tone by a hair (reach ${(m.distance * 100).toPrecision(2)})`}${m.changed > 0.02 ? ', so trust small figures less' : ''}`) : 'The site\'s own frame could not be compared'}; ${!f ? 'the final check failed' : f.changed === 0 && f.distance === 0 ? 'before and after, the untouched picture is the same to the pixel' : `WARNING: untouched, the picture itself changed (reach ${reach(f)}, ${pct(f.changed)} of pixels); ignore anything near that`}.` }
 const known = u => (u.target || /^sampler/.test(u.type) ? 'texture' : u.input ? `input: ${u.input.kind}` : u.value ? (/^mat/.test(u.type) ? null : (u.value || []).slice(0, 8).map(sig).join(', ') + (u.list?.length > 1 ? ' (differs per object)' : '')) : null)
 /** The reachable source with the value each uniform had in this frame beside its declaration. */
 function listing(P) {
@@ -183,10 +181,11 @@ function keep(store, name, s, old, data) {
 
 const NO_PHOTO = 'Photographing it failed as well: it was off screen, or the browser was too busy.'
 /** Why a canvas could not be read, in one or two plain sentences. */
-function reason({ c, gpu: g, lost, never }) {
+export function reason({ c, gpu: g, lost, never, busy }) {
   if (lost) return 'It lost its graphics context twice while we read it, and went blank without an error. That happens when the graphics process dies or the page opens too many contexts. A blank is not what the site shows, so there are no pictures; try again later.'
   if (c.type === 'webgpu' && g) return `WebGPU: ${many(g.modules.length, 'shader')} read, ${many(g.passes.length, 'pass').replace('passs', 'passes')} in one frame. Its controls live in packed buffers without names, so they cannot be undone one at a time.`
   if (never) return 'It never drew anything while we watched, with the pointer moved and the page scrolled, so there is nothing to read. It may wait for a click or a sign-in.'
+  if (busy) return 'The page did not answer in time when I asked for one of its frames, because it or this machine is too busy. So nothing can be said yet about what it draws. Try again when less is running, or with a longer --limit.'
   if (c.type === 'worker') return {
     late: 'It is drawn in a worker that made its drawing context before our recorder was in, so what it draws was not seen. Running this again may help.',
     silent: 'It is drawn in a worker that did not answer in time, because it or this machine is too busy. Try again when less is running, or with a longer --limit.',
@@ -197,7 +196,7 @@ function reason({ c, gpu: g, lost, never }) {
 }
 const found = s => s.shown.map(({ id, type, w, h, cw, ch, x, y, tag, path, frames, fixed, shadow, worker, frame }) => ({ id, type, w, h, cssWidth: cw, cssHeight: ch, x, y, element: tag, path, drawing: frames > 0, fixed, shadow, worker: worker || undefined, frame }))
 function unread(ctx, s, { out, name, put, dir, old }) {
-  const { c } = s, g = s.gpu, gpu = c.type === 'webgpu' && g && !s.lost, why = reason(s), data = { why, at: new Date().toISOString(), url: s.url, canvases: found(s), read: c.id, type: c.type, lost: s.lost, never: s.never || undefined, decisions: [] }; out.push('', why)
+  const { c } = s, g = s.gpu, gpu = c.type === 'webgpu' && g && !s.lost, why = reason(s), data = { why, at: new Date().toISOString(), url: s.url, canvases: found(s), read: c.id, type: c.type, lost: s.lost, never: s.never || undefined, busy: s.busy || undefined, decisions: [] }; out.push('', why)
   if (gpu) {
     const text = g.modules.map(m => `// ${m.id} ${m.label}\n${m.code}`).join('\n\n'); if (text) data.shaders = [{ file: put('shaders.wgsl', text) }]
     out.push(...g.passes.slice(0, 12).map((p, i) => `  ${i + 1}  ${p.kind}${p.to?.screen ? ' to the screen' : p.to?.w ? ` into ${p.to.w}x${p.to.h}` : ''}  ${p.draws.slice(0, 3).map(d => `${d.k} ${d.a.filter(x => x !== undefined).join('x')}${d.pipeline ? ` with ${[...new Set([d.pipeline.vertex, d.pipeline.fragment, d.pipeline.compute].filter(Boolean))].join('+')}` : ''}`).join('; ')}`), ...(text ? [path.join(dir, 'shaders.wgsl')] : []))

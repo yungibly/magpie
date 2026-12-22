@@ -166,17 +166,41 @@ function tools() {
   G.means = (n, list) => G.quietly(() => { const X = held(n), want = new Set(list), out = {}; for (const [t, i] of X.tex) if (want.has(i.id)) { try { const m = mean(X, t, X.last.end); out[i.id] = m && { mean: m, spread: i.spread } } catch (e) { out[i.id] = null } } return out })
   /** A canvas that shows pictures from another site cannot be read back by any script, ours included. */
   G.locked = n => { try { const o = G.blank(1, 1), x = G.two(o); x.drawImage(G.all[n].canvas, 0, 0, 1, 1); x.getImageData(0, 0, 1, 1); return false } catch { return true } }
-  const small = (c, bg) => { const o = G.shrink(c, 320), x = G.two(o, { willReadFrequently: true }); x.globalCompositeOperation = 'destination-over'; const a = x.getImageData(0, 0, o.width, o.height).data; let alpha = 0; for (let i = 3; i < a.length; i += 4) alpha += a[i]; x.fillStyle = bg || '#fff'; x.fillRect(0, 0, o.width, o.height); return { d: x.getImageData(0, 0, o.width, o.height).data, alpha: alpha / (a.length / 4) / 255 } }
+  const small = (c, bg) => { const o = G.shrink(c, 320), x = G.two(o, { willReadFrequently: true }); x.globalCompositeOperation = 'destination-over'; const a = x.getImageData(0, 0, o.width, o.height).data; let alpha = 0; for (let i = 3; i < a.length; i += 4) alpha += a[i]; x.fillStyle = bg || '#fff'; x.fillRect(0, 0, o.width, o.height); return { d: x.getImageData(0, 0, o.width, o.height).data, w: o.width, h: o.height, alpha: alpha / (a.length / 4) / 255 } }
   /** Share of the picture that is not simply its commonest colour: what is left when an effect is taken away. */
   const stuff = d => { const h = new Map(); let top = 0, n = 0; for (let i = 0; i < d.length; i += 4) { const k = (d[i] >> 4 << 8) | (d[i + 1] >> 4 << 4) | (d[i + 2] >> 4), c = (h.get(k) || 0) + 1; h.set(k, c); if (c > n) { n = c; top = i } } let m = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[top]) + Math.abs(d[i + 1] - d[top + 1]) + Math.abs(d[i + 2] - d[top + 2]) > 30) m++; return m / (d.length / 4) }
   const spread = d => { let s = 0, q = 0; const n = d.length / 4; for (let i = 0; i < d.length; i += 4) { const l = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; s += l; q += l * l } return Math.sqrt(Math.max(0, q / n - (s / n) ** 2)) / 255 }
+  /** Of the places where picture `a` has detail, the share where `b` has nothing like it. Darker or lighter does not count, only gone. */
+  const missing = (a, b) => {
+    const B = 8, luma = (p, x, y) => { const i = (y * p.w + x) * 4; return p.d[i] * 0.3 + p.d[i + 1] * 0.59 + p.d[i + 2] * 0.11 }; let n = 0, gone = 0
+    for (let y = 0; y + B <= a.h; y += B) for (let x = 0; x + B <= a.w; x += B) {
+      let sa = 0, sb = 0, aa = 0, bb = 0, ab = 0; for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { const p = luma(a, x + i, y + j), q = luma(b, x + i, y + j); sa += p; sb += q; aa += p * p; bb += q * q; ab += p * q }
+      const N = B * B, va = aa / N - (sa / N) ** 2, vb = bb / N - (sb / N) ** 2; if (va < 2.25) continue; n++; if (vb < 0.16 || (ab / N - (sa / N) * (sb / N)) / Math.sqrt(va * vb) < 0.25) gone++
+    } return n ? gone / n : 0
+  }
+  /** How `b` is `a` mirrored, if that is all it is: 'upside down', 'left to right', 'turned round'. Colour by colour, since some passes mirror only one. */
+  const mirrored = (a, b) => {
+    const far = (at, q) => { const s = [0, 0, 0]; for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) { const i = (y * a.w + x) * 4, j = at(x, y) * 4; for (let c = 0; c < 3; c++) s[c] += Math.abs(a.d[j + c] - q.d[i + c]) } return s }, X = x => a.w - 1 - x, Y = y => (a.h - 1 - y) * a.w, plain = far((x, y) => y * a.w + x, b), all = plain[0] + plain[1] + plain[2]
+    for (const [name, at] of [['upside down', (x, y) => Y(y) + x], ['left to right', (x, y) => y * a.w + X(x)], ['turned round', (x, y) => Y(y) + X(x)]]) {
+      const f = far(at, b); if (f.reduce((s, v, c) => s + Math.min(v, plain[c]), 0) >= all * 0.45) continue
+      // A colour that looks the same mirrored cannot tell. One that would show it and did not turn means that only the others did.
+      const shows = far(at, a), most = Math.max(...shows), turned = [0, 1, 2].filter(c => f[c] < plain[c] * 0.6), stayed = [0, 1, 2].some(c => !turned.includes(c) && shows[c] > most * 0.1)
+      return stayed && turned.length ? `only the ${turned.map(c => ['red', 'green', 'blue'][c]).join(' and ')}, ${name}` : name
+    }
+  }
+  /** Measures a small copy against the untouched one, and with `like` against the copy before it. */
+  G.judge = (X, q, { base = false, like = false } = {}) => {
+    if (base) X.plain = q; const o = X.plain || q, far = (a, b) => { let s = 0, ch = 0; for (let i = 0; i < a.d.length; i += 4) { const e = (Math.abs(a.d[i] - b.d[i]) + Math.abs(a.d[i + 1] - b.d[i + 1]) + Math.abs(a.d[i + 2] - b.d[i + 2])) / 765; s += e; if (e > 0.03) ch++ } return [s / (a.d.length / 4), ch / (a.d.length / 4)] }
+    const [diff, changed] = far(q, o), r = { diff, changed, spread: spread(q.d), stuff: stuff(q.d), alpha: q.alpha }, was = X.before; X.before = q
+    if (like && was) r.like = far(q, was)[0]; if (diff > 0.004 && q.w === o.w && q.h === o.h) { r.missing = missing(o, q); r.flip = mirrored(o, q) } return r
+  }
   /**
-   * Draws the frame with `spec` and measures it against the frame as it was: {diff, changed, spread, alpha, png?}.
+   * Draws the frame with `spec` and measures it against the frame as it was: {diff, changed, spread, alpha, missing?, flip?, png?}.
    * diff is the mean difference on a 320px copy (0..1), spread how much light and dark is left in the picture.
    */
-  G.draw = async (n, spec, { png = false, bg, base = false } = {}) => {
+  G.draw = async (n, spec, { png = false, bg, ...o } = {}) => {
     const X = held(n); if (!X.last.end) G.describe(n) // works out the state the frame leaves behind
-    const got = G.quietly(() => { replay(X, spec); const q = small(X.canvas, bg), big = png ? G.shrink(X.canvas) : null; if (base) X.plain = q; const o = X.plain || q; let sum = 0, ch = 0; for (let i = 0; i < q.d.length; i += 4) { const e = (Math.abs(q.d[i] - o.d[i]) + Math.abs(q.d[i + 1] - o.d[i + 1]) + Math.abs(q.d[i + 2] - o.d[i + 2])) / 765; sum += e; if (e > 0.03) ch++ } return { big, r: { diff: sum / (q.d.length / 4), changed: ch / (q.d.length / 4), spread: spread(q.d), stuff: stuff(q.d), alpha: q.alpha } } })
+    const got = G.quietly(() => { replay(X, spec); const q = small(X.canvas, bg), big = png ? G.shrink(X.canvas) : null; return { big, r: G.judge(X, q, o) } })
     return { ...got.r, png: got.big && await G.png(G.on(got.big, bg)) }
   }
   /** Puts the page's own background behind a canvas that lets it through. */

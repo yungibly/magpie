@@ -4,7 +4,10 @@ import { openCss } from '../core/css.js'
 import { resolve } from '../core/handles.js'
 import { FACETS, defaults, reasons } from '../core/reasons.js'
 import { longhands } from '../core/css.js'
-import { UserError, clip } from '../core/util.js'
+import { sel } from '../core/handles.js'
+import { meet } from '../core/arrive.js'
+import { inPage } from '../core/scan.js'
+import { UserError, clip, round } from '../core/util.js'
 
 export default {
   name: 'why', group: 'explore', summary: 'Explain how an element got its look: the CSS that won, resolved, and what placed it',
@@ -16,6 +19,7 @@ magpie why <handle> --all            include resets and defaults
 
 Reads as  property: as written => value (relationship) @ condition [selector].
 "#41658c on screen (#81b81a, hard-light)" is the colour you see, then the one written and what changed it.
+"reaches none of its words" marks type set here that something further in sets again.
 A line without [selector] comes from the same rule as the line above it. "u" is the page's base
 unit. "from e12" marks a value inherited from that ancestor.`,
   flags: { bool: ['all'], alias: { w: 'width' } },
@@ -31,11 +35,39 @@ unit. "from e12" marks a value inherited from that ancestor.`,
       for (const a of targets.slice(1)) if (/^[a-z]+(-[a-z]+)+$/.test(a) && !await page.locator(a).count()) throw new UserError(`"${a}" is neither a handle nor a CSS property. Facets are ${FACETS.slice(0, 8).join(', ')}.`)
       const base = await baseFor(page, session, changed)
       const css = await openCss(page), all = []
-      try { for (const t of targets.slice(0, 6)) all.push(await reasons(page, css, await resolve(page, t), { base, asked, all: flags.all })) } finally { await css.close() }
+      try { for (const t of targets.slice(0, 6)) { const h = await resolve(page, t); await meet(page, sel(h), { session }); const r = await reasons(page, css, h, { base, asked, all: flags.all }); all.push(reach(r, await inPage(page, worn, sel(h)))) } } finally { await css.close() }
       if (all.length > 1) await defaults(page, all)
       ctx.print(all.length > 1 ? compare(all, W) : one(all[0], W, asked), all.length > 1 ? all : all[0])
     } finally { await leave() }
   },
+}
+
+/**
+ * In the page: for each property of type, the value most of the visible words have, when most do not have the element's own.
+ * {prop: {value, share, own, by, more}}: `own` is the share that does have it, `by` the element further in that sets the other.
+ */
+function worn(L, s) {
+  const e = document.querySelector(s), texts = [], walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), range = document.createRange(), out = {}
+  const fade = k => { let o = 1; for (let p = k; p; p = p.parentElement) o *= +getComputedStyle(p).opacity; return o }
+  for (let n; (n = walk.nextNode()) && texts.length < 400;) { const t = n.data.trim(), by = n.parentElement; if (!t || getComputedStyle(by).visibility !== 'visible') continue; range.selectNodeContents(n); const r = range.getBoundingClientRect(); if (r.width > 1 && r.height > 4 && fade(by) > 0.05) texts.push({ by, n: t.length }) }
+  const all = texts.reduce((a, t) => a + t.n, 0); if (!all || texts.every(t => t.by === e)) return out
+  const read = (k, p) => { const c = getComputedStyle(k); if (p === 'line-height') return c.lineHeight === 'normal' ? 'normal' : String(Math.round(parseFloat(c.lineHeight) / parseFloat(c.fontSize) * 100) / 100); const v = c.getPropertyValue(p); return p === 'color' ? L.hex(v) : p === 'font-family' ? v.split(',')[0].replace(/["']/g, '') : v }
+  for (const p of ['font-size', 'line-height', 'letter-spacing', 'font-weight', 'font-family', 'font-style', 'text-transform', 'color']) {
+    const own = read(e, p), m = new Map(); for (const t of texts) { const v = read(t.by, p), x = m.get(v) || { n: 0, at: [] }; x.n += t.n; x.at.push(t); m.set(v, x) }
+    const has = (m.get(own)?.n || 0) / all; if (has >= 0.5) continue
+    const [value, x] = [...m].filter(([v]) => v !== own).sort((a, b) => b[1].n - a[1].n)[0], up = new Set(x.at.sort((a, b) => b.n - a.n).map(t => { let k = t.by; while (k.parentElement !== e && read(k.parentElement, p) === value) k = k.parentElement; return k })), by = [...up][0]
+    if (!by.hasAttribute('data-mp')) { window.__mpN = Math.max(window.__mpN || 0, ...[...document.querySelectorAll('[data-mp^="e"]')].map(k => +k.getAttribute('data-mp').slice(1) || 0)) + 1; by.setAttribute('data-mp', 'e' + window.__mpN) }
+    out[p] = { value, share: x.n / all, own: has, by: by.getAttribute('data-mp'), more: up.size - 1 }
+  }
+  return out
+}
+/** Type that is set on an element but not worn by its words explains nothing on the screen, so say so where it is reported. */
+function reach(r, w) {
+  if (!Object.keys(w).length) return r
+  const say = (p, x) => (p === 'font-size' ? `${round(parseFloat(x.value), 1)}px` : p === 'line-height' && x.value !== 'normal' ? `${x.value} x size` : p === 'letter-spacing' && w['font-size'] === undefined && /px$/.test(x.value) ? `${round(parseFloat(x.value), 2)}px` : x.value)
+  const over = r.decls.filter(d => !d.pseudo && !d.seen && w[d.prop]); if (!over.length) return r
+  for (const d of over) { const x = w[d.prop], at = `set on ${x.by}${x.more ? ` and ${x.more} more` : ''}`; d.relation = `reaches ${x.own < 0.02 ? 'none' : 'only some'} of its words, ${x.share > 0.9 && x.own < 0.02 ? 'which are' : x.share > 0.5 ? 'most are' : 'many are'} ${say(d.prop, x)}, ${at}` }
+  return { ...r, worn: w, inner: (w['font-size'] || w[over[0].prop]).by }
 }
 
 /** `authored => value (relation) @ condition [selector]`, with nothing repeated that says the same. */
@@ -85,7 +117,8 @@ function stacked(r) {
   const name = l => `${l.what === 'copy' ? 'its copy ' : `${l.what} `}${l.handle}${[l.colour, l.blend && `blended ${l.blend}`].filter(Boolean).map((x, i) => `${i ? ', ' : ' ('}${x}`).join('')}${l.colour || l.blend ? ')' : ''}${l.part < 0.9 ? ', behind part of it'.replace('behind', r.over.includes(l) ? 'over' : 'under') : ''}`
   if (r.under?.length || r.over?.length) out.push(`painted from the bottom up: ${[...r.under.map(name), `${r.handle} itself`, ...r.over.map(name)].join('  |  ')}`)
   if (copies.length) out.push(`the same words are set ${copies.length > 1 ? `${copies.length + 1} times` : 'twice'}, and the look comes from all of it together: magpie why ${r.handle} ${copies.map(l => l.handle).join(' ')}`)
-  if (c) out.push(c.worst >= c.typical * 0.85 || c.typical - c.worst < 0.4 ? `contrast on screen ${c.typical}:1` : `contrast on screen ${c.typical}:1 for most of it, ${c.worst}:1 at its worst, in "${clip(c.word, 24)}"${c.ink ? ` (${c.ink} on ${c.ground})` : ' (cannot be seen)'}`)
+  if (c && c.typical === 1 && !c.ink) out.push(`its words do not show on the screen here, so there is no contrast to give: ${r.over.length ? `${r.over.at(-1).handle} covers them` : 'they are hidden, or in the colour of what they stand on'}`)
+  else if (c) out.push(c.worst >= c.typical * 0.85 || c.typical - c.worst < 0.4 ? `contrast on screen ${c.typical}:1` : `contrast on screen ${c.typical}:1 for most of it, ${c.worst}:1 at its worst, in "${clip(c.word, 24)}"${c.ink ? ` (${c.ink} on ${c.ground})` : ' (cannot be seen)'}`)
   return out
 }
 
@@ -124,7 +157,7 @@ function compare(all, W) {
   }
   const group = (title, f) => { const m = new Map(); for (const r of all) if (f(r)) m.set(f(r), [...(m.get(f(r)) || []), r]); if (m.size > 1 || (m.size && [...m.values()][0].length < all.length)) out.push('', title, ...[...m].map(([t, l]) => `    ${l.map(r => r.handle).join(' ').padEnd(w)}  ${t}`)) }
   group('placed', r => placed(r)[0] || ''); if (all.some(r => r.pseudos.length)) group('drawn with', r => r.pseudos.join(' ') || 'no pseudo-elements')
-  group('painted from the bottom up', r => (r.over?.length || r.under?.length ? stacked(r)[0].replace(/^painted from the bottom up: /, '') : '')); group('contrast', r => (r.contrast ? stacked(r).at(-1).replace(/^contrast /, '') : ''))
+  group('painted from the bottom up', r => (r.over?.length || r.under?.length ? stacked(r)[0].replace(/^painted from the bottom up: /, '') : '')); group('contrast', r => (r.contrast ? stacked(r).at(-1).replace(/^contrast |^its /, '') : ''))
   if (same.length) out.push('', `the same in all: ${same.filter(d => !d.pseudo).slice(0, 16).map(d => `${d.prop} ${clip(d.value || d.authored, 32)}`).join(', ')}${same.length > 16 ? `, and ${same.length - 16} more` : ''}`)
   if (!rows.size) out.push('', 'No differences in what decides their look.')
   return out.join('\n')
