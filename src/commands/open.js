@@ -6,6 +6,7 @@ import { targetId } from '../core/browser.js'
 import { clearOverlays, waitForLoader } from '../core/overlays.js'
 import { findScroller, holdAt, warmThrough } from '../core/scroll.js'
 import { findSections } from '../core/sections.js'
+import { servedFile } from '../core/selector.js'
 import { arrive, canvases, unfinished } from '../core/arrive.js'
 import { overview } from '../core/overview.js'
 import { size } from '../core/image.js'
@@ -63,6 +64,7 @@ async function visitUrl(ctx, url, name, view = {}) {
     const m = e.message, host = new URL(url).hostname
     await fail(/ERR_NAME_NOT_RESOLVED/.test(m) ? `No site answers at ${host}. Check the address.` : /Timeout/.test(m) ? `${host} did not answer within 30 seconds.` : /ERR_ABORTED/.test(m) ? `${url} is a download, not a page.` : `${host} could not be opened: ${m.split('\n')[0].replace(/^page\.goto: /, '')}`)
   }
+  const html = await res?.text().catch(() => null) // look and why name selectors that also hold in the page as it was sent
   await settle(page, { quiet: 500, limit: 7000 })
   tick('settled')
   const status = res?.status() || 200, title = clip(await page.title(), 90)
@@ -77,7 +79,7 @@ async function visitUrl(ctx, url, name, view = {}) {
   let found = await findSections(page); tick('sections')
   const wait = await waitFor(page, scroll, found, height); found = wait.found; tick('arrived')
   if (await page.evaluate(NO_WEBGL)) wait.notes.push('This browser cannot draw WebGL at the moment, so 3D artwork on this page may be blank. If its graphics process crashed, this helps: magpie close, then open the page again.')
-  rmSync(store.dir('sessions', name, 'shots'), { recursive: true, force: true })
+  rmSync(store.dir('sessions', name, 'shots'), { recursive: true, force: true }); rmSync(servedFile(store, name), { force: true }); if (html) writeFileSync(servedFile(store, name), `<!-- ${res.url().split('#')[0]} -->\n${html}`)
   const file = path.join(store.dir('sessions', name, 'shots'), 'overview.png')
   const sheet = await overview(page, { scroll, sections: found.sections, axis: found.axis, canvas: found.canvas, width, height: scroll.height, vh: height, given: wait.given, canvases: await canvases(page, found.sections), again: wait.again })
   tick('photographed'); await holdAt(page, scroll, 0); writeFileSync(file, sheet.buf)

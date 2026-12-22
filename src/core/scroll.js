@@ -137,11 +137,23 @@ export const calm = (page, { atLeast = 150, limit = 4000 } = {}) => page.evaluat
   for (let still = 0; (still < 2 || performance.now() - t0 < atLeast) && performance.now() - t0 < limit;) { await frames(); await new Promise(r => setTimeout(r, 40)); still = busy() ? 0 : still + 1 }
 }, [atLeast, limit])
 
+/** In the page: true when scrolling does not move the element, because it is in a fixed part or outside the container that scrolls. */
+const staysPut = sel => {
+  const t = document.querySelector(sel), a = document.querySelector('[data-mp-scroll]'), up = e => e.parentElement || e.getRootNode().host; if (!t || a && t.contains(a)) return false; if (a && !a.contains(t)) return true
+  // Inside something transformed, "fixed" counts from there and scrolls along with it.
+  const holds = c => [c.transform, c.translate, c.scale, c.rotate, c.perspective, c.filter, c.backdropFilter].some(v => v && v !== 'none') || /transform|filter|perspective/.test(c.willChange) || /paint|layout|strict|content/.test(c.contain) || (c.containerType || 'normal') !== 'normal'
+  for (let p = t; p && p !== document.documentElement && p !== a;) { if (getComputedStyle(p).position === 'fixed') { do p = up(p); while (p && p !== document.documentElement && !holds(getComputedStyle(p))); if (!p || p === document.documentElement) return true } else p = up(p) }
+  return false
+}
+/** What to scroll to see the target: nothing, when scrolling does not move it. The page is then at its top, where it was measured. */
+export async function scrollerFor(page, sel) { const s = await scrollerOf(page); if (!await page.evaluate(staysPut, sel)) return s; await scrollToY(page, s, 0, { dwell: 0 }); return { kind: 'none' } }
+
 /**
  * Runs fn with the target at rest: menus, chat buttons and other small fixed things that float over it are hidden, and every
  * sticky part of the page sits where atRest() measured it, wherever the page is scrolled. Not only those inside the target:
  * a row that pins is covered by the rows after it as soon as they catch up. Without a target sticky menus are kept, at their place.
  * Left alone: fixed parts that contain the target or are inside it, and large fixed layers (usually the backdrop).
+ * If scrolling does not move the target, shootBox does not scroll to it either.
  *   pinned  leave sticky parts where the scroll has them and hide sticky menus: a moment of a scene that plays while it is pinned.
  */
 export async function withoutFloating(page, target, fn, { pinned = false } = {}) {
@@ -161,7 +173,8 @@ export async function withoutFloating(page, target, fn, { pinned = false } = {})
     const a = document.querySelector('[data-mp-scroll=element]'), from = a ? a.getBoundingClientRect().top - a.scrollTop : -scrollY
     for (const [e, top] of rest) { const r = e.getBoundingClientRect(), lack = top - (r.top - from), b = lack > 0.5 && e.parentElement.getBoundingClientRect(), by = b ? Math.min(lack, b.bottom - r.bottom) : 0; if (by > 0.5) e.style.setProperty('--mp-rest', by + 'px') }
   }, [target, pinned])
-  try { return await fn() } finally { await page.evaluate(() => { for (const a of ['data-mp-hide', 'data-mp-rest']) for (const e of document.querySelectorAll(`[${a}]`)) { e.removeAttribute(a); if (e.style.getPropertyValue('--mp-rest')) { e.style.removeProperty('--mp-rest'); if (!e.getAttribute('style')) e.removeAttribute('style') } } }) }
+  const put = target && await page.evaluate(staysPut, target); if (put) await page.evaluate(() => { window.__mpPut = true })
+  try { return await fn() } finally { await page.evaluate(() => { delete window.__mpPut; for (const a of ['data-mp-hide', 'data-mp-rest']) for (const e of document.querySelectorAll(`[${a}]`)) { e.removeAttribute(a); if (e.style.getPropertyValue('--mp-rest')) { e.style.removeProperty('--mp-rest'); if (!e.getAttribute('style')) e.removeAttribute('style') } } }) }
 }
 
 /**
@@ -241,7 +254,8 @@ export const shootView = (page, clip) => steady(() => page.screenshot({ ...(clip
  */
 export async function shootBox(page, scroll, box, { dwell = 60, wake: rouse = false, scale = 1 } = {}) {
   const { default: sharp } = await import('sharp')
-  const { vw, vh } = await page.evaluate(() => ({ vw: innerWidth, vh: innerHeight }))
+  const { vw, vh, put } = await page.evaluate(() => ({ vw: innerWidth, vh: innerHeight, put: !!window.__mpPut }))
+  if (put) { await scrollToY(page, scroll, 0, { dwell }); scroll = { kind: 'none' } }
   const x = Math.max(0, Math.round(box.x)), width = Math.min(vw - x, Math.round(box.w)), height = Math.round(box.h), Y = Math.max(0, Math.round(box.y)), parts = []
   if (width < 1 || height < 1) return null
   const go = y => scrollToY(page, scroll, height <= vh ? Y - (vh - height) / 2 : Y + y, { dwell })

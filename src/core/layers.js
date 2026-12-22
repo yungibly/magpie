@@ -3,22 +3,24 @@
 import sharp from 'sharp'
 import { sel } from './handles.js'
 import { inPage } from './scan.js'
-import { atRest, hold, position, scrollToY, scrollerOf, shootBox, withoutFloating } from './scroll.js'
+import { atRest, hold, position, scrollToY, scrollerFor, scrollerOf, shootBox, withoutFloating } from './scroll.js'
 import { hex, lab } from './seen.js'
 
 /**
  * {under, over, words}: what else is painted where the words are, each list from the bottom up, or null without words.
  *   under, over  [{handle, what: 'copy'|'canvas'|'video'|'image'|'drawing'|'gradient'|'picture'|'layer', blend, colour, part}]
  *                part: the share of the words it is met at, 1 for all of them
- *   words        [{t, x, y, w, h}] in page coordinates, for readable()
+ *   words        [{t, x, y, w, h, ink}] in page coordinates and with the authored colour, for readable()
  */
 export async function layers(page, handle) {
   const scroll = await scrollerOf(page), back = await position(page), box = await atRest(page, () => inPage(page, (L, s) => { const e = document.querySelector(s); return { ...L.box(e.getBoundingClientRect()), vh: innerHeight } }, sel(handle))); if (!(box.w > 0 && box.h > 0)) return null
-  try { return await withoutFloating(page, sel(handle), async () => { await scrollToY(page, scroll, Math.max(0, box.y - Math.max(0, (box.vh - box.h) / 2)), { dwell: 0 }); return await inPage(page, stack, sel(handle)) }) } finally { await scrollToY(page, scroll, back, { dwell: 0 }) }
+  try { return await withoutFloating(page, sel(handle), async () => { await scrollToY(page, await scrollerFor(page, sel(handle)), Math.max(0, box.y - Math.max(0, (box.vh - box.h) / 2)), { dwell: 0 }); return await inPage(page, stack, sel(handle)) }) } finally { await scrollToY(page, scroll, back, { dwell: 0 }) }
 }
 
 /**
- * How well the words can be read, measured on the pixels with and without them: {typical, worst, word, ink, ground} or null.
+ * How well the words can be read, measured on the pixels with and without them: {typical, worst, word, ink, ground, unread} or null.
+ * 1:1 is only said of words in the colour of what they stand on. Others that leave no trace in the picture are in `unread`: nothing
+ * is known about them, and typical is null if there are no more than those.
  * `copies` are handles of further copies of the same words, which count as part of the lettering.
  */
 export async function readable(page, handle, words, copies = [], { lines = 5 } = {}) {
@@ -35,7 +37,8 @@ export async function readable(page, handle, words, copies = [], { lines = 5 } =
     })
   } finally { await mark(false); await scrollToY(page, scroll, back, { dwell: 60 }) }
   if (!spots.length) return null
-  const l = spots.sort((a, b) => a.c - b.c), one = v => Math.round(v * 10) / 10; return { typical: one(l[l.length >> 1].c), worst: one(l[0].c), word: l[0].word, ink: l[0].ink, ground: l[0].ground }
+  const l = spots.filter(s => s.c).sort((a, b) => a.c - b.c), one = v => Math.round(v * 10) / 10, unread = [...new Set(spots.filter(s => !s.c).map(s => s.word))]; if (!l.length) return { typical: null, unread }
+  return { typical: one(l[l.length >> 1].c), worst: one(l[0].c), word: l[0].word, ink: l[0].ink, ground: l[0].ground, ...(unread.length && { unread }) }
 }
 
 const lum = c => { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]) }
@@ -53,13 +56,18 @@ async function measure(seen, bare, words, clip, scale) {
   const raw = b => sharp(b).removeAlpha().raw().toBuffer({ resolveWithObject: true }), [A, B] = await Promise.all([raw(seen), raw(bare)]), W = A.info.width, H = A.info.height, out = []; if (B.info.width !== W || B.info.height !== H) return out
   const at = (img, i) => [img.data[i], img.data[i + 1], img.data[i + 2]]
   for (const w of words) {
-    const n = Math.max(1, Math.round(w.w / w.h)); let k = 0
+    const n = Math.max(1, Math.round(w.w / w.h)); let k = 0, traces = 0
     for (; k < n; k++) {
       const x0 = Math.max(0, Math.round((w.x - clip.x + w.w * k / n) * scale)), x1 = Math.min(W, Math.round((w.x - clip.x + w.w * (k + 1) / n) * scale)), px = []; let peak = 0
       for (let y = 0; y < H; y++) for (let x = x0; x < x1; x++) { const i = (y * W + x) * 3, a = at(A, i), b = at(B, i), d = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]); if (d > 12) { const p = lab(a), q = lab(b), e = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); px.push([e, a, b]); if (e > peak) peak = e } }
-      const core = px.filter(p => p[0] > peak * 0.85); if (core.length < 6 * scale) { if (w.t.length > 2 && (x1 - x0) * H > 400 && !px.length) out.push({ c: 1, word: w.t, ink: null, ground: null }); continue }
+      const core = px.filter(p => p[0] > peak * 0.85); traces += px.length; if (core.length < 6 * scale) continue
       const mid = j => hex([0, 1, 2].map(c => middle(core.map(p => p[j][c])))); out.push({ c: middle(core.map(p => against(p[1], p[2]))), word: w.t, ink: mid(1), ground: mid(2) })
     }
+    if (traces || w.t.length < 3 || w.w * scale * H < 400) continue
+    // Not a trace of the word: it has the colour of its ground, or something keeps it from being seen.
+    const x0 = Math.max(0, Math.round((w.x - clip.x) * scale)), x1 = Math.min(W, Math.round((w.x - clip.x + w.w) * scale)), l = []; for (let y = 0; y < H; y += 2) for (let x = x0; x < x1; x += 2) l.push(at(B, (y * W + x) * 3))
+    const ground = l.length && [0, 1, 2].map(c => middle(l.map(p => p[c]))), own = /^#\w{6}$/.test(w.ink || '') && [1, 3, 5].map(i => parseInt(w.ink.slice(i, i + 2), 16))
+    out.push(ground && own && against(own, ground) < 1.1 ? { c: against(own, ground), word: w.t, ink: w.ink, ground: hex(ground) } : { word: w.t })
   }
   return out
 }
@@ -98,5 +106,5 @@ function stack(L, s) {
   document.adoptedStyleSheets = old
   const tag = k => { while (k.getRootNode() !== document) k = k.getRootNode().host; if (!k.hasAttribute('data-mp')) { window.__mpN = Math.max(window.__mpN || 0, ...[...document.querySelectorAll('[data-mp^="e"]')].map(x => +x.getAttribute('data-mp').slice(1) || 0)) + 1; k.setAttribute('data-mp', 'e' + window.__mpN) } return k.getAttribute('data-mp') }
   const list = [...met.values()].sort((a, b) => a.rank / (a.over + a.under) - b.rank / (b.over + b.under)).map(m => ({ up: m.over >= m.under, handle: tag(m.el), what: m.what, ...(m.blend && { blend: m.blend }), ...(m.colour && { colour: m.colour }), part: Math.round((m.over + m.under) / points * 100) / 100 })).filter(m => m.what === 'copy' || m.part >= 0.1)
-  const strip = l => l.map(({ up, ...m }) => m); return { under: strip(list.filter(m => !m.up)), over: strip(list.filter(m => m.up)), words: words.map(({ r, by, ...w }) => w) }
+  const strip = l => l.map(({ up, ...m }) => m); return { under: strip(list.filter(m => !m.up)), over: strip(list.filter(m => m.up)), words: words.map(({ r, by, ...w }) => ({ ...w, ink: L.hex(getComputedStyle(by).webkitTextFillColor || getComputedStyle(by).color) })) }
 }

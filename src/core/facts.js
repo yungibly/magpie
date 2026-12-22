@@ -58,10 +58,17 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
   }
   /** Letters filled by a background, set on the text or on a box around it. */
   const filled = e => { for (let p = e, i = 0; p && i < 6; p = p.parentElement, i++) { const c = getComputedStyle(p); if (/text/.test(c.webkitBackgroundClip || c.backgroundClip || '')) return true; if (rgba(getComputedStyle(e).webkitTextFillColor)[3] > 0.05) return false } return false }
+  /** The lines of a text as they sit on the page: what stands within the height of another is on its line. */
+  const rowsOf = n => {
+    const all = [], range = document.createRange(); walk(n, k => { const b = k.textBox; if (k.own) for (const c of k.e.childNodes) if (c.nodeType === 3 && c.data.trim()) { range.selectNodeContents(c); for (const q of range.getClientRects()) { const r = L.box(q); if (r.w >= 1 && r.y + r.h / 2 >= b.y - 1 && r.y + r.h / 2 <= b.y + b.h + 1) all.push(r) } } })
+    const out = []; for (const r of all.sort((a, b) => b.h - a.h)) { const mid = r.y + r.h / 2; if (!out.some(l => mid > l.y && mid < l.y + l.h)) out.push({ y: r.y, h: r.h, mid }) } return out.sort((a, b) => a.mid - b.mid)
+  }
+  /** How much transforms enlarge the block around an element. */
+  const grown = e => { while (!e.offsetHeight && e.parentElement) e = e.parentElement; return e.getBoundingClientRect().height / e.offsetHeight || 1 }
   const typeOf = n => {
     let t = n; walk(n, k => { if (k.own && (!t.own || k.own.length > t.own.length * 1.01)) t = k }); let tb = null; walk(n, k => { tb = L.join(tb, k.textBox) })
-    const c = t.cs, size = px(c.fontSize), lh = c.lineHeight === 'normal' ? 1.2 : parseFloat(c.lineHeight) / size, inks = new Map(); walk(n, k => { if (k.own) { const x = hex(k.cs.color), l = inks.get(x) || { n: 0, most: 0 }; l.n += k.own.length; if (k.own.length > l.most) { l.most = k.own.length; l.e = k.e } inks.set(x, l) } })
-    const worn = [...inks].filter(x => x[1].n >= n.chars * 0.12).slice(0, 3), clipText = filled(t.e), tints = clipText ? [] : worn.map(([, l], at) => { const v = L.tint(l.e); return v && { at, ...v } }).filter(Boolean), lines = Math.max(1, Math.round(tb.h / (lh * size)))
+    const c = t.cs, size = px(c.fontSize), rows = rowsOf(n), lines = rows.length || 1, lh = c.lineHeight !== 'normal' ? parseFloat(c.lineHeight) / size : lines > 1 ? (rows.at(-1).mid - rows[0].mid) / (lines - 1) / grown(t.e) / size : 0, inks = new Map(); walk(n, k => { if (k.own) { const x = hex(k.cs.color), l = inks.get(x) || { n: 0, most: 0 }; l.n += k.own.length; if (k.own.length > l.most) { l.most = k.own.length; l.e = k.e } inks.set(x, l) } })
+    const worn = [...inks].filter(x => x[1].n >= n.chars * 0.12).slice(0, 3), clipText = filled(t.e), tints = clipText ? [] : worn.map(([, l], at) => { const v = L.tint(l.e); return v && { at, ...v } }).filter(Boolean)
     return { size, lh: Math.round(lh * 100) / 100, weight: +c.fontWeight, ls: c.letterSpacing === 'normal' ? 0 : Math.round(parseFloat(c.letterSpacing) / size * 1000) / 1000, face: c.fontFamily.split(',')[0].replace(/["']/g, '').trim(), colours: clipText ? ['gradient text'] : worn.map(x => x[0]), ...(tints.length && { tints }), upper: c.textTransform === 'uppercase', italic: c.fontStyle === 'italic', align: c.textAlign, wrap: /balance|pretty/.test(c.textWrap || c.textWrapStyle || '') ? (c.textWrapStyle || c.textWrap) : '', lines, measure: lines > 2 ? Math.round(n.chars / (lines - 0.4)) : 0, underline: /underline/.test(c.textDecorationLine), mono: /mono|code/i.test(c.fontFamily.split(',')[0]), features: c.fontFeatureSettings !== 'normal' ? c.fontFeatureSettings : c.fontVariantNumeric !== 'normal' ? c.fontVariantNumeric : '', w: tb.w }
   }
   /** Visible shadow layers as "x y blur spread colour", strongest reach first. */
@@ -181,7 +188,7 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
     }
     return kids
   }
-  const typeOfInput = n => ({ size: px(n.cs.fontSize), lh: 0, weight: +n.cs.fontWeight, ls: 0, face: '', colours: [hex(n.cs.color)], lines: 1 })
+  const typeOfInput = n => ({ size: px(n.cs.fontSize), lh: null, weight: +n.cs.fontWeight, ls: 0, face: '', colours: [hex(n.cs.color)], lines: 1 })
 
   let top = itemsOf(root).flat()
   if (top.length === 1 && top[0].n === root) top = top[0].kids.length ? top[0].kids : top
@@ -266,7 +273,7 @@ const n1 = v => String(round(v, 1))
 /** A length with its ratio to the base unit, when that ratio is clean enough to mean something. */
 export const units = (px, u) => { const k = px / u; return `${round(px, 1)}${px >= u && Math.abs(k * 2 - Math.round(k * 2)) < 0.06 ? ` (${round(k, 1)}u)` : ''}` }
 export function typeFacts(t, b, { ratio = true } = {}) {
-  const r = t.size / b.body, out = [`${n1(t.size)}/${t.lh || '-'} w${t.weight}${t.ls ? ` ${t.ls > 0 ? '+' : ''}${t.ls}em` : ''}`]
+  const r = t.size / b.body, out = [`${n1(t.size)}/${t.lh === null ? '-' : t.lh || 'normal'} w${t.weight}${t.ls ? ` ${t.ls > 0 ? '+' : ''}${t.ls}em` : ''}`]
   if (ratio && Math.abs(r - 1) > 0.04) out.push(`${round(r, 2)}x body`)
   if (t.upper) out.push('caps'); if (t.italic) out.push('italic')
   if (t.face && t.face !== b.face) out.push(t.face)

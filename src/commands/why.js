@@ -2,6 +2,7 @@ import { baseFor, visit } from '../core/visit.js'
 import { freeze } from '../core/page.js'
 import { openCss } from '../core/css.js'
 import { resolve } from '../core/handles.js'
+import { selectorText, selectors } from '../core/selector.js'
 import { FACETS, defaults, reasons } from '../core/reasons.js'
 import { longhands } from '../core/css.js'
 import { sel } from '../core/handles.js'
@@ -9,6 +10,7 @@ import { meet } from '../core/arrive.js'
 import { inPage } from '../core/scan.js'
 import { UserError, clip, round } from '../core/util.js'
 
+const forUse = s => selectorText(s).replace(/^selector  /, '')
 export default {
   name: 'why', group: 'explore', summary: 'Explain how an element got its look: the CSS that won, resolved, and what placed it',
   usage: `magpie why <handle>                  every declaration that decides its look, by facet
@@ -37,6 +39,7 @@ unit. "from e12" marks a value inherited from that ancestor.`,
       const css = await openCss(page), all = []
       try { for (const t of targets.slice(0, 6)) { const h = await resolve(page, t); await meet(page, sel(h), { session }); const r = await reasons(page, css, h, { base, asked, all: flags.all }); all.push(reach(r, await inPage(page, worn, sel(h)))) } } finally { await css.close() }
       if (all.length > 1) await defaults(page, all)
+      const names = await selectors(page, all.map(r => r.handle), { store: ctx.store, session }); for (const r of all) r.name = names[r.handle]
       ctx.print(all.length > 1 ? compare(all, W) : one(all[0], W, asked), all.length > 1 ? all : all[0])
     } finally { await leave() }
   },
@@ -90,7 +93,7 @@ const label = d => (d.sets && !d.from && d.sets.length < 4 && d.sets.length ? `$
 function one(r, W, asked) {
   const out = [`${r.handle} <${r.tag}>${r.text ? ` "${clip(r.text, 56)}"` : ''}  ${r.w}x${r.h}, at ${W} wide`]
   if (r.seen && !r.decls.some(d => d.seen)) out.push(`its text is ${r.seen.ink} on screen (${r.seen.authored}, ${r.seen.why})`)
-  if (!asked.length) { out.push(...placed(r)); if (r.ground.by) out.push(`stands on ${r.ground.hex}, painted by ${r.ground.by}`); out.push(...stacked(r)); for (const e of r.effects) out.push(e); if (r.core && !r.decls.some(d => /space|surface|layout/.test(d.facet))) out.push(`a bare wrapper; the box that fills it is ${r.core}: magpie why ${r.core}`); else if (r.skin) out.push(`paints nothing itself; its surface is ${r.skin}, a layer inside of the same size: magpie why ${r.skin}`) }
+  if (!asked.length) { out.push(selectorText(r.name), ...placed(r)); if (r.ground.by) out.push(`stands on ${r.ground.hex}, painted by ${r.ground.by}`); out.push(...stacked(r)); for (const e of r.effects) out.push(e); if (r.core && !r.decls.some(d => /space|surface|layout/.test(d.facet))) out.push(`a bare wrapper; the box that fills it is ${r.core}: magpie why ${r.core}`); else if (r.skin) out.push(`paints nothing itself; its surface is ${r.skin}, a layer inside of the same size: magpie why ${r.skin}`) }
   for (const p of ['', '::before', '::after', '::marker', '::placeholder', '::first-letter', '::first-line']) {
     const list = r.decls.filter(d => d.pseudo === p); if (!list.length) continue
     if (p) out.push('', p)
@@ -117,8 +120,8 @@ function stacked(r) {
   const name = l => `${l.what === 'copy' ? 'its copy ' : `${l.what} `}${l.handle}${[l.colour, l.blend && `blended ${l.blend}`].filter(Boolean).map((x, i) => `${i ? ', ' : ' ('}${x}`).join('')}${l.colour || l.blend ? ')' : ''}${l.part < 0.9 ? ', behind part of it'.replace('behind', r.over.includes(l) ? 'over' : 'under') : ''}`
   if (r.under?.length || r.over?.length) out.push(`painted from the bottom up: ${[...r.under.map(name), `${r.handle} itself`, ...r.over.map(name)].join('  |  ')}`)
   if (copies.length) out.push(`the same words are set ${copies.length > 1 ? `${copies.length + 1} times` : 'twice'}, and the look comes from all of it together: magpie why ${r.handle} ${copies.map(l => l.handle).join(' ')}`)
-  if (c && c.typical === 1 && !c.ink) out.push(`its words do not show on the screen here, so there is no contrast to give: ${r.over.length ? `${r.over.at(-1).handle} covers them` : 'they are hidden, or in the colour of what they stand on'}`)
-  else if (c) out.push(c.worst >= c.typical * 0.85 || c.typical - c.worst < 0.4 ? `contrast on screen ${c.typical}:1` : `contrast on screen ${c.typical}:1 for most of it, ${c.worst}:1 at its worst, in "${clip(c.word, 24)}"${c.ink ? ` (${c.ink} on ${c.ground})` : ' (cannot be seen)'}`)
+  if (c && !c.typical) out.push(`its words left no trace in the picture, so there is no contrast to give${r.over.length ? `: ${r.over.at(-1).handle} covers them` : ''}`)
+  else if (c) out.push((c.worst >= c.typical * 0.85 || c.typical - c.worst < 0.4 ? `contrast on screen ${c.typical}:1` : `contrast on screen ${c.typical}:1 for most of it, ${c.worst}:1 at its worst, in "${clip(c.word, 24)}"${c.ink ? ` (${c.ink} on ${c.ground})` : ''}`) + (c.unread ? `; not known for ${c.unread.slice(0, 3).map(w => `"${clip(w, 24)}"`).join(', ')}${c.unread.length > 3 ? ` and ${c.unread.length - 3} more` : ''}, of which nothing shows in the picture` : ''))
   return out
 }
 
@@ -156,7 +159,7 @@ function compare(all, W) {
     for (const l of groups) { const c = l.find(c => c.d); out.push(`    ${hs(l).padEnd(w)}  ${c ? line(c.d) : clip(l[0].v, 80)}`) }
   }
   const group = (title, f) => { const m = new Map(); for (const r of all) if (f(r)) m.set(f(r), [...(m.get(f(r)) || []), r]); if (m.size > 1 || (m.size && [...m.values()][0].length < all.length)) out.push('', title, ...[...m].map(([t, l]) => `    ${l.map(r => r.handle).join(' ').padEnd(w)}  ${t}`)) }
-  group('placed', r => placed(r)[0] || ''); if (all.some(r => r.pseudos.length)) group('drawn with', r => r.pseudos.join(' ') || 'no pseudo-elements')
+  group('selector for use elsewhere', r => forUse(r.name)); group('placed', r => placed(r)[0] || ''); if (all.some(r => r.pseudos.length)) group('drawn with', r => r.pseudos.join(' ') || 'no pseudo-elements')
   group('painted from the bottom up', r => (r.over?.length || r.under?.length ? stacked(r)[0].replace(/^painted from the bottom up: /, '') : '')); group('contrast', r => (r.contrast ? stacked(r).at(-1).replace(/^contrast |^its /, '') : ''))
   if (same.length) out.push('', `the same in all: ${same.filter(d => !d.pseudo).slice(0, 16).map(d => `${d.prop} ${clip(d.value || d.authored, 32)}`).join(', ')}${same.length > 16 ? `, and ${same.length - 16} more` : ''}`)
   if (!rows.size) out.push('', 'No differences in what decides their look.')

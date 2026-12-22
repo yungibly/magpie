@@ -81,6 +81,14 @@ function detect(L, { ATTR }) {
   }
   const inset = n => (n.bg || n.border || n.shadow) && n.box.w < vw * 0.94 && parseFloat(n.cs.borderRadius) > 0
 
+  /** Lines, and marks on the edge of a row: they frame it, so the space between two rows is measured without them. */
+  const framing = (n, y, b) => {
+    const m = n.mark; if (n.chars || n.links || n.buttons || n.input || /img|video|canvas|frame/.test(n.media || '')) return false
+    const edge = Math.min(Math.abs(m.y + m.h / 2 - y), Math.abs(m.y + m.h / 2 - b)) <= 12
+    return Math.min(m.w, m.h) <= 3 || edge && m.h <= 24 || m.h >= (b - y) * 0.9 && m.w <= vw * 0.12
+  }
+  const content = (n, y, b) => { let i = n.mark && !framing(n, y, b) ? n.mark : null; for (const k of n.kids) if (k.ink && !backdrop(k, n)) i = L.join(i, content(k, y, b)); return i }
+
   function rowsOf(n) {
     const ks = kidsOf(n), layers = ks.filter(k => ks.length > 1 && backdrop(k, n)), rest = ks.filter(k => !layers.includes(k))
     let flow = rest.filter(k => !abs(k)), free = rest.filter(abs); if (!flow.length) { flow = free; free = [] }
@@ -95,9 +103,13 @@ function detect(L, { ATTR }) {
       if (best && most > s.h * 0.3) best.kids.push(k); else if (k.chars > 20 || k.area > vw * 80) rows.push({ kids: [k], y: s.y, b: s.b })
     }
     rows.sort((a, b) => a.y - b.y)
-    for (const r of rows) {
+    // A line across the whole window, in an element of its own.
+    const lines = parts(n).filter(k => { let wide = false; if (!k.chars && k.box.h <= 40) walk(k, m => { if (m.box.w >= vw * 0.98 && (m.media || m.bg || m.bgImage || m.border)) wide = true }); return wide })
+    for (const [i, r] of rows.entries()) {
+      r.lined = i > 0 && lines.some(l => l.box.y >= rows[i - 1].b - 2 && l.box.y + l.box.h <= r.y + 2)
       r.h = r.b - r.y; r.main = r.kids.reduce((a, b) => (b.box.w * b.box.h > a.box.w * a.box.h ? b : a))
       r.ink = r.kids.reduce((a, k) => L.join(a, k.ink), null) || { x: 0, y: r.y, w: vw, h: r.h }
+      r.core = r.kids.reduce((a, k) => L.join(a, content(k, r.y, r.b)), null) || r.ink
       r.size = Math.max(0, ...r.kids.map(k => k.big?.size || 0)); r.title = r.size >= TITLE ? r.size : 0
       r.bg = bgOf(r.main); r.chars = r.kids.reduce((a, k) => a + k.chars, 0); r.area = r.kids.reduce((a, k) => a + k.area, 0)
       r.logos = r.kids.length === 1 && isLogos(r.main); r.sem = r.kids.length === 1 && /^(SECTION|FOOTER|HEADER|ARTICLE|ASIDE)$/.test(r.main.tag)
@@ -115,7 +127,7 @@ function detect(L, { ATTR }) {
       const g = gs.at(-1), p = g?.rows.at(-1)
       let start = !g
       if (g) {
-        const gap = r.ink.y - (p.ink.y + p.ink.h), bgNew = far(r.bg || pageBg, p.bg || pageBg) > 14
+        const gap = r.core.y - (p.core.y + p.core.h), bgNew = far(r.bg || pageBg, p.bg || pageBg) > 14
         r.gap = gap
         const headingOnly = g.rows.length === 1 && g.title && g.rows[0].area < vw * 60 && g.h < vh * 0.45 && g.chars < 420 && !/^["“„«]/.test(L.clean(p.main.e.innerText)) && !(gap >= 96 && r.h >= vh * 0.4 && labelled(r.main))
         // Two neighbours that each fill a screen are two scenes, however closely their contents meet.
@@ -133,6 +145,7 @@ function detect(L, { ATTR }) {
         else start = !headingOnly && r.h >= vh * 0.2 && (gap >= 128 || (r.sem && gap >= 64))
       }
       if (ruled && g && !start) start = r.h >= vh * 0.35 && !(g.rows.length === 1 && g.h < vh * 0.25)
+      if (r.lined && g && r.sem && p.sem && r.title && g.title && r.h >= vh * 0.2) start = true
       ruled = false
       if (start) gs.push({ rows: [r], title: r.title, y: r.y, b: r.b, h: r.h, chars: r.chars, logos: r.logos })
       else { g.rows.push(r); g.title = Math.max(g.title, r.title); g.b = Math.max(g.b, r.b); g.h = g.b - g.y; g.chars += r.chars }
@@ -259,6 +272,7 @@ function detect(L, { ATTR }) {
     const sparse = h > vh * 1.8 && covered < h * 0.4 && !(canvasLayer && rep && rep.n > 3)
     const moments = sticky && h > vh * 1.6 && !(rep && rep.n > 1 && covered > h * 0.75) ? Math.round(sticky / vh * 10) / 10 : sparse ? Math.round(h / vh * 10) / 10 : 0
     const q = s => els.reduce((a, n) => a + n.e.querySelectorAll(s).length + (n.e.matches(s) ? 1 : 0), 0)
+    let fields = 0; for (const e of els) walk(e, n => { if (n.input && n.box.w >= 40 && !n.e.closest('[inert],[aria-hidden=true]')) fields++ }) // not those of a drawn app window
     const numbers = cand.filter(n => /^[<>~+$€£]?\s?[\d][\d.,]*\s?([%+xX]|[kKmMbBTt]\w{0,7})?\+?$/.test(L.clean(n.e.innerText)) && n.big.size >= TITLE * 0.9).length
     const lead = bands.findIndex(z => !z.nav && !(z.b - z.y < 90)), last = i === bands.length - 1
     const share = a => a / Math.max(1, vw * Math.min(h, vh * 3))
@@ -274,7 +288,7 @@ function detect(L, { ATTR }) {
       : numbers >= 3 ? 'stats'
       : q('blockquote') || (text.match(/[“”]/g) || []).length >= 4 || (text.match(/(^|\s)@\w{3,}/g) || []).length >= 4 || /testimonial/i.test(els.map(n => n.e.id + n.e.className).join()) ? 'quotes'
       : /^(trusted|used|chosen|backed|powering)\b.{0,30}\bby\b|\b(our|selected) (clients|customers|partners)\b/i.test(title) && chars < 260 && h < vh * 1.2 ? 'logos'
-      : q('input:not([type=hidden]),textarea') >= 3 ? 'form'
+      : fields >= 3 ? 'form'
       : rep && rep.off >= 1 && rep.n >= 3 && rep.across > 2 ? 'carousel'
       : title && h < 200 && links + buttons < 3 && Math.round(max) >= nextSize(i) && mediaBox + canvas + video < 5000 && i < bands.length - 1 ? 'intro'
       : title && title.length <= 90 && chars < 420 && h < vh * 0.8 && mediaBox + canvas + video < vw * h * 0.5 && !(rep && rep.card) && links + buttons >= 1 && links + buttons <= 4 && !(rep && rep.n > 2) && i > bands.length * 0.55 ? 'cta'
