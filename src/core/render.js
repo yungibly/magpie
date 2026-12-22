@@ -20,23 +20,35 @@ export async function serve(page, dir, virtual = {}) {
   return blocked
 }
 
-/** Renders `file` at each width. Returns [{width, shot, snap}] where snap is the same shape the capture uses. */
-export async function render(browser, file, widths, { height = 900, root = '[data-ref-root]', snap = true, html, tops = {} } = {}) {
-  const dir = path.dirname(path.resolve(file)), name = path.basename(file)
+/** Opens a local document the way a visitor finds it, at the top and unscrolled, but with its motion at rest. */
+export async function openAt(browser, file, width, { height = 900, html } = {}) {
+  const page = await browser.newPage({ viewport: { width, height } }), name = path.basename(file), blocked = await serve(page, path.dirname(path.resolve(file)), html ? { [name]: html } : {})
+  await page.goto(ORIGIN + name, { waitUntil: 'load' })
+  await page.evaluate(`window.__mpLib = ${LIB_SOURCE}`)
+  await page.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.images].map(i => i.decode?.().catch(() => {}))); window.__mpLib.rest(document) })
+  return { page, blocked }
+}
+
+/**
+ * Renders `file` at each width. Returns [{width, shot, snap, stuck, opened}] where snap is the same shape the capture uses.
+ * Sticky parts are measured and shot where they are laid out, as in the reference. stuck: those that sit elsewhere as soon as the
+ * page is opened. If `minor(width, part)` does not wave them all through, `opened` is a shot with the others where a visitor finds them.
+ */
+export async function render(browser, file, widths, { height = 900, root = '[data-ref-root]', snap = true, html, tops = {}, minor = () => false } = {}) {
   return Promise.all(widths.map(async width => {
-    const page = await browser.newPage({ viewport: { width, height } })
+    const { page, blocked } = await openAt(browser, file, width, { height, html })
     try {
-      const blocked = await serve(page, dir, html ? { [name]: html } : {})
-      await page.goto(ORIGIN + name, { waitUntil: 'load' })
-      await page.evaluate(`window.__mpLib = ${LIB_SOURCE}`)
-      if (tops[width]) await page.addStyleTag({ content: `html{padding-top:${tops[width]}px!important}` })
-      const found = await page.evaluate(async s => { await document.fonts.ready; await Promise.all([...document.images].map(i => i.decode?.().catch(() => {}))); window.__mpLib.rest(document); window.__mpLib.lay(); return !!document.querySelector(s) }, root)
-      const sel = found ? root : 'body'
+      const found = await page.evaluate(s => !!document.querySelector(s), root), sel = found ? root : 'body'
+      const stuck = await page.evaluate(s => window.__mpLib.stuck(document.querySelector(s)), sel)
+      // Text snaps to whole pixels, so the section has to start on the same fraction of a pixel as on the page, whatever room is above it.
+      await page.evaluate(([s, top]) => { window.__mpLib.lay(); const y = document.querySelector(s).getBoundingClientRect().top + scrollY, d = (((top - y) % 1) + 1) % 1; if (d > 0.001 && d < 0.999) document.documentElement.style.setProperty('padding-top', `${d}px`, 'important') }, [sel, tops[width] || 0])
       // Same camera as the reference: scroll and stitch, never past the viewport, so vh units and resize handlers stay put.
       const look = () => page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height } }, sel)
       const facts = snap ? await page.evaluate(s => window.__mpLib.snap(document.querySelector(s)), sel) : null, box = await look()
-      const shot = await shootBox(page, { kind: 'document' }, { ...box, w: Math.max(1, box.w), h: Math.max(1, Math.min(9000, box.h)) }, { dwell: 20 }), now = await look()
-      return { width, found, blocked, shot, snap: facts, moved: Math.max(...['x', 'y', 'w', 'h'].map(k => Math.abs(now[k] - box[k]))) }
+      const shoot = () => shootBox(page, { kind: 'document' }, { ...box, w: Math.max(1, box.w), h: Math.max(1, Math.min(9000, box.h)) }, { dwell: 20 })
+      const shot = await shoot(), now = await look(), out = stuck.filter(p => !minor(width, p)); let opened = null
+      if (out.length) { await page.evaluate(l => window.__mpLib.hold(l), out); opened = await shoot() }
+      return { width, found, blocked, shot, opened, stuck, snap: facts, moved: Math.max(...['x', 'y', 'w', 'h'].map(k => Math.abs(now[k] - box[k]))) }
     } finally { await page.close() }
   }))
 }

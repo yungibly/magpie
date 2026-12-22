@@ -76,7 +76,9 @@ export function labPage(L) {
     if (g('text-decoration-line') !== 'none') out.push(g('text-decoration'), g('text-underline-offset'))
     if (g('display').includes('list-item') && g('list-style-type') !== 'none') out.push('li', g('list-style-type'), g('list-style-position'), g('color'))
     if (g('opacity') !== '1') out.push('o' + g('opacity'))
-    for (const p of ['filter', 'clip-path', 'mask-image', 'transform', 'rotate', 'scale', 'perspective']) if (g(p) !== 'none') out.push(p, g(p), p === 'mask-image' ? g('mask-size') + g('mask-position') + g('mask-repeat') + g('mask-composite') : p === 'transform' && !/^matrix\(1, 0, 0, 1,/.test(g(p)) ? g('transform-origin') : '') // a pure shift has no pivot
+    for (const p of ['filter', 'clip-path', 'mask-image', 'transform', 'rotate', 'scale', 'perspective']) if (g(p) !== 'none') out.push(p, g(p), p === 'mask-image' ? g('mask-size') + g('mask-position') + g('mask-repeat') + g('mask-composite') + g('mask-clip') + g('mask-origin') : p === 'transform' && !/^matrix\(1, 0, 0, 1,/.test(g(p)) ? g('transform-origin') : '') // a pure shift has no pivot
+    // Painted or cut to the content box, padding shows: a hairline edge is often a mask over 1px of it.
+    if (out.length && ['background-clip', 'background-origin', 'mask-clip', 'mask-origin'].some(k => g(k).includes('content-box'))) out.push(g('padding'))
     if (g('mix-blend-mode') !== 'normal') out.push(g('mix-blend-mode'))
     if (g('visibility') !== 'visible') out.push('hidden')
     // A running loop is part of the look even though we hold it on its first frame.
@@ -85,13 +87,14 @@ export function labPage(L) {
     return (box ? 'B' : repl ? 'R' : ownText(e) ? 'T' : '-') + out.join('¦')
   }
   const tracked = F => { const out = []; for (const [id, e] of F.el) { const n = S.nodes.get(id); if (!n || n.outer) continue; out.push([id, e]) } return out }
+  const beyond = e => e.tagName === 'svg' && e.getAttribute('overflow') === 'visible' ? L.drawn(e) : null // an svg of a single pixel may draw a lot
   /** Positions of everything visible, relative to the section. */
   function boxes(F) {
     const R = rootEl(F).getBoundingClientRect(), O = { x: R.left, y: R.top }, m = new Map()
     m.set('root', [R.left, 0, R.width, R.height])
     for (const [id, e] of F.track) {
       const p = F.paint.get(id)
-      if (p && p[0] !== 'T' && p[0] !== '-') { const r = e.getBoundingClientRect(); m.set(id, r.width || r.height ? [r.left - O.x, r.top - O.y, r.width, r.height] : [0, 0, 0, 0]) }
+      if (p && p[0] !== 'T' && p[0] !== '-') { const d = beyond(e), r = d ? { left: d[0], top: d[1], width: d[2] - d[0], height: d[3] - d[1] } : e.getBoundingClientRect(); m.set(id, r.width || r.height ? [r.left - O.x, r.top - O.y, r.width, r.height] : [0, 0, 0, 0]) }
       if (F.text.has(id)) { let i = 0; for (const k of e.childNodes) if (k.nodeType === 3 && /\S/.test(k.nodeValue)) { const r = L.textRect(k, O); m.set(id + 't' + i++, r || []) } else if (k.nodeType === 3) i++ }
     }
     return m
@@ -196,7 +199,8 @@ export function labPage(L) {
   const live = n => S.nodes.has(n.id)
   const visibleIn = id => S.frames.some(F => { const o = rootEl(F).getBoundingClientRect(); let e = F.el.get(id); const rs = []; if (F.base.has(id)) rs.push(F.base.get(id)); for (const [k, r] of F.base) if (typeof k === 'string' && k !== 'root' && (k.includes('::') ? k.replace(/t\d+$/, '') : +k.split('t')[0]) === id) rs.push(r)
     return rs.some(r => { let [x0, y0, x1, y1] = [Math.max(r[0], 0), Math.max(r[1], 0), Math.min(r[0] + r[2], o.width), Math.min(r[1] + r[3], o.height)]
-      for (let p = e.parentElement; p && p !== F.d.body; p = p.parentElement) { const c = F.win.getComputedStyle(p); if (c.opacity === '0' || c.visibility === 'hidden' && F.win.getComputedStyle(e).visibility === 'hidden') return false; if (c.overflowX !== 'visible' || c.overflowY !== 'visible') { const q = p.getBoundingClientRect(); x0 = Math.max(x0, q.left - o.left); y0 = Math.max(y0, q.top - o.top); x1 = Math.min(x1, q.right - o.left); y1 = Math.min(y1, q.bottom - o.top) } }
+      let free = F.win.getComputedStyle(e).position // what is placed absolutely is not cut off before its containing block
+      for (let p = e.parentElement; p && p !== F.d.body; p = p.parentElement) { const c = F.win.getComputedStyle(p), turned = ['transform', 'translate', 'rotate', 'scale', 'filter', 'backdropFilter', 'perspective'].some(k => c[k] && c[k] !== 'none'), holds = turned || free !== 'fixed' && c.position !== 'static' || !/absolute|fixed/.test(free); if (holds) free = c.position; if (c.opacity === '0' || c.visibility === 'hidden' && F.win.getComputedStyle(e).visibility === 'hidden') return false; if (holds && (c.overflowX !== 'visible' || c.overflowY !== 'visible')) { const q = p.getBoundingClientRect(); x0 = Math.max(x0, q.left - o.left); y0 = Math.max(y0, q.top - o.top); x1 = Math.min(x1, q.right - o.left); y1 = Math.min(y1, q.bottom - o.top) } }
       const c = F.win.getComputedStyle(e); if (c.opacity === '0' || c.visibility === 'hidden') return false
       return x1 - x0 > 0.4 && y1 - y0 > 0.4 && !(r[2] <= 1.5 && r[3] <= 1.5) }) })
   const any = (n, f) => f(n) || n.kids.some(k => k.id !== undefined && any(k, f))
@@ -342,7 +346,9 @@ export function labPage(L) {
   const flip = (from, to, on) => { const l = S.kept.slice(from, to); for (const x of l) { if (x.d.on !== on) S.dead += on ? -1 : 1; x.d.on = on } new Set(l.map(x => x.r)).forEach(write) }
   const snapshot = props => S.frames.map(F => L.snap(F.d.body.querySelector('[data-ref-root]'), { attrs: false, ...(props && { props }) }))
   const outerInfo = () => S.frames.map(F => { const r = rootEl(F).getBoundingClientRect(); return [r.left, r.width, r.height] })
-  const result = () => { for (const n of S.nodes.values()) { let c; for (const F of S.frames) { const e = F.el.get(n.id); if (!e?.isConnected) continue; c = F.win.getComputedStyle(e); if (c.display !== 'none') break } if (c) { n.disp = c.display; n.inline = /^inline|^contents/.test(c.display); if (/pre|break-spaces/.test(c.whiteSpaceCollapse + c.whiteSpace)) n.pre = true } }
+  /** A long drawing becomes a picture file, and pictures are held to the width of their box. Would that make this one smaller? */
+  const squeezed = e => { if (!e?.isConnected) return false; const w = e.getBoundingClientRect().width, was = e.style.maxWidth; e.style.maxWidth = '100%'; const now = e.getBoundingClientRect().width; e.style.maxWidth = was; return now < w - 0.1 }
+  const result = () => { for (const n of S.nodes.values()) { if (n.svg) n.bound = S.frames.some(F => squeezed(F.el.get(n.id))); let c; for (const F of S.frames) { const e = F.el.get(n.id); if (!e?.isConnected) continue; c = F.win.getComputedStyle(e); if (c.display !== 'none') break } if (c) { n.disp = c.display; n.inline = /^inline|^contents/.test(c.display); if (/pre|break-spaces/.test(c.whiteSpaceCollapse + c.whiteSpace)) n.pre = true } }
     const strip = n => n.text !== undefined ? { text: n.text } : { ...n, parent: undefined, kids: n.kids.map(strip) }; return { tree: strip(S.spec.tree), rules: S.rules.filter(r => S.groups.has(r.g)).map(r => ({ g: r.g, cond: r.cond, decls: r.decls.filter(d => d.on).map(({ prop, text, unit }) => ({ prop, text, unit })) })), trials: S.trials } }
   return { mount, diffNow, show, blame, undoBlame, keepBlame, lockKept, restored, flip, prune, unwrap, sweepHidden, joinText, snapshot, outerInfo, result, get S() { return S } }
 }
@@ -367,10 +373,14 @@ export async function labShots(page, widths) {
   }
   return out
 }
-/** 16px squares that differ visibly between two sets of pictures, per width. */
+/** 16px squares that differ visibly between two sets of pictures, per width: [x, y, by how much]. */
 export function changedCells(a, b) {
   return a.map((p, i) => { const q = b[i], seen = new Map(), n = Math.min(p.data.length, q.data.length) / 3
-    if (p.w !== q.w) return [[0, 0]]
-    for (let k = 0; k < n; k++) { const j = k * 3, d = Math.max(Math.abs(p.data[j] - q.data[j]), Math.abs(p.data[j + 1] - q.data[j + 1]), Math.abs(p.data[j + 2] - q.data[j + 2])); if (d > 5) { const c = ((k % p.w) >> 4) + ',' + (((k / p.w) | 0) >> 4); seen.set(c, (seen.get(c) || 0) + 1) } }
-    return [...seen].filter(([, c]) => c > 1).map(([c]) => c.split(',').map(v => v * 16)) })
+    if (p.w !== q.w) return [[0, 0, 1e6]]
+    for (let k = 0; k < n; k++) { const j = k * 3, d = Math.max(Math.abs(p.data[j] - q.data[j]), Math.abs(p.data[j + 1] - q.data[j + 1]), Math.abs(p.data[j + 2] - q.data[j + 2])); if (d > 5) { const c = ((k % p.w) >> 4) + ',' + (((k / p.w) | 0) >> 4); const s = seen.get(c); if (s) { s[0]++; s[1] += d } else seen.set(c, [1, d]) } }
+    return [...seen].filter(([, s]) => s[0] > 1).map(([c, s]) => [...c.split(',').map(v => v * 16), s[1]]) })
 }
+// A square that is off by a hair can still lose a line. So it counts how many squares there are, and by how much they are off.
+export const squares = c => c.reduce((s, x) => s + x.length, 0), hurt = c => c.flat().reduce((s, x) => s + x[2], 0)
+/** Is b clearly nearer to the first pictures than a? And is b as near as a, but for a few pale pixels? */
+export const better = (a, b) => squares(b) <= squares(a) * 0.9 || hurt(b) <= hurt(a) * 0.9, asGood = (a, b) => squares(b) <= squares(a) + 2 && hurt(b) <= hurt(a) + 300

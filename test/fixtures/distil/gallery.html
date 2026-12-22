@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Harbour prints</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { font: 16px/1.5 sans-serif; color: #1d2b33; background: #fff }
+  .prints { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 40px 24px }
+  .top { height: 120px }
+  .prints__title { grid-column: 1 / -1; font-size: 40px; line-height: 1.2 }
+  .badge img { position: absolute; top: 44px; right: 24px; width: 64px; height: 36px }
+  .print { position: relative }
+  .print img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover }
+  .soon { position: absolute; top: 12px; right: 16px; padding: 4px 14px; border-radius: 6px; background: #b8562f; color: #fff; font-size: 24px }
+  .print b { position: absolute; left: 16px; bottom: 12px; color: #fff; font-size: 22px }
+  .hint { display: none; grid-column: 1 / -1; gap: 12px; padding: 14px 20px; border-radius: 8px; background: #e8dcc0; font-size: 18px }
+  @media (min-width: 701px) { .hint { display: block } .hint--pair { display: flex } }
+  @media (min-width: 1000px) { .hint, .hint--pair { display: none } }
+  @media not all and (min-width: 701px) { .prints { grid-template-columns: 1fr } .badge { display: none } }
+</style>
+<!-- The pictures are drawn by the test: a large one, a small copy, a part of it, and another one. -->
+<div class="top"></div>
+<section class="prints" id="prints">
+  <h2 class="prints__title">Prints from the quay</h2>
+  <p class="hint">Turn the tablet</p><p class="hint hint--pair"><b>Tap</b> to enlarge</p>
+  <picture class="badge"><source media="(max-width: 700px)" srcset="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><img src="made/tower.jpg" alt="Tower"></picture>
+  <figure class="print"><picture><source media="(max-width: 700px)" srcset="made/small.jpg 320w" sizes="552px"><img src="made/large.jpg" alt="Boats"></picture><b>Boats</b><i class="soon">New</i></figure>
+  <figure class="print"><picture><source media="(max-width: 700px)" srcset="made/part.jpg"><img src="made/large.jpg" alt="Boats, closer"></picture><b>Closer</b></figure>
+  <figure class="print"><picture><source media="(max-width: 700px)" srcset="made/tower.jpg"><img src="made/large.jpg" alt="Boats again"></picture><b>Again</b></figure>
+</section>
+<script>
+  // A script hangs the label elsewhere on narrow screens.
+  const place = () => document.querySelectorAll('.print')[innerWidth < 700 ? 1 : 0].append(document.querySelector('.soon')); place(); addEventListener('resize', place)
+  // The title is gone as soon as one scrolls on.
+  const title = document.querySelector('.prints__title'); addEventListener('scroll', () => { title.style.opacity = Math.max(0, 1 - scrollY / 100) })
+</script>
+</html>
