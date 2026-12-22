@@ -20,6 +20,7 @@ test('an option that is not in the help is refused, with a suggestion', () => {
   const cmd = { name: 'x', usage: 'magpie x [--facet type]' }
   assert.equal(unknownFlag({ facet: 'type', json: true }, cmd), null)
   assert.match(unknownFlag({ facets: 'type' }, cmd), /no option --facets\. Did you mean --facet\?/)
+  assert.equal(unknownFlag({ as: 'hero' }, { name: 'x', broken: new Error('bad import') }), null, 'a command that failed to load should show why')
 })
 test('typos get one short answer, not the whole manual', async () => {
   const [cmd, flag] = await Promise.all([run('lok'), run('open', 'https://example.com', '--nmae', 'x')])

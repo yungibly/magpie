@@ -33,30 +33,51 @@ function densest(sum, W, H, w, h, rects) {
 
 /** The smallest scale at which lettering of this size still shows its weight and spacing. */
 const scale = text => Math.min(1, Math.max(text > 64 ? 0.28 : 0.42, 15 / text))
+const join = (p, q) => { const x = Math.min(p.x, q.x), y = Math.min(p.y, q.y); return { x, y, w: Math.max(p.x + p.w, q.x + q.w) - x, h: Math.max(p.y + p.h, q.y + q.h) - y } }
 /**
  * Picks matching windows in the shots with (a) and without (b) a decision, and how far they may shrink: {a, b, scale}.
  * A change to the text is shown where it is strongest, large enough to see its details; a change to the layout is shown whole.
- * `targets` are indexes into rects; `texts` gives {size, box} for those that are text, since a heading's box is often far wider than its words.
+ * `targets` are indexes into rects; `texts` gives {size, box} for those that are text, since a heading's box is often far wider than its words, and `room`, the box of the button it is in.
+ * `about` lists what the decision is a statement about. All of it is in the picture, whatever changed: one item lit among
+ * four says nothing when the lit one is outside the frame. `third` is another version, {shot, m}, to go beside the two; the
+ * result then has a window `c` for it.
  */
-export function frame(a, b, m, { hold, whole = false, targets = [], texts = new Map() }) {
-  const layout = whole || !!hold, tall = Math.max(a.height, b.height), all = { x: 0, y: 0, w: a.width, h: tall }
-  const A = extent(m.grid, m.cw, layout ? 0.06 : 0.12), Z = extent(m.gridB, m.cwB, 0.06) || A, sum = summed(m.grid, m.cw)
-  const join = (p, q) => { const x = Math.min(p.x, q.x), y = Math.min(p.y, q.y); return { x, y, w: Math.max(p.x + p.w, q.x + q.w) - x, h: Math.max(p.y + p.h, q.y + q.h) - y } }, middle = r => r.y + r.h / 2
-  const list = targets.filter(i => a.rects[i * 4 + 2] && b.rects[i * 4 + 2]).map(i => { const [x, y, w, h] = texts.get(i)?.box || a.rects.slice(i * 4, i * 4 + 4), more = Math.max(0, b.rects[i * 4 + 3] - a.rects[i * 4 + 3]); return { i, x, y, w, h: h + more, s: sum(x, y, w, h) } }) // tall enough for the version with more lines
+export function frame(a, b, m, { hold, whole = false, targets = [], texts = new Map(), about = [], third }) {
+  const layout = whole || !!hold, tall = Math.max(a.height, b.height, third?.shot.height || 0), all = { x: 0, y: 0, w: a.width, h: tall }
+  const A = extent(m.grid, m.cw, layout ? 0.06 : 0.12), Z = extent(m.gridB, m.cwB, 0.06) || A, sum = summed(m.grid, m.cw), middle = r => r.y + r.h / 2
+  const list = targets.filter(i => a.rects[i * 4 + 2] && b.rects[i * 4 + 2]).map(i => { const [x, y, w, h] = texts.get(i)?.box || a.rects.slice(i * 4, i * 4 + 4), more = Math.max(0, b.rects[i * 4 + 3] - a.rects[i * 4 + 3], third ? third.shot.rects[i * 4 + 3] - a.rects[i * 4 + 3] : 0); return { i, x, y, w, h: h + more, s: sum(x, y, w, h) } }) // tall enough for the version with more lines
   const main = list.reduce((p, r) => (r.s > (p?.s ?? 0) * 1.01 ? r : p), null), text = texts.get(main?.i)?.size
-  const least = whole ? 0.5 : layout ? 0.42 : text ? scale(text) : Math.min(1, Math.max(0.42, HALF / ((main?.w || 1e4) + PAD * 2))) // a box without text is shown as large as fits
+  const inside = r => { const x = Math.max(0, r.x), y = Math.max(0, r.y); return { x, y, w: Math.min(a.width, r.x + r.w) - x, h: Math.min(tall, r.y + r.h) - y } }, there = (s, i) => { const [x, y, w, h] = s.rects.slice(i * 4, i * 4 + 4); return w && h ? inside({ x, y, w, h }) : null }
+  const must = about.flatMap(i => [texts.has(i) ? inside(Object.fromEntries(['x', 'y', 'w', 'h'].map((k, n) => [k, texts.get(i).box[n]]))) : there(a, i), hold && there(b, i)]).filter(r => r && r.w > 0 && r.h > 0).reduce((p, r) => (p ? join(p, r) : r), null)
+  const least = whole ? 0.5 : layout ? 0.42 : must ? 0.5 : text ? scale(text) : Math.min(1, Math.max(0.42, HALF / ((main?.w || 1e4) + PAD * 2))) // a box without text is shown as large as fits
   const room = (w, h) => ({ w: w / least - PAD * 2, h: h / least - PAD * 2 }), within = (r, q) => r && r.w <= q.w && r.h <= q.h, half = room(HALF, 200), wide = room(WIDE, 340)
-  const max = layout ? { w: a.width, h: 1000 } : within(main, half) || !within(main, wide) ? half : wide, fits = r => within(r, max) // half a sheet's width if the text fits in it, the full width if not
-  let box = whole || hold === 'none' ? all : layout ? join(A || Z || all, Z || A || all) : A || main || all
-  if (!fits(box)) box = densest(sum, a.width, a.height, Math.min(box.w, max.w), Math.min(box.h, max.h), list)
+  const max = layout ? { w: a.width, h: 1400 } : must ? { w: a.width, h: Math.max(700, must.h) } : within(main, half) || !within(main, wide) ? half : wide, fits = r => within(r, max) // half a sheet's width if the text fits in it, the full width if not
+  let box = whole || hold === 'none' ? all : hold === 'gaps' && list.length ? list.flatMap(r => [r, there(b, r.i)]).filter(Boolean).reduce(join) : layout ? join(A || Z || all, Z || A || all) : A || main || all
+  if (must) box = join(box, must)
+  const other = third && extent(third.m.gridB, third.m.cwB, layout ? 0.06 : 0.12); if (other && (layout || fits(join(box, other)))) box = join(box, other)
+  if (layout && box !== all) { // the heading over it, and its full width when most of that is there: enough to recognise the section by
+    for (const { size, box: [x, y, w, h] } of texts.values()) if (size >= 20 && y + h <= box.y + 4 && box.y - y - h < 160 && x < box.x + box.w && x + w > box.x) box = join(box, { x, y, w, h })
+    if (box.w > a.width * 0.6) box = { ...box, x: 0, w: a.width }
+  }
+  if (!fits(box)) box = layout ? { ...box, h: max.h } : densest(sum, a.width, a.height, Math.min(box.w, max.w), Math.min(box.h, max.h), list) // too tall: from the top, where one starts to read
   if (!layout && main && fits(join(box, main))) box = join(box, main)
   const w = Math.min(a.width, Math.max(340, box.w + PAD * 2)), h = Math.min(tall, Math.max(110, box.h + PAD * 2))
   const at = { x: Math.round(Math.max(0, Math.min(a.width - w, box.x + box.w / 2 - w / 2))), y: Math.round(Math.max(0, Math.min(tall - h, middle(box) - h / 2))), w: Math.round(w), h: Math.round(h) }
-  for (const { box: [, y, , h] } of texts.values()) { // take in a whole line rather than slice through it
+  const far = Math.min(a.width, Math.max(at.w, FULL / 2 / least))
+  const lines = [...texts.values()].map(t => t.room || t.box), later = layout ? [b, third?.shot].filter(Boolean).flatMap(s => [...texts.keys()].map(i => { const [, y, , h] = s.rects.slice(i * 4, i * 4 + 4); const pad = texts.get(i).room ? Math.max(12, texts.get(i).box[1] - texts.get(i).room[1]) : 12; return [0, y - pad, 0, h && h + pad * 2] }).filter(r => r[3])) : [] // in the other versions only up and down matters
+  for (const [x, y, w, h] of [...lines, ...later, ...lines, ...later]) { // take in a whole line rather than slice through it, across or along
     const low = at.y + at.h; if (h < 90 && y < at.y && y + h > at.y + 2 && at.y - y < 40) { at.h += at.y - y + 6; at.y = Math.max(0, y - 6) } else if (h < 90 && y < low - 2 && y + h > low && y + h - low < 40) at.h = Math.min(tall - at.y, y + h + 6 - at.y)
+    if (!w || y + h < at.y || y > at.y + at.h || x + w < at.x || x > at.x + at.w || w > far) continue
+    const l = Math.max(0, Math.min(at.x, x - 8)), r = Math.min(a.width, Math.max(at.x + at.w, x + w + 8)); if (r - l > at.w && r - l <= far) { at.x = Math.floor(l); at.w = Math.ceil(r - l) }
   }
-  const near = layout ? null : list.reduce((p, r) => (!p || Math.abs(middle(r) - middle(at)) < Math.abs(middle(p) - middle(at)) ? r : p), null) // follow the target if something above it pushed it along
-  return { a: at, b: { ...at, y: at.y + (near ? b.rects[near.i * 4 + 1] - a.rects[near.i * 4 + 1] : 0) }, scale: least }
+  for (const [, y, w, h] of layout ? [] : lines) { // or leave out what only just shows
+    const up = y + h - at.y, down = at.y + at.h - y; if (!w || h < 1) continue
+    if (y < at.y && up > 0 && up < PAD - 2 && at.y + up + 2 <= box.y) { at.y += up + 2; at.h -= up + 2 } else if (y + h > at.y + at.h && down > 0 && down < PAD - 2 && at.y + at.h - down - 2 >= box.y + box.h) at.h -= down + 2
+  }
+  for (const k of ['x', 'y', 'w', 'h']) at[k] = Math.round(at[k])
+  const near = layout || must ? null : list.reduce((p, r) => (!p || Math.abs(middle(r) - middle(at)) < Math.abs(middle(p) - middle(at)) ? r : p), null) // follow the target if something above it pushed it along
+  const follow = s => ({ ...at, y: at.y + (near ? s.rects[near.i * 4 + 1] - a.rects[near.i * 4 + 1] : 0) })
+  return { a: at, b: follow(b), ...(third && { c: follow(third.shot) }), scale: Math.min(least, FULL / 2 / at.w) }
 }
 
 const BAR = 24, TAG = 16
@@ -76,8 +97,11 @@ async function cell({ pics, label, tags, need = 0.6 }) {
 /**
  * pairs: [{pics:[a, b], label, tags:[a, b], need}] where `need` is the smallest scale at which the pair is still readable.
  * Two to a row where they stay readable, otherwise full width. Returns {buf, width, height, count}: only as many as fit in maxHeight.
+ * With `order`, pairs may come in any order. They are laid out in plain rows, their labels (a function of the position)
+ * number them as one reads, and `order` in the result says which pair got which place.
  */
-export async function pairSheet(pairs, { maxHeight = 2400 } = {}) {
+export async function pairSheet(pairs, { maxHeight = 2400, order } = {}) {
+  if (order) return inRows(pairs, maxHeight)
   const slots = [], ys = [GAP, GAP], holes = []; let count = 0
   for (const p of pairs) {
     const c = await cell(p), full = c.room > WIDE, hole = full ? -1 : holes.findIndex(q => q.h >= c.h) // a pair that needs the full width can leave half a row open
@@ -89,4 +113,15 @@ export async function pairSheet(pairs, { maxHeight = 2400 } = {}) {
   }
   const height = Math.max(...ys), layers = slots.flatMap(({ c, x, y }) => c.parts.map(p => ({ input: p.input, left: x + p.x, top: y + p.y })))
   return { buf: await sharp({ create: { width: MAX, height, channels: 3, background: '#d4d4d8' } }).composite(layers).png().toBuffer(), width: MAX, height, count }
+}
+async function inRows(pairs, maxHeight) {
+  const left = []; for (const [i, p] of pairs.entries()) left.push({ i, p, c: await cell({ ...p, label: ' ' }) })
+  const slots = []; let y = GAP
+  while (left.length) {
+    const first = left[0], mates = first.c.room > WIDE ? [] : left.slice(1).filter(q => q.c.room <= WIDE).sort((a, b) => Math.abs(a.c.h - first.c.h) - Math.abs(b.c.h - first.c.h)).slice(0, 1), row = [first, ...mates], h = Math.max(...row.map(q => q.c.h))
+    if (slots.length && y + h > maxHeight) break
+    row.forEach((q, k) => { slots.push({ ...q, x: GAP + k * (WIDE + 8), y }); left.splice(left.indexOf(q), 1) }); y += h + GAP
+  }
+  const layers = slots.flatMap(({ p, c, x, y }, n) => c.parts.map((q, k) => ({ input: k ? q.input : strip(p.label(n), c.room, BAR), left: x + q.x, top: y + q.y })))
+  return { buf: await sharp({ create: { width: MAX, height: y, channels: 3, background: '#d4d4d8' } }).composite(layers).png().toBuffer(), width: MAX, height: y, count: slots.length, order: slots.map(s => s.i) }
 }

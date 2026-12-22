@@ -5,15 +5,17 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
-import { ablate, diff } from '../src/core/ablate.js'
+import { ablate, compose, diff } from '../src/core/ablate.js'
 import { RULES } from '../src/core/bland.js'
 import { privateBrowser } from '../src/core/browser.js'
 import { decide, read, survey } from '../src/core/decisions.js'
 import { resolve, tagAll, sel } from '../src/core/handles.js'
 import { freeze } from '../src/core/page.js'
 import { PAGE_RUNTIME } from '../src/core/runtime.js'
+import { frame } from '../src/core/pairs.js'
 import { Store } from '../src/core/store.js'
 import ablateCommand from '../src/commands/ablate.js'
+import { parseTries } from '../src/core/tries.js'
 import judgeCommand, { parseAnswers } from '../src/commands/judge.js'
 
 const FIX = fileURLToPath(new URL('./fixtures/ablate/', import.meta.url)), home = mkdtempSync(path.join(tmpdir(), 'magpie-ablate-')), store = new Store(home)
@@ -41,6 +43,27 @@ test('finds the decisions in a designed section and none in a generic one', asyn
   assert.match(decisions.find(d => d.key === 'weight:headline').title, /300, not 700/)
   assert.equal(new Set(decisions.map(d => d.key)).size, decisions.length, 'keys are unique')
   assert.deepEqual((await look('generic')).decisions.map(d => d.title), [])
+})
+
+test('reads roles from what surrounds a thing, and undoes compositions as one', async () => {
+  const see = async name => { const { page, handle } = await open(name), r = await ablate(page, handle, { rules: RULES, top: 14 }); await page.close(); return r }, titles = r => r.kept.map(d => d.title).join('\n')
+  const tiles = await see('tiles'), t = titles(tiles); assert.deepEqual(tiles.failed, [])
+  assert.match(t, /Headline at 72px/); assert.match(t, /Small titles at 17px/) // tile titles are h2, the panel sits in one tile, and a tall tile stands beside two short ones
+  assert.doesNotMatch(t, /Headline at 17px|-\d+px apart|32px corners/); assert.match(t, /Grid of 5 in mixed sizes, one of them tall/); assert.match(t, /Picture runs out of its card/)
+  const heights = tiles.kept.find(d => d.key.startsWith('varied')).shot.height; assert.ok(heights < tiles.base.height + 60, 'the even grid has no hole or stretched card in it')
+  const layers = await see('layers'), key = k => layers.kept.find(d => d.key.split(':')[0] === k), l = titles(layers)
+  assert.match(l, /Text split into a layer under the artwork and one over it/); assert.match(key('artwork').title, /not in a box/); assert.ok(key('artwork').against, 'has another good choice to compare with')
+  const lit = key('spotlight'), at = frame(layers.base, lit.shot, lit.m, { targets: lit.targets.map(t => layers.index.get(t.h)), about: lit.about.map(h => layers.index.get(h)) }).a
+  for (const h of lit.about) { const [x, , w] = layers.base.rects.slice(layers.index.get(h) * 4); assert.ok(x >= at.x && x < at.x + at.w && w, `the pair shows ${h}, lit or not`) }
+  for (const d of layers.kept) assert.ok(!d.shares, `${d.key} fights over a property with ${d.shares}`)
+})
+
+test('when two decisions want one property, the one about a relation wins and a compensation yields', () => {
+  const set = (key, h, css, more = {}) => ({ key, ...more, targets: [{ h, css, ...more.t }] }), css = l => compose(l).targets.find(t => t.h === 'e2').css
+  const lit = set('spotlight', 'e2', { color: '#111' }, { strong: true, t: { like: 'e1' } }), ink = { key: 'ink', targets: [{ h: 'e1', css: { color: '#222' } }, { h: 'e2', css: { color: '#999' } }] }
+  for (const order of [[lit, ink], [ink, lit]]) { assert.equal(css(order).color, '#222', 'copies what the lit one has become'); assert.equal(compose(order).shares.size, 0) }
+  const size = set('size', 'e2', { 'line-height': '1.1' }, { t: { soft: true } }), lead = set('leading', 'e2', { 'line-height': '1.4' }); assert.equal(css([lead, size])['line-height'], '1.4')
+  assert.deepEqual([...compose([lead, set('other', 'e2', { 'line-height': '2' })]).shares.keys()].length, 2, 'a real collision is reported')
 })
 
 /** A 320x320 picture: a heading box, and a box under it. */
@@ -83,7 +106,7 @@ const seed = (name, html, more = {}) => { const dir = path.join(home, 'refs', na
 test('on a reference: points at the line, keeps other fields, ids and verdicts, and warns when the page moves', async () => {
   const dir = seed('bakery', 'hero.html', { palette: ['#8a2b12'], behaviour: { hover: 1 } }), lines = readFileSync(path.join(FIX, 'hero.html'), 'utf8').split('\n')
   const { text, data } = await command(ablateCommand, ['bakery'], { max: '6', facet: 'type,composition,space' })
-  assert.match(text, /reach is how much changes/); assert.match(text, /Neither says the original is better/); assert.doesNotMatch(text, /WARNING/); assert.ok(text.split('\n').length < 60)
+  assert.match(text, /reach: how much changes at a glance/); assert.match(text, /Neither says the original is better/); assert.doesNotMatch(text, /WARNING/); assert.ok(text.split('\n').length < 60)
   for (const [key, want] of [['weight:headline', 'font-weight: 300'], ['tracking:headline', 'letter-spacing: -0.03em'], ['columns', 'grid-template-columns: 2fr 1fr'], ['section', 'padding-block: 150px 40px']]) { const d = data.decisions.find(d => d.key.startsWith(key)); assert.equal(d.code.file, 'clean.html'); assert.ok(lines[d.code.line - 1].includes(want), `${key} is line ${d.code.line}: ${lines[d.code.line - 1]}`) }
   const ref = store.ref('bakery'); assert.deepEqual(ref.palette, ['#8a2b12']); assert.deepEqual(ref.behaviour, { hover: 1 })
   for (const d of ref.decisions.filter(d => d.pair)) for (const k of ['with', 'without']) assert.ok(existsSync(path.join(dir, d.pair[k])))
@@ -97,26 +120,48 @@ test('on a reference: points at the line, keeps other fields, ids and verdicts, 
   await assert.rejects(command(ablateCommand, ['bakery'], { facet: 'motion' }), /says nothing about motion/); await assert.rejects(command(ablateCommand, ['bakery'], { facet: 'colours' }), /--facet takes any of/)
 })
 
+test('an idea of your own is measured beside the rest, and what cannot be tried is said', async () => {
+  const [a, b] = parseTries('/* two */ calm list: .row, e3 > b { border-color: transparent; background: url("a;b") } .note { hide }\ndull: h1 { recolor: #b08a55 > #888 }')
+  assert.deepEqual([a.name, a.rules.length, a.rules[0].css.length, a.rules[1].helpers[0][0], b.rules[0].helpers[0]], ['calm list', 2, 2, 'hide', ['recolour', '#b08a55 > #888']]); assert.equal(parseTries(a.source)[0].source, a.source)
+  for (const bad of ['', '.a { }', 'x: .b { nonsense }', '@media print { .a { color: red } }', 'just words']) assert.throws(() => parseTries(bad), /Write it as: --try/)
+
+  seed('garden', 'tiles.html'); const go = (...ideas) => command(ablateCommand, ['garden'], { try: ideas, max: '4' })
+  const first = await command(ablateCommand, ['garden'], { try: ['no panel: .panel { hide }'], max: '2', facet: 'type' }), own = first.data.decisions.find(d => d.origin === 'agent'); assert.match(first.text, /No panel \(yours\)/); assert.ok(own.reach.score > 0.01 && own.lift.score > 0); assert.ok(first.data.decisions.length > 3); assert.match(first.text, /Test your own idea: magpie ablate garden --try/)
+  const next = await go('stripes whole: .run .art div { fit }', 'blue stripes: .run { recolour: #d8462b > #2b6cd8 }', 'even: .grid { even }', 'ghost: .nope { color: red }', 'same: h2 { font-weight: 600 }', 'typo: .tile { colr: red }', 'none: h1 { recolour: #00ff00 > #fff }')
+  assert.deepEqual(next.data.decisions.map(d => d.title).sort(), ['Blue stripes', 'Even', 'Stripes whole'], 'only the ideas are measured this time')
+  assert.match(next.text, /"ghost": "\.nope" matches nothing in this section.* Classes here: .*\.tile/); assert.match(next.text, /"Same": matches 5, but nothing you could see changes, because font-weight already has that value/); assert.match(next.text, /judge garden --only d\d/)
+  const whole = await sharp(path.join(home, 'refs', 'garden', 'ablate', `${next.data.decisions.find(d => d.title === 'Blue stripes').id}-without.png`)).stats(); assert.ok(whole.channels[2].mean > whole.channels[0].mean - 40, 'blue has come in')
+  assert.match(next.text, /"colr: red" is not valid CSS/); assert.match(next.text, /nothing in "h1" has a colour near #00ff00/); await assert.rejects(go('ghost: .nope { color: red }'), /matches nothing/)
+  const kept = store.ref('garden').decisions; assert.equal(kept.filter(d => d.origin === 'agent').length, 4)
+  const again = await command(ablateCommand, ['garden'], { max: '3' }); assert.equal(again.data.decisions.filter(d => d.origin === 'agent').length, 4, 'a full run keeps the ideas'); assert.match(again.text, /Changed nothing: .*corners/); assert.equal(again.data.decisions.find(d => d.title === 'No panel').id, own.id)
+})
+
 test('answers can be written by hand or as JSON', () => {
   const plain = parseAnswers('q1=A:2:calm; airy, open; q2=same; 3=b : loud'), json = parseAnswers('{"q1":{"pick":"A","strength":2,"why":"calm; airy, open"},"q2":"same","q3":"B:1:loud"}')
   assert.deepEqual([...plain.answers], [...json.answers]); assert.deepEqual(plain.answers.get('q3'), { pick: 'B', strength: 1, why: 'loud' }); assert.deepEqual(plain.bad, [])
-  assert.equal(parseAnswers('q1=C').bad.length, 1); assert.throws(() => parseAnswers('{"q1":'), /not valid JSON/)
+  assert.equal(parseAnswers('q1=D').bad.length, 1); assert.throws(() => parseAnswers('{"q1":'), /not valid JSON/)
 })
 
-test('judging is blind until every pair is answered, then says which side won', async () => {
-  // Needs only stored pairs, so it does not depend on what ablation finds.
+test('judging is blind until every question is answered, then gives verdicts by their strength', async () => {
+  // Needs only stored pictures, so it does not depend on what ablation finds.
   const dir = store.dir('refs', 'trial', 'ablate'), pic = (r, g, b) => sharp({ create: { width: 360, height: 120, channels: 3, background: { r, g, b } } }).png().toBuffer(), decisions = []
-  for (let i = 1; i <= 6; i++) { writeFileSync(path.join(dir, `d${i}-with.png`), await pic(20 * i, 40, 90)); writeFileSync(path.join(dir, `d${i}-without.png`), await pic(20 * i, 160, 90)); decisions.push({ id: `d${i}`, key: `k${i}`, facet: 'type', title: `Secret title ${i}`, props: [], reach: { score: 0.1 / i }, verdict: null, pair: { with: `ablate/d${i}-with.png`, without: `ablate/d${i}-without.png` } }) }
-  store.saveRef({ name: 'trial', decisions, palette: ['#000'] })
-  const asked = await command(judgeCommand, ['trial']); assert.doesNotMatch(asked.text + JSON.stringify(asked.data), /Secret|d\d-with|round\.json|control/); assert.equal(asked.data.questions.length, 8); assert.ok(asked.data.sheets.length <= 2)
-  const { items } = store.read('refs', 'trial', 'judge', 'round.json'), say = (i, want) => (i.control ? 'same' : (want === 'with') === (i.a === 'with') ? 'A' : 'B'), want = i => (i.decision === 'd2' ? 'without' : 'with')
-  assert.equal(items.filter(i => i.control).length, 2)
-  const early = await command(judgeCommand, ['trial'], { answers: `${items[0].q}=${say(items[0], want(items[0]))}:3:first` }); assert.match(early.text, /Nothing is revealed/); assert.doesNotMatch(early.text, /Secret/)
-  await assert.rejects(command(judgeCommand, ['trial'], { answers: 'q99=A' }), /Nothing was recorded/)
-  const done = await command(judgeCommand, ['trial'], { answers: JSON.stringify(Object.fromEntries(items.slice(1).map(i => [i.q, i.decision === 'd3' ? 'same' : { pick: say(i, want(i)), strength: 2, why: 'clear' }]))) })
-  assert.match(done.text, /all 2 identical pairs were called the same/); assert.deepEqual(done.data.generic.map(d => d.id), ['d2']); assert.match(done.text, /generic version was better \(1\)\. Do not copy/)
-  const ref = store.ref('trial'); assert.equal(ref.decisions[1].verdict.pick, 'without'); assert.equal(ref.decisions[3].verdict.pick, 'with'); assert.deepEqual(ref.palette, ['#000'])
-  await assert.rejects(command(judgeCommand, ['trial'], { answers: 'q1=A' }), /would not be blind/)
-  await command(judgeCommand, ['trial']); const again = store.read('refs', 'trial', 'judge', 'round.json').items, fooled = await command(judgeCommand, ['trial'], { answers: again.map(i => `${i.q}=A:1`).join('; ') })
-  assert.match(fooled.text, /picked on 2 of 2 identical pairs.*guessing/)
+  for (let i = 1; i <= 7; i++) { for (const [k, g] of [['with', 40], ['without', 160], ['rival', 220]]) writeFileSync(path.join(dir, `d${i}-${k}.png`), await pic(20 * i, g, 90)); decisions.push({ id: `d${i}`, key: `k${i}`, facet: 'type', title: `Secret title ${i}`, props: [], reach: { score: 0.1 / i }, verdict: null, pair: { with: `ablate/d${i}-with.png`, without: `ablate/d${i}-without.png` }, ...(i < 4 && { rival: { title: `Rival ${i}`, picture: `ablate/d${i}-rival.png` } }) }) }
+  store.saveRef({ name: 'trial', decisions, palette: ['#000'] }); const round = () => store.read('refs', 'trial', 'judge', 'round.json').items, judge = flags => command(judgeCommand, ['trial'], flags)
+  const asked = await judge(); assert.doesNotMatch(asked.text + JSON.stringify(asked.data), /Secret|Rival|d\d-with|round\.json|control/); assert.equal(asked.data.questions.length, 9); assert.ok(asked.data.sheets.length <= 2)
+  const items = round(), want = { d1: 'with', d2: 'rival', d3: 'without', d4: 'with', d5: 'same', d6: 'without', d7: 'with' }, say = i => (i.control || want[i.decision] === 'same' ? 'same' : 'ABC'[i.order.indexOf(want[i.decision])]), power = i => (i.decision === 'd6' ? 1 : 2)
+  assert.equal(items.filter(i => i.control).length, 2); assert.deepEqual(asked.data.questions.map(q => q.versions.length), items.map(i => i.order.length)); assert.deepEqual(items.map(i => i.q), items.map((_, n) => `q${n + 1}`))
+  // Numbered as one reads: the picture at the top left of the sheet is q1.
+  const top = await sharp(asked.data.sheets[0].file).extract({ left: 40, top: 80, width: 4, height: 4 }).raw().toBuffer(), q1 = items[0]; assert.deepEqual([top[0], top[1]], [20 * +q1.decision.slice(1), { with: 40, without: 160, rival: 220 }[q1.order[0]]])
+  const early = await judge({ answers: `q1=${say(q1)}:${power(q1)}:first` }); assert.match(early.text, /Nothing is revealed/); assert.doesNotMatch(early.text, /Secret/)
+  await assert.rejects(judge({ answers: 'q99=A' }), /Nothing was recorded/); await assert.rejects(judge({ answers: `${items.find(i => i.order.length === 2).q}=C` }), /Nothing was recorded/)
+  const done = await judge({ answers: JSON.stringify(Object.fromEntries(items.slice(1).map(i => [i.q, say(i) === 'same' ? 'same' : { pick: say(i), strength: power(i), why: 'clear' }]))) }), part = head => done.text.split('\n\n').find(p => p.includes(head)) || ''
+  assert.match(done.text, /all 2 sets of identical pictures were called the same/); assert.match(part('beat both the generic version and another good choice'), /d1 .*over: Rival 1/); assert.match(part('Another good choice won'), /d2 .*won: Rival 2/); assert.match(part('The generic version won'), /d3 /)
+  assert.match(part('Only a slight preference'), /do not act on it alone[^]*d6 /); assert.doesNotMatch(done.text, /Do not copy/); assert.match(done.text, /--only d3,d6|--only d6,d3/)
+  const ref = store.ref('trial'), verdict = id => store.ref('trial').decisions.find(d => d.id === id).verdict; assert.deepEqual(['d1', 'd2', 'd3', 'd5'].map(id => verdict(id).pick), ['with', 'rival', 'without', 'same']); assert.deepEqual(ref.palette, ['#000'])
+  await assert.rejects(judge({ answers: 'q1=A' }), /would not be blind/)
+
+  // One question again: the new verdict counts, the old one stays on record, and the others are left alone.
+  assert.equal((await judge({ only: 'd6' })).data.questions.length, 2); const redo = await judge({ answers: round().map(i => (i.control ? `${i.q}=same` : `${i.q}=${'AB'[i.order.indexOf('with')]}:3:clearer now`)).join('; ') })
+  assert.match(redo.text, /d6 .*earlier: generic \+/); assert.equal(verdict('d6').pick, 'with'); assert.equal(verdict('d6').earlier.length, 1); assert.equal(verdict('d3').pick, 'without'); await assert.rejects(judge({ only: 'd44' }), /d44 has no pictures/)
+  await judge(); const fooled = await judge({ answers: round().map(i => `${i.q}=A:1`).join('; ') }); assert.match(fooled.text, /picked on 2 of 2 sets of identical pictures.*guessing, so nothing was recorded/); assert.equal(verdict('d6').strength, 3)
 })

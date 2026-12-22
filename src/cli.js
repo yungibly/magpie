@@ -58,6 +58,7 @@ export function nearest(word, options) {
 
 /** The help text is the list of valid options, so an option that works is always one you can read about. */
 export function unknownFlag(flags, cmd) {
+  if (cmd.broken) return null // its own load error says more
   const known = new Set(['json', 'help', 'home', 'session', ...(cmd.flags?.bool || []), ...(cmd.flags?.multi || []), ...[...(cmd.usage || '').matchAll(/--([a-z][\w-]*)/g)].map(m => m[1])])
   const bad = Object.keys(flags).find(f => !known.has(f))
   if (!bad) return null
