@@ -17,3 +17,6 @@ export function table(rows, indent = '  ') {
 export async function steady(take, tries = 5) {
   for (let n = 1; ; n++) try { return await take() } catch (e) { if (n >= tries || !/Unable to capture screenshot/.test(e?.message)) throw e; await sleep(100 * n) }
 }
+
+/** Is this process still there? */
+export const alive = pid => { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
