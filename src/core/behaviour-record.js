@@ -11,10 +11,19 @@ function recorder(ATTR) {
   const SVG = ['d', 'transform', 'stroke-dashoffset', 'stroke-dasharray', 'points', 'cx', 'cy', 'r', 'x', 'y', 'x1', 'x2', 'y1', 'y2', 'width', 'height', 'opacity', 'offset', 'viewBox', 'gradientTransform']
   const CAP = 700 // moving elements followed at once
   let on = false, S, scratch
-  const fresh = () => ({ t0: now(), frames: [], ticks: [], anims: [], refs: [], series: new Map(), classes: [], scrolls: [], texts: new Map(), tweens: [], dropped: 0, sig: 0 })
+  const fresh = () => ({ t0: now(), frames: [], ticks: [], anims: [], refs: [], series: new Map(), classes: [], scrolls: [], texts: new Map(), tweens: [], dropped: 0, sig: 0, early: !document.body })
   S = fresh(); let seen = new WeakSet(), lastY = -1, tick = 0
   // Position of the page, whoever scrolls it. Other scrollers were marked by findScroller (core/scroll.js).
   const pos = () => { const e = document.querySelector('[data-mp-scroll]'); if (!e) return scrollY; const [kind, y0] = e.getAttribute('data-mp-scroll').split(':'); return kind === 'element' ? e.scrollTop : +y0 - e.getBoundingClientRect().top }
+  /** What the stylesheets alone say: how it stood before a script's first write. Read when the recording is over. */
+  const unscripted = list => {
+    const held = list.map(([e, keys]) => ({ e, keys, was: e.getAttribute('style') })), base = new Map()
+    // Transitions are off meanwhile, so nothing starts to move because of the question. (One that is running would be cut off, so those are not asked.)
+    for (const { e, keys } of held) { e.style.setProperty('transition', 'none', 'important'); for (const k of keys) e.style.removeProperty(k) }
+    for (const { e, keys } of held) { const c = getComputedStyle(e); base.set(e, Object.fromEntries(keys.map(k => [k, c.getPropertyValue(k)]))) }
+    for (const { e, was } of held) e.setAttribute('style', `${was || ''};transition:none!important`); for (const { e, keys } of held) getComputedStyle(e).getPropertyValue(keys[0])
+    for (const { e, was } of held) if (was === null) e.removeAttribute('style'); else e.setAttribute('style', was); return base
+  }
   const place = e => { const r = e.getBoundingClientRect(); return { top: Math.round(r.top), left: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height), y: Math.round(pos()) } }
 
   const describeTimeline = tl => {
@@ -131,6 +140,8 @@ function recorder(ATTR) {
       S.anims.forEach((a, i) => { const x = S.refs[i]; a.start = typeof x.startTime === 'number' ? x.startTime : null; a.state = x.playState })
       const anims = S.anims.filter(a => (inside(els[a.el]) || (a.timeline?.subject != null && inside(els[a.timeline.subject]))) && keep(a.el))
       const series = [...S.series].filter(([i]) => inside(els[i])).map(([i, s]) => { keep(i); return { el: i, box: s.box, p: s.p } })
+      const bare = unscripted([...S.series].filter(([i, s]) => inside(els[i]) && els[i].isConnected && els[i].style && !els[i].getAnimations().some(a => a.transitionProperty)).map(([i, s]) => [els[i], Object.keys(s.p).filter(k => k[0] !== '@' && k !== 'transition' && s.p[k].length > 2 && s.p[k][0][1] === '')]).filter(([, k]) => k.length).slice(0, 200))
+      for (const s of series) s.base = bare.get(els[s.el])
       const up = e => root && e.contains(root)
       const classes = S.classes.filter(c => (inside(els[c.el]) || up(els[c.el])) && keep(c.el))
       const texts = [...S.texts].filter(([i, x]) => x.n > 3 && inside(els[i]) && keep(i)).map(([el, x]) => ({ el, ...x }))
@@ -143,7 +154,7 @@ function recorder(ATTR) {
       for (const i of used) { const e = els[i], r = home(e), k = e.parentElement ? [...e.parentElement.children] : [e]
         facts[i] = { alive: ignored(e), h: e.getAttribute(ATTR), path: pathOf(e), name: short(e), tag: e.localName, text: (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40), order: order.get(e) ?? -1, ix: k.indexOf(e), sib: k.length, box: [r.left, r.top + pos(), r.width, r.height].map(Math.round), gsap: !!e._gsap, on: e.isConnected, up: up(e) || false } }
       const io = watchers.map(w => ({ margin: w.margin, threshold: w.threshold, els: [...w.els].filter(e => inside(e) || up(e)).slice(0, 200).map(e => { const i = idOf(e); return i }) })).filter(w => w.els.length)
-      return { t0: S.t0, frames: S.frames, ticks: S.ticks, anims, series, classes, texts, tweens, scrolls: S.scrolls, io, facts, dropped: S.dropped, vh: innerHeight }
+      return { t0: S.t0, early: S.early, frames: S.frames, ticks: S.ticks, anims, series, classes, texts, tweens, scrolls: S.scrolls, io, facts, dropped: S.dropped, vh: innerHeight }
     },
   }
 }

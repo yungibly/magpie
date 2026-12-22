@@ -4,14 +4,15 @@ import { ATTR, sel } from '../core/handles.js'
 import { beat, enter, title, plain, locate, camera, drawsMotion, pickFrames, filmstrip, outFile, put, keep } from '../core/behaviour.js'
 import { RECORDER, dump, surroundings } from '../core/behaviour-record.js'
 import { clearOverlays, waitForLoader } from '../core/overlays.js'
-import { findScroller, scrollToY } from '../core/scroll.js'
+import { findScroller, scrollToY, startOf } from '../core/scroll.js'
+import { pins, pinLines, pinData } from '../core/behaviour-pins.js'
 import { recipe, movesText, staggerText, ms, signature, certainty, curveText, fitText, lasts } from '../core/behaviour-recipe.js'
 
 const canvas = h => h && existsSync(new URL('./canvas.js', import.meta.url)) ? `magpie canvas ${h}` : undefined
 const usage = `magpie motion <handle> [--on load|scroll|idle] [--seconds N] [--ref name]
 
 Records everything that moves in an element and explains it as a recipe: what, from and to, how long,
-which curve, how staggered, and what sets it off. Uses a fresh copy of the page, so entrances and
+which curve, how staggered, and what sets it off; and what is held in place while the page scrolls. Uses a fresh copy of the page, so entrances and
 one-time reveals are seen. Without --on it watches loading, then scrolling past, then sitting still.
 
   --on       watch only one of the three
@@ -36,15 +37,15 @@ export default {
         const p = r.phases[phase]; if (!p || c.moving === true) continue
         // Behind other things, a changing picture only says something about the canvas while nothing in front of it moves.
         if (c.behind) { const a = recipe(p.dump); if (a.once.length + a.loops.length + a.scrubbed.length + a.missed.length + a.texts.length) { c.unclear = true; continue } }
-        c.moving = await drawsMotion(p.shots.filter(s => !p.from || s.t > p.from), c) ?? c.moving
+        const seen = await drawsMotion(p.shots.filter(s => !p.from || s.t > p.from), c); if (seen === 'few' || (seen === false && p.dump.frames.filter(t => !p.from || t > p.from).length < 8)) c.few = true; else c.moving = seen ?? c.moving
       }
       const blinks = new Set()
       for (const [phase, p] of Object.entries(r.phases)) {
-        const a = recipe(p.dump); a.below = p.below; a.hidden = p.hidden; for (const l of a.loops) l.loop = p.closer?.[a.facts[l.el].path] || l.loop; result.phases[phase] = a
+        const a = recipe(p.dump); a.below = p.below; a.hidden = p.hidden; a.held = p.held || []; for (const l of a.loops) l.loop = p.closer?.[a.facts[l.el].path] || l.loop; result.phases[phase] = a
         // A first write is mostly a script setting the stage, so only what had been written before counts here.
         a.missed = a.missed.filter(m => { const k = `${a.facts[m.el].path}|${m.prop}`; return !m.bare && !blinks.has(k) && blinks.add(k) })
         const box = subject(a, p, vp)
-        const span = phase === 'scroll' && !a.once.length && !a.scrubbed.length ? null : active(a, p)
+        const span = phase === 'scroll' && !a.once.length && !a.scrubbed.length && !a.held.length ? null : active(a, p)
         if (span && box) { const f = await pickFrames(p.shots, { ...span, box, n: phase === 'idle' ? 6 : 9 }); if (f.length > 1) films.push({ phase, buf: await filmstrip(f, box, x => phase === 'scroll' ? `${ms(x.t - span.from)}  page at ${Math.round(x.y)}px` : `${x.t < span.from ? '-' : '+'}${ms(Math.abs(x.t - span.from))}`), frames: f.length, box }) }
       }
       await nameHandles(home, result); if (turns && result.phases.idle) { result.phases.idle.turns = turns; result.phases.idle.turnsText = come.text.find(t => t.startsWith('changes by itself')) }
@@ -119,6 +120,10 @@ async function watch(page, url, handle, about, { on, limit, fixed, turn, vp, res
     }
     await page.evaluate(() => window.__mpRec.stop()); const s = await cam2.stop()
     phases.scroll = { shots: s, dump: await dump(page, root), y: y0 }
+    if (at && root) {
+      phases.scroll.held = await pins(page, handle)
+      if (await page.evaluate(s => { const e = document.querySelector(s); return !!(e?.closest('.pin-spacer') || e?.querySelector('.pin-spacer')) }, root)) result.notes.push('A script (ScrollTrigger) holds something here in place while the page scrolls. From where to where was not measured; the film shows it.')
+    }
     // What stops while it is out of sight shows its speed only in pieces. If they don't add up, it is watched again kept in view.
     const D = recipe(phases.scroll.dump), closer = phases.scroll.closer = {}
     for (const l of D.loops.filter(l => l.loop && !l.loop.speed && !l.loop.period).slice(0, 2)) {
@@ -130,10 +135,10 @@ async function watch(page, url, handle, about, { on, limit, fixed, turn, vp, res
   }
   if (!on && Date.now() - began > 40000) result.notes.push('This page is slow to draw here, so it was not watched at rest. Add --on idle for that.')
   else if (!on || on === 'idle') {
-    await go(Math.max(0, top + Math.min(height, vp.height) / 2 - vp.height / 2)); await beat(page, 600, 8)
+    await go(startOf({ y: top, h: height }, vp.height)); await beat(page, 600, 8) // where a visitor first meets it
     const cam3 = await camera(page); await page.evaluate(() => { window.__mpRec.start(); window.__mpRec.baseline() }); await cam3.start()
     // Parts that take turns are watched until at least one has handed over.
-    await sleep(Math.max(on === 'idle' ? Math.max(3000, limit) : 3000, fixed ? 0 : Math.min(9000, turn * 1.3))); await page.evaluate(() => window.__mpRec.stop()); const s = await cam3.stop()
+    const time = Math.max(on === 'idle' ? Math.max(3000, limit) : 3000, fixed ? 0 : Math.min(9000, turn * 1.3)); await beat(page, time, 24, time * 3); await page.evaluate(() => window.__mpRec.stop()); const s = await cam3.stop()
     phases.idle = { shots: s, dump: await dump(page, root), y: await page.evaluate(() => window.__mpRec.pos()) }
   }
   return { phases, root }
@@ -164,9 +169,11 @@ function active(a, p) {
 async function nameHandles(page, result) {
   const want = new Map(); for (const a of Object.values(result.phases)) for (const o of [...a.once, ...a.loops, ...a.scrubbed].slice(0, 40)) { const f = a.facts[o.first ?? o.el]; want.set(f.path, f.name) ; if (o.trigger?.on !== undefined) want.set(a.facts[o.trigger.on].path, a.facts[o.trigger.on].name) }
   for (const c of result.around.canvases) want.set(c.path, c.name)
+  const held = Object.values(result.phases).flatMap(a => a.held.flatMap(p => [p, ...p.over])); for (const p of held) want.set(p.path, p.name)
   const got = await page.evaluate(([list, A]) => { let n = Math.max(window.__mpN || 0, 0, ...[...document.querySelectorAll(`[${A}^="e"]`)].map(x => +x.getAttribute(A).slice(1) || 0)); const out = {}; for (const [p, name] of list) { let e; try { e = document.querySelector(p) } catch {} ; if (!e || e.localName !== name.split(/[.#]/)[0]) continue; if (!e.hasAttribute(A)) e.setAttribute(A, 'e' + ++n); out[p] = e.getAttribute(A) } window.__mpN = n; return out }, [[...want], ATTR])
   for (const a of Object.values(result.phases)) for (const f of Object.values(a.facts)) f.handle = got[f.path] || null
   for (const c of result.around.canvases) c.handle = got[c.path] || null
+  for (const p of held) p.h = got[p.path] || null
 }
 
 const HEAD = { load: 'on load', scroll: 'on scroll', idle: 'at rest' }
@@ -191,7 +198,7 @@ function human(r, films, head, vp) {
       lines.push(`  ${who(a, o)}  ${movesText(o.moves)}`)
       lines.push(`           ${[`${lasts(o)} ${curveText(o)}${o.ease.css && o.ease.kind === 'curve' && !o.ease.css.startsWith(o.ease.name) ? ` ~ ${o.ease.css}` : ''}`, staggerText(o.stagger), phase === 'load' ? `starts +${ms(o.start - first)}` : '', o.delay && !o.stagger ? `delay ${ms(o.delay)}` : '', o.again ? `again ${o.again.every ? `every ${ms(o.again.every)}` : `${o.again.times}× at uneven intervals`}` : '', o.source + fitNote(o)].filter(Boolean).join(' · ')}`)
       const t = triggerText(a, o.trigger, phase); if (t && t !== said) lines.push(`           ${t}`); said = t
-      if (css.length < 3 && !o.mirrors && !o.cut && (o.exact || !o.slow)) css.push(rebuild(o, css.length))
+      if (css.length < 3 && !o.mirrors && !o.cut && !o.late && (o.exact || !o.slow && !o.few)) css.push(rebuild(o, css.length))
     }
     if (rest.length) lines.push(`  …and ${rest.length} smaller moves on ${[...new Set(rest.map(o => a.facts[o.first].handle).filter(Boolean))].slice(0, 10).join(' ')} (--json has all)`)
     if (old) lines.push(`  ${old === 1 ? 'one move' : `${old} moves`} from above, again`)
@@ -202,6 +209,7 @@ function human(r, films, head, vp) {
       if (a.scrubbed.length > 6) lines.push(`  …and ${a.scrubbed.length - 6} more`)
       for (const o of a.scrubbed.filter(o => !o.loose).slice(0, 2)) if (css.length < 5) css.push(rebuildScrub(o, css.length))
     }
+    if (a.held.length) lines.unshift('  held in place', ...pinLines(a.held))
     if (a.missed.length) lines.push(`  changed during one slow frame, so whether and how they moved was not seen: ${a.missed.slice(0, 4).map(m => `${plain(a.facts[m.el].name)} ${m.prop} ${m.from}→${m.to} (${ms(m.within)})`).join(', ')}${a.missed.length > 4 ? `, +${a.missed.length - 4} more` : ''}`)
     const loops = a.loops.filter(l => { const k = a.facts[l.el].path + (l.pseudo || '') + l.source; return !loopsSeen.has(k) && loopsSeen.add(k) })
     if (loops.length) {
@@ -215,7 +223,7 @@ function human(r, films, head, vp) {
     out.push('', `${HEAD[phase]}${phase === 'load' && first ? `  first move ${ms(first)} after navigation` : ''}`, ...(lines.length ? lines : [a.hidden ? '  not seen: a loading screen covered it the whole time' : `  nothing ${loopsSeen.size ? 'beyond the loops above' : r.around.canvases.some(c => c.moving) ? 'moved in the layout; the canvas below has a life of its own' : 'moved'}` + (phase === 'load' && a.below ? ' (it is below the first screen)' : '')])); if (lines.length > 12) MAX = 4
   }
   const s = r.around, no = []
-  for (const c of s.canvases.slice(0, 4)) no.push(`  ${(c.handle || '-').padEnd(9)}${c.name} ${c.w}x${c.h}${c.behind ? ', behind it' : ''}  ${c.moving ? 'moving' : c.moving === false ? 'looked still while watched' : c.unclear ? 'things move in front of it, so the film cannot tell whether it does' : 'not in view while filming'}${canvas(c.handle) ? `; read what it draws with: ${canvas(c.handle)}` : ''}`)
+  for (const c of s.canvases.slice(0, 4)) no.push(`  ${(c.handle || '-').padEnd(9)}${c.name} ${c.w}x${c.h}${c.behind ? ', behind it' : ''}  ${c.moving ? 'moving' : c.few ? 'too few pictures were taken here to tell whether it moves' : c.moving === false ? 'looked still while watched' : c.unclear ? 'things move in front of it, so the film cannot tell whether it does' : 'not in view while filming'}${canvas(c.handle) ? `; read what it draws with: ${canvas(c.handle)}` : ''}`)
   if (s.canvases.length > 4) no.push(`  …and ${s.canvases.length - 4} more canvases`)
   for (const v of s.videos.slice(0, 3)) no.push(`  ${v.name} video ${v.w}x${v.h}${v.dur ? `, ${v.dur}s` : ''}${v.loop ? ', loops' : ''}`)
   for (const f of s.frames.slice(0, 3)) no.push(`  iframe from ${f}: its motion is out of reach`)
@@ -223,8 +231,8 @@ function human(r, films, head, vp) {
   if (s.libs.length) out.push('', `libraries: ${s.libs.join(', ')}`)
   if (css.length) out.push('', 'rebuild', ...css.map(l => '  ' + l))
   for (const n of r.notes) out.push(`note: ${n}`)
-  if (gap > 40) out.push(`note: this machine drew a frame every ${gap}ms, ${gap > 100 ? 'and many scripts slow their own clock when that happens. Scripted durations, delays and staggers are upper limits, and no CSS is written for them.' : 'so fitted timings are looser than usual.'}`)
-  out.push('', ...films.map(f => `film ${f.phase}: ${f.file}`)); if (!films.length) out.push('No film: nothing visible changed.')
+  if (gap > 40) out.push(`note: this machine ${gap > 1000 ? `stood still for ${ms(gap)} at a time` : `drew a frame every ${gap}ms`}, ${gap > 100 ? 'and many scripts slow their own clock when that happens. Scripted durations, delays and staggers are upper limits, and no CSS is written for them.' : 'so fitted timings are looser than usual.'}`)
+  out.push('', ...films.map(f => `film ${f.phase}: ${f.file}`)); if (!films.length) out.push(Object.values(r.phases).some(a => a.once.length || a.loops.length || a.scrubbed.length || a.held.length || a.missed.length) ? 'No film: too few pictures were taken, or none that differ.' : 'No film: nothing visible changed.')
   return out.join('\n')
 }
 function scrubText(a, o) {
@@ -251,15 +259,15 @@ function rebuildScrub(o, i) {
   return `${framesCss(o.moves, letter(i))}  .${letter(i)} { animation: ${letter(i)} linear both; animation-timeline: ${o.native ? o.scroll.kind : 'view'}()${range ? `; animation-range: ${range}` : ''} }`
 }
 function machine(r, films, session) {
-  const clean = (a, o) => { const f = a.facts[o.first ?? o.el]; return { handle: f.handle, element: f.name, pseudo: o.pseudo || undefined, count: o.n, cutOff: o.cut || undefined, moves: o.moves.map(({ prop, from, via, to }) => ({ prop, from, via, to })), durationMs: o.duration && round(o.duration, 0), atLeastMs: !o.exact && o.slow ? round(o.least, 0) : undefined, easing: o.ease && { name: o.ease.name, css: o.ease.css, certainty: certainty(o) }, startMs: o.start != null ? round(o.start, 0) : undefined, delayMs: o.delay || undefined, stagger: o.stagger || undefined, source: o.source, fitted: !o.exact || undefined, fitError: o.error ?? undefined, again: o.again || undefined, trigger: o.trigger && { ...o.trigger, on: o.trigger.on !== undefined ? a.facts[o.trigger.on].handle : undefined, observer: o.trigger.observer && { margin: o.trigger.observer.margin, threshold: o.trigger.observer.threshold } } } }
+  const clean = (a, o) => { const f = a.facts[o.first ?? o.el]; return { handle: f.handle, element: f.name, pseudo: o.pseudo || undefined, count: o.n, cutOff: o.cut || undefined, moves: o.moves.map(({ prop, from, via, to }) => ({ prop, from, via, to })), durationMs: o.duration && round(!o.exact && (o.slow || o.few) ? Math.max(o.duration, o.most || 0) : o.duration, 0), atLeastMs: !o.exact && (o.slow || o.few && !o.cut) ? round(o.least, 0) : o.late ? round(o.duration, 0) : undefined, startUnseen: o.late ? true : undefined, easing: o.ease && { name: o.ease.name, css: o.ease.css, certainty: certainty(o) }, startMs: o.start != null ? round(o.start, 0) : undefined, delayMs: o.delay || undefined, stagger: o.stagger || undefined, source: o.source, fitted: !o.exact || undefined, fitError: o.error ?? undefined, again: o.again || undefined, trigger: o.trigger && { ...o.trigger, on: o.trigger.on !== undefined ? a.facts[o.trigger.on].handle : undefined, observer: o.trigger.observer && { margin: o.trigger.observer.margin, threshold: o.trigger.observer.threshold } } } }
   return {
     handle: r.handle, url: session.url,
     ...Object.fromEntries(Object.entries(r.phases).map(([k, a]) => [k, {
       moves: a.once.map(o => clean(a, o)), loops: a.loops.map(o => ({ ...clean(a, o), loop: o.loop?.text, iterations: 'infinite', direction: o.direction })),
       scrubbed: a.scrubbed.map(o => ({ ...clean(a, o), from: o.loose ? undefined : o.from, to: o.loose ? undefined : o.to, smoothed: o.loose || undefined, linearMiss: o.loose ? undefined : o.linear, range: o.range || undefined, timeline: o.scroll || undefined })),
       missed: a.missed.length ? a.missed.map(m => ({ element: a.facts[m.el].name, prop: m.prop, from: m.from, to: m.to, withinMs: round(m.within, 0) })) : undefined,
-      texts: a.texts.map(t => ({ handle: a.facts[t.el].handle, from: t.first, to: t.last, ms: round(t.t1 - t.t0, 0) })), turns: a.turns, frameGapMs: a.frameGap, tweens: a.tweens.length ? a.tweens.slice(0, 40).map(({ vars, duration, els }) => ({ element: a.facts[els[0]].name, count: els.length, duration, vars })) : undefined,
+      held: pinData(a.held), texts: a.texts.map(t => ({ handle: a.facts[t.el].handle, from: t.first, to: t.last, ms: round(t.t1 - t.t0, 0) })), turns: a.turns, frameGapMs: a.frameGap, tweens: a.tweens.length ? a.tweens.slice(0, 40).map(({ vars, duration, els }) => ({ element: a.facts[els[0]].name, count: els.length, duration, vars })) : undefined,
     }])),
-    undecodable: { canvases: r.around.canvases.map(({ handle, name, w, h, moving, behind }) => ({ handle, element: name, w, h, behindElement: behind || undefined, moving: moving ?? null, next: canvas(handle) })), videos: r.around.videos, frames: r.around.frames }, libraries: r.around.libs, notes: r.notes, films: films.map(f => ({ phase: f.phase, file: f.file })),
+    undecodable: { canvases: r.around.canvases.map(({ handle, name, w, h, moving, few, behind }) => ({ handle, element: name, w, h, behindElement: behind || undefined, moving: few && !moving ? null : moving ?? null, next: canvas(handle) })), videos: r.around.videos, frames: r.around.frames }, libraries: r.around.libs, notes: r.notes, films: films.map(f => ({ phase: f.phase, file: f.file })),
   }
 }

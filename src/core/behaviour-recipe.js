@@ -35,12 +35,31 @@ function declared(a) {
 const thin = (v, steps) => v.length > 4 ? [`(${v.length} keyframes)`] : v.map((x, i) => `${x} at ${round(steps[i][0] * 100, 0)}%`)
 
 const framesIn = (f, a, b) => { let n = 0; for (const t of f) if (t > a + 1 && t < b - 1) n++; return n }
+/**
+ * The value before a script's first write. Often that write is already one step into the move, so taking it for the start would be wrong.
+ * It only counts when the first write lies on the way from there to the end; otherwise the script set its own starting point.
+ * Returns {start} or, when the first step is too long to tell the two apart, {late}: the start was not seen.
+ */
+function before(base, hist, prop) {
+  if (base === undefined || base === '' || hist[0][1] !== '') return {}
+  const vals = hist.slice(1).map(x => x[1]).filter(v => v !== '' && v !== null); if (vals.length < 2) return {}
+  const read = v => { const c = channels(prop, v); return c ? { s: Object.keys(c).filter(k => c[k].n !== (/scale|bright|contrast|satur/.test(k) ? 1 : 0)).map(k => k + c[k].u).join(), c } : { ...skeleton(v) } }, B = read(base), one = read(vals[0]), end = read(vals.at(-1)), id = k => /scale|bright|contrast|satur/.test(k) ? 1 : 0
+  if (B.c && one.c && end.c) {
+    if (!B.s) return {}
+    const all = [B, one, end].map(x => x.c), keys = new Set(all.flatMap(c => Object.keys(c))); for (const k of keys) { const u = new Set(all.map(c => c[k]?.n ? c[k].u : null).filter(x => x !== null)); if (u.size > 1) return {} }
+    B.nums = []; one.nums = []; end.nums = []; for (const k of keys) [B, one, end].forEach((x, i) => x.nums.push(all[i][k]?.n ?? id(k))); B.s = one.s = end.s = ''
+  }
+  if (!B.nums || B.s !== end.s || one.s !== end.s || B.nums.length !== end.nums.length) return {}
+  const i = end.nums.reduce((m, v, k) => Math.abs(v - B.nums[k]) > Math.abs(end.nums[m] - B.nums[m]) ? k : m, 0), all = end.nums[i] - B.nums[i], step = one.nums[i] - B.nums[i]
+  if (!all || step / all < 0.002 || step / all > 1.0001) return {}
+  return step / all > 0.5 ? { late: show(base) } : { start: base }
+}
 /** Inline-style history of one element as tracks: still-to-still stretches of numeric change. */
-function scripted(s, fact, frames, g) {
+function scripted(s, fact, frames, g, early) {
   const out = [], prevFrame = t => { let lo = 0, hi = frames.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (frames[m] < t - 0.5) lo = m; else hi = m - 1 } return frames[lo] < t - 0.5 ? frames[lo] : t - 1000 / 60 }
   for (const [key, hist] of Object.entries(s.p)) {
     // Without an inline transform there is none.
-    const prop = key.replace('@', ''), T = /^(transform|translate|scale|rotate|filter)$/.test(prop), h = hist.map(x => T && x[1] === '' ? [x[0], 'none', x[2]] : x).filter(([, v]) => v !== '' && v !== null)
+    const prop = key.replace('@', ''), T = /^(transform|translate|scale|rotate|filter)$/.test(prop), { start, late } = before(s.base?.[key], hist, prop), h = hist.map((x, i) => i === 0 && start ? [x[0], start, x[2]] : T && x[1] === '' ? [x[0], 'none', x[2]] : x).filter(([, v]) => v !== '' && v !== null)
     if (h.length < 2) continue
     const lines = new Map(), put = (name, unit, t, n) => { let l = lines.get(name); if (!l) lines.set(name, l = { name, unit, pts: [] }); l.pts.push({ t: t[0], v: n, y: t[2] }) }
     const ch = h.map(([, v]) => channels(prop, v))
@@ -63,7 +82,7 @@ function scripted(s, fact, frames, g) {
       // Still means frames were drawn without a change. A long gap with no frames is only a stall.
       const segs = [[pts[0]]]
       for (let i = 1; i < pts.length; i++) { if (pts[i].t - pts[i - 1].t > 110 && i > 1 && framesIn(frames, pts[i - 1].t, pts[i].t) >= 4) segs.push([{ ...pts[i - 1], t: prevFrame(pts[i].t), held: true }]); segs.at(-1).push(pts[i]) }
-      for (let q of segs) {
+      for (let [k, q] of segs.entries()) {
         if (q.length < 2) continue
         const untouched = hist[0][1] === '' && q[0].t === hist[0][0]; q[0] = { ...q[0], t: Math.max(q[0].t, prevFrame(q[1].t)) }
         // A value set to its starting point and then animated back: the first jump is staging, not motion.
@@ -71,7 +90,7 @@ function scripted(s, fact, frames, g) {
         const v = q.map(p => p.v), travel = Math.max(...v) - Math.min(...v); if (travel < (/scale|opacity/.test(l.name) ? 0.004 : 0.3)) continue
         const u = l.unit, txt = p => p.raw ? show(p.raw) : `${tidy(p.v, 3)}${p.v ? u : ''}`
         const tail = frames.filter(f => f > q.at(-1).t + 1).slice(0, 3).map(t => ({ t, v: q.at(-1).v }))
-        out.push({ el: s.el, css: prop, prop: l.name, unit: u, pts: q, samples: [...q.map(({ t, v }) => ({ t, v })), ...tail], from: txt(q[0]), to: txt(q.at(-1)), n: [q[0].v, q.at(-1).v], range: [Math.min(...v), Math.max(...v)], t0: q[0].t, t1: q.at(-1).t, open: frames.filter(f => f > q.at(-1).t + 0.5).length < 4, bare: untouched && q[1].t === hist[1][0], box: s.box, gsap: fact?.gsap })
+        out.push({ el: s.el, css: prop, prop: l.name, unit: u, pts: q, samples: [...q.map(({ t, v }) => ({ t, v })), ...tail], from: txt(q[0]), to: txt(q.at(-1)), n: [q[0].v, q.at(-1).v], range: [Math.min(...v), Math.max(...v)], t0: q[0].t, t1: q.at(-1).t, open: frames.filter(f => f > q.at(-1).t + 0.5).length < 4, bare: untouched && q[1].t === hist[1][0], late: k ? undefined : late ?? (early === false && q[0].t <= frames[0] ? true : undefined), box: s.box, gsap: fact?.gsap })
       }
     }
   }
@@ -152,13 +171,15 @@ export function recipe(dump) {
 
   // A browser animation often commits its last value as inline style; those writes are echoes of a track we already have.
   const known = new Set(tracks.flatMap(t => t.moves.map(m => `${t.el}|${m.prop}`)))
-  const scr = dump.series.flatMap(s => scripted(s, F[s.el], dump.frames, g)).filter(p => !(known.has(`${p.el}|${p.prop}`) && p.pts.length < 6))
+  const scr = dump.series.flatMap(s => scripted(s, F[s.el], dump.frames, g, dump.early)).filter(p => !(known.has(`${p.el}|${p.prop}`) && p.pts.length < 6))
   const span = (dump.frames.at(-1) ?? 0) - dump.frames[0], moved = dump.scrolls.length > 4
   const parts = [], tick = new Map(dump.frames.map((t, i) => [t, dump.ticks[i]]))
   // A page's own frame callback may run before the recorder's. What it wrote has a time of its own, but belongs to the frame that is about to be noted.
   const onTicks = q => { let i = 0; return q.map(x => { while (i < dump.frames.length && dump.frames[i] < x.t) i++; return { ...x, t: tick.get(x.t) ?? dump.ticks[i] ?? x.t } }) }
   // Hand-written loops often step once per frame whatever the time, so on an uneven clock only the frame count is regular.
   const count = new Map(dump.frames.map((t, i) => [t, i * 1000 / 60])), onCount = q => q.slice(1).every(x => count.has(x.t)) ? q.map((x, i) => ({ ...x, t: count.get(x.t) ?? count.get(q[i + 1].t) - 1000 / 60 })) : null, clock = { now: q => q, tick: onTicks, count: onCount }
+  // When the page began to go back up. A move that was over by then says nothing about turning round.
+  const top = dump.scrolls.reduce((m, x, i) => x[1] > dump.scrolls[m][1] ? i : m, 0), turned = dump.scrolls.slice(top + 1).find(x => x[1] < dump.scrolls[top][1])?.[0] ?? Infinity
   const bySeries = new Map(); for (const p of scr) { const k = `${p.el}|${p.prop}`; bySeries.set(k, [...(bySeries.get(k) || []), p]) }
   for (const list of bySeries.values()) {
     const p0 = list[0], pts = placed(list.flatMap(p => p.pts).filter(q => !q.held))
@@ -169,7 +190,7 @@ export function recipe(dump) {
       const far = pts.reduce((m, q, i) => q.y > pts[m].y ? i : m, 0), there = pts.slice(0, far + 1), back = pts.slice(far + 1).filter(q => q.y >= there[0].y), slack = travel * 0.1; let miss = 0
       for (const q of back) { const k = Math.max(1, there.findIndex(x => x.y >= q.y)), a = there[k - 1], b = there[k]; if (b && (q.v < Math.min(a.v, b.v) - slack || q.v > Math.max(a.v, b.v) + slack)) miss++ }
       // What goes on in the same direction while the scrolling turns round has a clock of its own, even if it pauses out of sight.
-      const way = l => Math.sign(l.slice(1).reduce((n, q, i) => n + Math.sign(q.v - l[i].v), 0)), after = pts.slice(far), keeps = there.length > 3 && after.length > 3 && way(there) && way(there) === way(after)
+      const way = l => Math.sign(l.slice(1).reduce((n, q, i) => n + Math.sign(q.v - l[i].v), 0)), after = pts.slice(far), lasted = pts[0].t < turned - 100 && pts.at(-1).t > turned + 100 && (list.length > 1 || p0.open || pts.at(-1).t - pts[0].t > 2500), keeps = lasted && there.length > 3 && after.length > 3 && way(there) && way(there) === way(after)
       if (keeps) { loops.push({ el: p0.el, els: [p0.el], key: `${p0.el}|${p0.prop}`, moves: [], source: p0.gsap ? 'script (GSAP)' : 'script', loop: describeLoop({ ...p0, pts, range: [Math.min(...all), Math.max(...all)] }, onTicks), box: p0.box }); continue }
       if (new Set(pts.map(q => Math.round(q.y / 40))).size >= 4 && near > 0.8 && miss <= back.length * 0.25) { scrubbed.push(scrub(p0, pts, dump, F[p0.el], near)); continue }
       // A reveal rests at two values. One that comes to rest at several while we scroll in bursts is following the scrolling, smoothed or by speed;
@@ -199,20 +220,24 @@ export function recipe(dump) {
     const sampled = [...pack].sort((a, b) => b.pts.length - a.pts.length).slice(0, 2), tryOn = names => sampled.flatMap(p => names.map(c => { const q = clock[c](p.samples), f = q && fitCurve(q, { from: p.n[0], to: p.n[1], perFrame: c === 'count' }); return f && { ...f, clock: c } })).filter(Boolean)
     const good = (a, b) => b.sure - a.sure || (a.error ?? 9) - (b.error ?? 9); let best = tryOn(['now', 'tick']).sort(good)[0]
     if (best && best.error > 0.004) { const f = tryOn(['count']).sort(good)[0]; if (f?.sure && f.error < 0.004) best = { ...f, name: f.kind === 'lerp' ? f.name : `${f.name}, counted in frames` } }
-    if (!best) continue
+    // Whatever was seen to move is told, also when nothing can be said about how.
+    if (!best) best = { name: 'too few frames to tell', css: null, kind: 'unknown', error: null, sure: false, few: true, seen: p0.pts.length - 2, clock: 'now' }
     for (const p of pack) {
       const d = p.t1 - p.t0, busy = dump.scrolls.filter(x => x[0] >= p.t0 && x[0] <= p.t1), mirrors = dump.scrolls.length > 4 && busy.length > 3 && busy.at(-1)[0] - busy[0][0] > d * 0.45 && best.error > 0.004, start = pack.length === 1 && best.clock !== 'count' ? best.start : (best.clock === 'count' ? null : alignStart(p, best, clock[best.clock](p.samples))) ?? p.t0
       // Scripts that cap their time step, as most frame loops do, run behind the clock when frames come this rarely. How far is not visible from
       // outside, so there are two limits: the clock here, and `least`, one step per frame at full speed.
-      const slow = gapIn(p.t0, p.t1) > 100
-      items.push({ el: p.el, moves: [{ prop: p.prop, css: p.css, from: p.from, to: p.to, n: p.n }], duration: best.kind === 'unknown' || (slow && best.clock === 'count') ? d : best.duration, least: dump.frames.filter(t => t > p.t0 && t <= p.t1).length * 1000 / 60, start, delay: 0, ease: { name: best.name, css: best.css, spring: best.kind === 'spring' ? best : null, kind: best.kind }, error: best.error, sure: best.sure && !mirrors, mirrors, slow, cut: p.pts.length > 2 && dump.frames.filter(t => t > p.t1 + 0.5).length < 4, seen: best.seen, gap: best.gap, source: p.gsap ? 'script (GSAP)' : 'script', box: p.box, order: F[p.el].order, kin: kin(F[p.el]), iterations: 1 })
+      const slow = gapIn(p.t0, p.t1) > 100, late = p.late, few = best.few && !slow
+      // Seen in few frames, a move is only known to begin before the first change and to end after the last but one.
+      const before = dump.frames.findLast(t => t < p.t0 - 0.5) ?? p.t0, least = few ? p.pts.at(-2).t - p.pts[1].t : dump.frames.filter(t => t > p.t0 && t <= p.t1).length * 1000 / 60
+      const ease = best.few && best.kind === 'bezier' ? { name: 'curve unclear', css: null, spring: null, kind: 'unknown' } : { name: best.name, css: best.css, spring: best.kind === 'spring' ? best : null, kind: best.kind }
+      items.push({ el: p.el, moves: [{ prop: p.prop, css: p.css, from: p.from, to: p.to, n: p.n }], duration: late || best.kind === 'unknown' || (slow && best.clock === 'count') ? d : best.duration, most: few ? p.t1 - Math.max(before, p.t0 - 100) : d, late, few, least, start, delay: 0, ease, error: best.error, sure: best.sure && !mirrors && !late, mirrors, slow, cut: p.pts.length > 2 && dump.frames.filter(t => t > p.t1 + 0.5).length < 4, seen: best.seen, gap: best.gap, source: p.gsap ? 'script (GSAP)' : 'script', box: p.box, order: F[p.el].order, kin: kin(F[p.el]), iterations: 1 })
     }
   }
   // Properties of one element that move as one.
   const perEl = []
   for (const it of items.sort((a, b) => a.start - b.start)) {
     const m = perEl.find(x => x.el === it.el && x.pseudo === it.pseudo && (x.source === it.source || (x.exact && it.exact)) && same(x.start, it.start, it.exact ? 4 : Math.max(24, g)) && same(x.duration, it.duration, it.exact ? 1 : Math.max(40, it.duration * 0.08)) && (x.ease.css === it.ease.css || (!it.exact && !x.exact)))
-    if (m) { m.cut ||= it.cut; m.slow ||= it.slow; if (!m.moves.some(q => q.prop === it.moves[0].prop)) m.moves.push(...it.moves); if (!m.source.includes(it.source)) m.source += ` + ${it.source.replace('@keyframes ', '')}`; if (!m.exact && ((it.sure && !m.sure) || (it.sure === m.sure && (it.error ?? 9) < (m.error ?? 9)))) { m.error = it.error; m.sure = it.sure; m.seen = it.seen; m.mirrors = it.mirrors; m.ease = it.ease; m.duration = it.duration } } else perEl.push({ ...it, moves: [...it.moves] })
+    if (m) { m.cut ||= it.cut; m.late ||= it.late; m.slow ||= it.slow; if (!m.moves.some(q => q.prop === it.moves[0].prop)) m.moves.push(...it.moves); if (!m.source.includes(it.source)) m.source += ` + ${it.source.replace('@keyframes ', '')}`; if (!m.exact && ((it.sure && !m.sure) || (it.sure === m.sure && (it.error ?? 9) < (m.error ?? 9)))) { m.error = it.error; m.sure = it.sure; m.few = it.few; m.least = it.least; m.most = it.most; m.seen = it.seen; m.mirrors = it.mirrors; m.ease = it.ease; m.duration = it.duration } } else perEl.push({ ...it, moves: [...it.moves] })
   }
   // Elements that make the same move.
   const groups = new Map()
@@ -225,7 +250,7 @@ export function recipe(dump) {
   for (const list of alike) for (const run of splitRuns(list, dump.frames)) {
     const a = [...run].sort((x, y) => (y.exact || y.sure ? 1 : 0) - (x.exact || x.sure ? 1 : 0) || (x.error ?? 0) - (y.error ?? 0))[0], first = [...run].sort((x, y) => x.start - y.start)[0]
     const varied = a.moves.map(m => { const all = run.map(r => r.moves.find(q => q.prop === m.prop)).filter(Boolean); return new Set(all.map(q => `${q.from}→${q.to}`)).size <= 1 ? m : { ...m, varies: true, ...spanOf(all) } })
-    once.push({ ...a, moves: varied, cut: run.some(r => r.cut), els: run.map(r => r.el), n: new Set(run.map(r => r.el)).size, start: first.start, first: first.el, box: first.box, stagger: stagger(run, dump.frames), trigger: trigger(first, dump) })
+    once.push({ ...a, moves: varied, cut: run.some(r => r.cut), late: run.find(r => r.late)?.late, els: run.map(r => r.el), n: new Set(run.map(r => r.el)).size, start: first.start, first: first.el, box: first.box, stagger: stagger(run, dump.frames), trigger: trigger(first, dump) })
   }
   // The same move by the same element again and again is a cycle with pauses, not a series of events.
   for (let i = 0; i < once.length; i++) {
@@ -316,8 +341,10 @@ function trigger(it, dump) {
 }
 export { movesText, ms }
 /** How well a curve is known: written by the author, recovered from frames, or only guessed at. */
-export const certainty = o => o.exact || !o.source?.startsWith('script') ? 'as written' : o.sure && !o.slow && !o.cut ? 'fitted' : 'unsure'
+export const certainty = o => o.exact || !o.source?.startsWith('script') ? 'as written' : o.sure && !o.slow && !o.cut && !o.late ? 'fitted' : 'unsure'
+/** With frames far apart a curve through them may end early; what was seen on the way is the limit then. */
+const longest = o => o.few && !o.cut ? o.most : Math.max(o.duration, o.most || 0)
 /** How long a move takes, as exactly as it is known. */
-export const lasts = o => certainty(o) !== 'unsure' ? ms(o.duration) : o.slow && o.least < o.duration * 0.7 ? `between ${ms(o.least)} and ${ms(o.duration)}` : `about ${ms(o.duration)}`
+export const lasts = o => certainty(o) !== 'unsure' ? ms(o.duration) : o.late ? `at least ${ms(o.slow ? Math.min(o.least, o.duration) : o.duration)}` : o.few && !o.cut && o.least < 20 ? `at most ${ms(o.most)}` : (o.slow || o.few && !o.cut) && o.least < longest(o) * 0.7 ? `between ${ms(o.least)} and ${ms(longest(o))}` : `about ${ms(o.duration)}`
 export const curveText = o => certainty(o) === 'unsure' && o.ease?.kind !== 'unknown' ? `curve unclear, closest ${o.ease?.name}` : o.ease?.name
-export const fitText = o => ({ 'as written': '', fitted: `fitted (miss ${round((o.error || 0) * 100, 1)}%)`, unsure: o.mirrors ? 'it moved while the page was scrolling and may only mirror that' : o.cut ? 'unsure: it was still moving when the recording stopped, so this is not where it ends' : o.slow ? 'unsure: too few frames a second to time a script' : o.error == null ? 'curve not clear' : o.ease?.kind === 'unknown' || o.seen >= 3 ? `fitted (miss ${round((o.error || 0) * 100, 1)}%), unsure` : `unsure: ${o.seen ? `only ${o.seen}` : 'no'} frame${o.seen === 1 ? '' : 's'} caught it on the way` })[certainty(o)]
+export const fitText = o => ({ 'as written': '', fitted: `fitted (miss ${round((o.error || 0) * 100, 1)}%)`, unsure: o.mirrors ? 'it moved while the page was scrolling and may only mirror that' : o.late ? `unsure: already on its way when first seen${o.late === true ? '' : ` (it is ${o.late} before the script touches it)`}, so where it starts and how long it takes are unknown` : o.cut ? 'unsure: it was still moving when the recording stopped, so this is not where it ends' : o.slow ? 'unsure: too few frames a second to time a script' : o.few && o.seen >= 3 ? `unsure: only ${o.seen} frames caught it on the way, and more than one curve goes through those` : o.error == null ? 'curve not clear' : o.ease?.kind === 'unknown' || o.seen >= 3 ? `fitted (miss ${round((o.error || 0) * 100, 1)}%), unsure` : `unsure: ${o.seen ? `only ${o.seen}` : 'no'} frame${o.seen === 1 ? '' : 's'} caught it on the way` })[certainty(o)]

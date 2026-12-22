@@ -113,7 +113,7 @@ export async function pickFrames(shots, { from, to, box, n = 8 }) {
   if (total > 0) for (let k = 1; k < n - 1; k++) { const i = sum.findIndex(v => v >= total * k / (n - 1)); if (i >= 0) keep.add(i) }
   return [...keep].sort((a, b) => a - b).map(i => list[i])
 }
-/** Does the picture inside a page box change over time? true, false, or null when it was never in view. `box`: {x, y, w, h, fixed}. */
+/** Does the picture inside a page box change over time? true, false, 'few' when too few pictures were taken to tell, or null when it was never in view. `box`: {x, y, w, h, fixed}. */
 export async function drawsMotion(shots, box) {
   // Only frames at one scroll position can be compared, so take the position that was filmed longest.
   const by = new Map(); for (const s of shots) { const k = Math.round(s.y); by.set(k, [...(by.get(k) || []), s]) }
@@ -122,7 +122,7 @@ export async function drawsMotion(shots, box) {
   for (const s of list) { const m = await sharp(s.buf).metadata(), top = box.y - (box.fixed ? 0 : y), y0 = Math.max(0, top), y1 = Math.min(m.height, top + box.h), x0 = Math.max(0, box.x), x1 = Math.min(m.width, box.x + box.w); if (y1 - y0 < 8 || x1 - x0 < 8) return null; small.push(await sharp(s.buf).extract(clampBox({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, m)).resize(64, 40, { fit: 'fill' }).greyscale().raw().toBuffer()) }
   // Being painted, or pushed down by a late font, changes a picture once or twice. Something that moves keeps changing.
   let times = 0; for (let i = 1; i < small.length; i++) { let d = 0; for (let k = 0; k < small[i].length; k++) d += Math.abs(small[i][k] - small[i - 1][k]); if (d / small[i].length > 0.05) times++ }
-  return times >= 3 && times >= (small.length - 1) * 0.4
+  return times && small.length < 5 ? 'few' : times >= 3 && times >= (small.length - 1) * 0.4
 }
 export function clampBox(b, m) {
   const left = Math.max(0, Math.min(m.width - 8, Math.floor(b.x))), top = Math.max(0, Math.min(m.height - 8, Math.floor(b.y)))

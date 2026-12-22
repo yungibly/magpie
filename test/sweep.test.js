@@ -2,6 +2,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
+import sharp from 'sharp'
 import sweep from '../src/commands/sweep.js'
 import { formula, pieces, widthEdges } from '../src/core/behaviour-responsive.js'
 import { size } from '../src/core/image.js'
@@ -37,5 +38,18 @@ describe('in the browser', { concurrency: 4 }, () => {
   test('a sticky column is measured where it belongs, not where it is stuck', () => on('sticky', {}, async p => {
     await p.page.evaluate(() => scrollTo(0, 2000)); const { text } = await p.run(sweep, ['#s'], { widths: '1200,900,700' })
     assert.match(text, /columns 2 → 1/); assert.doesNotMatch(text, /order changes/)
+  }))
+  test('padding around a drawing is not its shape, and what disappears is never one of the smaller changes', () => on('pile', {}, async p => {
+    const { data, text } = await p.run(sweep, ['#mark'], { widths: '1300,1000,700,400' }), svg = data.rules.find(r => r.element === 'svg'); assert.match(text, /svg +shape \(w:h\) +keeps 1[01](\.\d+)?\b/); assert.ok(svg)
+    assert.match(text, /also hidden: e\d+ p\n/); assert.match(text, /…and \d+ smaller change/); assert.doesNotMatch(text, /cropped|stretched/)
+  }))
+  test('two widths do not make a formula', () => on('pile', {}, async p => {
+    const { text } = await p.run(sweep, ['#mark .t1'], { widths: '1200,700' }); assert.match(text, /h3\.t1 +font-size +32 → 64, seen at 2 widths only/); assert.doesNotMatch(text, /vw|fluid/)
+  }))
+  test('the film marks sticky parts where they are drawn', () => on('pile', {}, async p => {
+    const { data, text } = await p.run(sweep, ['#pile'], { widths: '1200,700' }); assert.match(text, /font-size +20 \/ 48 fixed, stepping at 700-1200/)
+    const { data: px, info } = await sharp(data.image).removeAlpha().raw().toBuffer({ resolveWithObject: true }); let low = 0, n = 0
+    for (let i = 0; i < px.length; i += 3) if (px[i] === 0xe6 && px[i + 1] === 0 && px[i + 2] === 0x7a) { low = Math.floor(i / 3 / info.width); n++ }
+    assert.ok(n > 60, 'something is marked'); assert.ok(low < 110, `a mark ${low}px down, for a part that lies at the top`)
   }))
 })

@@ -16,8 +16,8 @@ export function colour(v) {
 }
 const numbers = v => String(v).replace(numRe, (m, i, all) => /[#\w-]/.test(all[i - 1] || '') && !/[(\s,]/.test(all[i - 1] || ' ') ? m : String(tidy(+m, 3)))
 export const show = v => colour(/^(rgb|color)\(|[ ,](rgb|color)a?\(/.test(v) ? String(v).replace(/((?:rgba?|color)\([^()]*\))|([^()]+)/g, (m, c) => c ? c : numbers(m)) : numbers(v)).replace(/\s+/g, ' ').trim()
-/** "rgb(0 0 0/.1) 0px 1px 2px 0px" the way people write it: "0 1px 2px rgb(0 0 0/.1)". */
-const shadow = v => v === 'none' ? v : split(show(v)).map(s => { const p = args(s), c = p.find(x => /^#|^rgb|^color|^transparent/.test(x)), l = p.filter(x => x !== c && x !== 'inset').map(x => x === '0px' ? '0' : x); if (l.length === 4 && l[3] === '0') l.pop(); return [p.includes('inset') && 'inset', ...l, c].filter(Boolean).join(' ') }).filter(s => !/^(0 )+0? ?transparent$|^0 0 0 /.test(s) || v.split('rgb').length < 3).join(', ') || 'none'
+/** "rgb(0 0 0/.1) 0px 1px 2px 0px" the way people write it: "0 1px 2px rgb(0 0 0/.1)". Layers nobody can see are left out; a ring (0 0 0 2px) is not one of them. */
+const shadow = v => v === 'none' ? v : split(show(v)).map(s => { const p = args(s), c = p.find(x => /^#|^rgb|^color|^transparent/.test(x)), l = p.filter(x => x !== c && x !== 'inset').map(x => x === '0px' ? '0' : x); if (l.length === 4 && l[3] === '0') l.pop(); return { seen: c !== 'transparent' && l.some(x => parseFloat(x)), text: [p.includes('inset') && 'inset', ...l, c].filter(Boolean).join(' ') } }).filter(s => s.seen).map(s => s.text).join(', ') || 'none'
 const split = s => { const out = []; let d = 0, c = ''; for (const ch of s) { if (ch === '(') d++; if (ch === ')') d--; if (ch === ',' && !d) { out.push(c); c = '' } else c += ch } return [...out, c].map(x => x.trim()).filter(Boolean) }
 
 const args = s => { const out = []; let d = 0, c = ''; for (const ch of s) { if (ch === '(') d++; if (ch === ')') d--; if ((ch === ',' || ch === ' ') && !d) { if (c.trim()) out.push(c.trim()); c = '' } else c += ch } if (c.trim()) out.push(c.trim()); return out }

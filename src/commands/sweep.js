@@ -4,6 +4,7 @@ import { ATTR, sel } from '../core/handles.js'
 import { openCss, resolveVars, substitute } from '../core/css.js'
 import { frames, freeze, thaw, shootElement } from '../core/page.js'
 import { atRest } from '../core/scroll.js'
+import { meet } from '../core/arrive.js'
 import { labelSvg, size } from '../core/image.js'
 import { beat, enter, putBack, locate, title, plain, outFile, put, keep } from '../core/behaviour.js'
 import { readConditions, widthEdges, measure, names, jumps, steps, pieces, formula, room, PROP } from '../core/behaviour-responsive.js'
@@ -41,7 +42,7 @@ export default {
     try {
       // At the top of the page nothing is stuck, so every width is compared with parts where they are laid out.
       const result = await atRest(page, () => study({ page, css, handle, s, vp, from, to, list, at, quick, slow, known }))
-      const strip = await film({ page, s, vp, result })
+      const strip = await film({ page, s, vp, result, session })
       result.file = put(outFile(ctx, session, `sweep-${handle}.png`), strip)
       const data = machine(result, handle, from, to)
       keep(ctx, 'sweep', handle, data, [result.file]); print(human(result, title(handle, about), from, to), data)
@@ -50,6 +51,7 @@ export default {
       await putBack(page, vp).catch(() => {}); await css.close()
       // A part that was replaced on the way comes back as a new element; it keeps the name the agent knows.
       if (!await page.$(s).catch(() => true)) await locate(page, handle, about)
+      await meet(page, s, { session }).catch(() => {}) // and is held where it was found
     }
   },
 }
@@ -117,7 +119,7 @@ async function study({ page, css, handle, s, vp, from, to, list, at, quick, slow
   out.samples = samples; out.widths = samples.length; out.skipped = samples.at(-1).skipped
   for (const b of out.breaks) b.changes = tell(b.jumps, N, quick.get(b.at) || slow.get(b.at) || samples.find(m => m.w >= b.at), samples)
   out.breaks = out.breaks.filter(b => b.changes.length || (b.media && !out.quiet.push(b.at)))
-  const cuts = out.breaks.map(b => b.at).sort((a, b) => a - b), segs = [from, ...cuts].map((a, i) => ({ from: a, to: (cuts[i] ?? to + 1) - 1 })).filter(g => g.to >= g.from); out.segs = segs
+  const cuts = out.breaks.map(b => b.at).sort((a, b) => a - b), segs = [from, ...cuts].map((a, i) => ({ from: a, to: out.breaks.find(b => b.at === cuts[i])?.between?.[0] ?? (cuts[i] ?? to + 1) - 1 })).filter(g => g.to >= g.from); out.segs = segs
   out.rules = rules(samples, segs, N, handle)
   await authored({ page, css, at, vp, out, samples })
   if (!list) await tallness({ at, vp, out, N, css, page, to })
@@ -180,13 +182,13 @@ function rules(samples, segs, N, root) {
     // Widths matter for the frame that holds the content, heights for media and for screens sized to the viewport.
     if (h !== root && big.n !== undefined || h === root || N[h].img) {
       const v = row.map(r => r ? { w: r.w, v: r.o.w } : null), max = Math.max(...v.filter(Boolean).map(x => x.v)); if (!N[h].img && max > last.w * 0.45 && max < last.w - 2) put(h, 'w', v, 5 + area(big) * 2)
-      if (N[h].img && max > 160) put(h, 'ratio', row.map(r => r ? { w: r.w, v: round(r.o.w / Math.max(1, r.o.h), 2) } : null), 1 + area(big) * 3)
+      if (N[h].img && max > 160) put(h, 'ratio', row.map(r => r ? { w: r.w, v: round((r.o.iw ?? r.o.w) / Math.max(1, r.o.ih ?? r.o.h), 2), fit: r.o.fit } : null), 1 + area(big) * 3)
     }
   }
   const list = []
   for (const g of groups.values()) {
-    g.parts = segs.map(s => { const q = g.vals.filter(x => x.w >= s.from && x.w <= s.to); if (!q.length) return null; const lo = Math.min(...q.map(x => x.v)), hi = Math.max(...q.map(x => x.v)); return { ...s, lo, hi, first: q[0].v, last: q.at(-1).v, fits: g.k === 'ratio' ? [] : pieces(q, g.k === 'fs' ? 0.12 : 0.35), n: q.length, rep: q[Math.floor(q.length / 2)].w } }).filter(Boolean)
-    g.fluid = g.parts.some(p => p.hi - p.lo > (g.k === 'fs' ? 0.25 : g.k === 'ratio' ? 0.03 : 0.8)); list.push(g)
+    g.parts = segs.map(s => { const q = g.vals.filter(x => x.w >= s.from && x.w <= s.to); if (!q.length) return null; const lo = Math.min(...q.map(x => x.v)), hi = Math.max(...q.map(x => x.v)); return { ...s, lo, hi, first: q[0].v, last: q.at(-1).v, fit: q.at(-1).fit, fits: g.k === 'ratio' ? [] : pieces(q, g.k === 'fs' ? 0.12 : 0.35), n: q.length, rep: q[Math.floor(q.length / 2)].w } }).filter(Boolean)
+    g.fluid = g.parts.some(p => p.hi - p.lo > (g.k === 'fs' ? 0.25 : g.k === 'ratio' ? odd(p.hi) : 0.8)); list.push(g)
   }
   const rem = samples.map(m => ({ w: m.w, v: m.rem })), moving = Math.max(...rem.map(r => r.v)) - Math.min(...rem.map(r => r.v)) > 0.05
   const frames = list.filter(g => g.k === 'w').sort((a, b) => b.weight - a.weight).slice(2); for (const g of frames) list.splice(list.indexOf(g), 1)
@@ -236,7 +238,7 @@ async function tallness({ at, vp, out, N, css, page, to }) {
 }
 
 /** The section at one width per range, at one shared scale, with the changed elements marked. */
-async function film({ page, s, vp, result }) {
+async function film({ page, s, vp, result, session }) {
   const picks = result.segs.map(g => ({ ...g, w: [vp.width, ...NICE].find(w => w >= g.from && w <= g.to) ?? Math.round((g.from + g.to) / 2) })).sort((a, b) => b.w - a.w)
   const wide = picks.filter(p => p.to - p.from > 30 || picks.length <= 5), use = wide.length > 5 ? [wide[0], ...wide.slice(1, -1).sort((a, b) => (b.to - b.from) - (a.to - a.from)).slice(0, 3), wide.at(-1)].sort((a, b) => b.w - a.w) : wide
   if (result.breaks.some(b => b.between)) { use.length = 0; for (const m of [...result.samples].reverse().slice(0, 6)) use.push({ w: m.w, from: m.w, to: m.w }) }
@@ -244,8 +246,9 @@ async function film({ page, s, vp, result }) {
   const total = use.reduce((n, p) => n + p.w, 0), row = (1600 - 12 * (use.length + 1)) / total, S = row >= 0.42 ? Math.min(0.62, row) : Math.min(0.62, 1576 / use[0].w), shots = [], MAXH = 1900
   const mark = [...new Set(result.breaks.flatMap(b => b.changes.slice(0, 3).flatMap(c => c.els.slice(0, 1))))].slice(0, 8)
   for (const p of use) {
-    await page.setViewportSize({ width: p.w, height: vp.height }); await breathe(page); await freeze(page)
-    const m = await measure(page, s), buf = await shootElement(page, s, { maxHeight: MAXH }); if (!m || !buf) continue
+    // Every width has its own place where a visitor meets the section; what fades with the scroll is there to be seen from there.
+    await page.setViewportSize({ width: p.w, height: vp.height }); await breathe(page); await meet(page, s, { session })
+    const m = await atRest(page, () => measure(page, s)), buf = await shootElement(page, s, { maxHeight: MAXH }); if (!m || !buf) continue
     const z = await size(buf), W = Math.round(z.width * S), H = Math.max(1, Math.round(z.height * S)), tags = mark.map(h => ({ h, o: m.els[h] })).filter(t => t.o?.v && t.o.y * S < H - 4)
     const taken = [], svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${tags.map(({ h, o }) => { const x = Math.max(0, o.x * S), y = Math.max(0, o.y * S), w = 7 * h.length + 6, up = y >= 13 ? 13 : 0; let tx = Math.min(x, W - w); while (taken.some(t => Math.abs(t.y - y + up) < 13 && tx < t.x + t.w && t.x < tx + w)) tx += 6; taken.push({ x: tx, y: y - up, w }); return `<rect x="${x + 0.5}" y="${y + 0.5}" width="${Math.max(2, o.w * S - 1)}" height="${Math.max(2, o.h * S - 1)}" fill="none" stroke="#e6007a" stroke-opacity=".55"/><rect x="${tx}" y="${y - up}" width="${w}" height="13" fill="#e6007a"/><text x="${tx + 3}" y="${y - up + 10}" font-family="Arial" font-size="10" font-weight="700" fill="#fff">${h}</text>` }).join('')}</svg>`
     shots.push({ W, H, buf: await sharp(buf).resize(W, H).composite([{ input: Buffer.from(svg) }]).png().toBuffer(), label: `${p.w}${p.from !== p.to ? `  (${p.from}-${p.to})` : ''}${m.els[Object.keys(m.els)[0]].h > MAXH ? '  cropped' : ''}` })
@@ -257,18 +260,24 @@ async function film({ page, s, vp, result }) {
   return sharp({ create: { width: Math.min(1600, Math.max(...rows.map(r => r.w)) + G), height: y, channels: 3, background: '#d4d4d8' } }).composite(comp).png().toBuffer()
 }
 
+const SHOWS = /^(hidden|appears|made invisible|becomes visible)$/
 const nm = (r, h) => plain(r.names[h]?.name || '')
 const others = g => g.els.length > 1 ? ` ×${g.els.length}` : ''
 const NAME = { ...LONG, br: 'border-radius', w: 'width', ratio: 'shape (w:h)' }
+/** Sizes are read to a tenth of a pixel, so a flat picture's shape is only known to about a hundredth. */
+const odd = r => Math.max(0.03, r * 0.012)
+const SHAPE = { cover: 'so what is cropped away changes with the width', fill: 'so it is stretched', contain: 'only the space around it: the picture itself keeps its shape', 'scale-down': 'only the space around it: the picture itself keeps its shape' }
 /** One range of one rule in words. */
 function part(p, k) {
   const f = p.fits, moving = f.filter(x => x.b)
   // A value that moves with the width although nothing in it does: then the variable is what moves, so name it.
   const c = p.css && moving.length && p.css.raw && !VIEW.test(p.css.value) && !/%|fr\b/.test(p.css.value) ? { ...p.css, value: p.css.raw } : p.css
-  if (k === 'ratio') return p.hi - p.lo > 0.03 ? `${p.first} → ${p.last}, so it is cropped or stretched as it narrows` : `keeps ${p.hi}`
+  if (k === 'ratio') return p.hi - p.lo > odd(p.hi) ? `${p.first} → ${p.last}${SHAPE[p.fit] ? `, ${SHAPE[p.fit]}` : ''}` : `keeps ${p.hi}`
   const wr = c && /[a-z%(]/.test(c.value) ? `${c.prop !== NAME[k] && c.prop !== 'font' ? c.prop + ' ' : ''}${c.value}` : null
   if (!moving.length) return `${round(p.hi, 1)} fixed${wr && !/^[\d.]+px$/.test(wr) ? ` (${wr})` : ''}`
   const main = moving.sort((a, b) => (b.to - b.from) - (a.to - a.from))[0], holds = f.filter(x => !x.b).map(x => `${round(x.a, 1)} ${x.from <= p.from ? `below ${x.to}` : `from ${x.from}`}`), jumpy = f.length > 4
+  // Any two points lie on a line, so without a rule that says so two widths prove nothing.
+  if (p.n < 3 && p.to - p.from > 60 && Math.abs(main.b - 1) > 0.02 && !(c && /%|fr\b/.test(c.value)) && !(c && VIEW.test(c.value))) return `${round(p.first, 1)} → ${round(p.last, 1)}, seen at ${p.n} widths only: whether it glides or steps in between is not known`
   const kind = c && VIEW.test(c.value) ? 'fluid' : c && /%|fr\b|auto|flex/.test(c.value) ? 'proportional' : Math.abs(main.b - 1) < 0.02 ? 'fills' : 'fluid'
   return `${round(p.first, 1)} → ${round(p.last, 1)} ${kind}${wr ? `: ${wr}` : ''}${jumpy ? '' : ` = ${formula(main)}${holds.length ? `, held at ${holds.join(' and ')}` : ''}`}`
 }
@@ -287,7 +296,7 @@ function ruleLines(r) {
     const parts = runs.map(p => ({ from: p.from, to: p.to, t: part(p, g.k), p }))
     const stepped = !g.fluid && parts.length > 1; if (stepped && g.k !== 'fs') continue // plain steps are already listed at their breakpoints
     const units = parts.map(p => p.p.css?.value).filter(v => v && !/^[\d.]+px$/.test(v))
-    out.push({ h: g.h, n: g.els.length, name: nm(r, g.h), label, parts, step: stepped ? `${parts.map(p => round(p.p.hi, 1)).join(' / ')} fixed, stepping at ${parts.slice(1).map(p => p.from).join(' and ')}${units.length === parts.length && new Set(units).size > 1 ? ` (${units.join(' / ')})` : ''}` : null })
+    out.push({ h: g.h, n: g.els.length, name: nm(r, g.h), label, parts, step: stepped ? `${parts.map(p => round(p.p.hi, 1)).join(' / ')} fixed, stepping at ${parts.slice(1).map(p => r.breaks.find(b => b.at === p.from)?.between?.join('-') ?? p.from).join(' and ')}${units.length === parts.length && new Set(units).size > 1 ? ` (${units.join(' / ')})` : ''}` : null })
   }
   return out
 }
@@ -300,7 +309,10 @@ function human(r, head, from, to) {
   for (const b of r.breaks) {
     out.push(`${b.between ? `between ${b.between[1]} and ${b.between[0]}` : `below ${b.at}`}   ${b.media ? `@media ${clip(b.cause, 60)}` : b.cause}`)
     for (const c of b.changes.slice(0, 7)) out.push(`  ${`${c.h}${c.els.length > 1 ? ` ×${c.els.length}` : ''}`.padEnd(8)} ${plain(c.name)}  ${c.says.slice(0, 5).join(', ')}${c.says.length > 5 ? ` +${c.says.length - 5}` : ''}${c.also.length ? `  (also ${c.also.slice(0, 4).join(' ')}${c.also.length > 4 ? ` +${c.also.length - 4}` : ''})` : ''}`)
-    if (b.changes.length > 7) out.push(`  …and ${b.changes.length - 7} smaller changes`)
+    // What comes or goes is told whatever its size.
+    const rest = b.changes.slice(7), shows = c => c.says.find(x => SHOWS.test(x)), small = rest.filter(c => !shows(c)).length
+    for (const what of new Set(rest.map(shows).filter(Boolean))) out.push(`  also ${what}: ${rest.filter(c => shows(c) === what).map(c => `${c.h}${c.els.length > 1 ? ` ×${c.els.length}` : ''} ${plain(c.name)}`).join(', ')}`)
+    if (small) out.push(`  …and ${small} smaller change${small > 1 ? 's' : ''}`)
   }
   if (r.breaks.length) out.push('')
   if (r.rules.rem) out.push(`rem itself is fluid, so everything written in rem scales with the screen: 1rem = ${r.rules.rem.map(p => `${formula(p)}px (${p.from}-${p.to})`).join(', ')}`)

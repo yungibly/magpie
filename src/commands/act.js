@@ -8,6 +8,8 @@ import { beat, enter, title, plain, dehash, outFile, put, keep, clampBox } from 
 import { RECORDER } from '../core/behaviour-record.js'
 import { DIFFER, fold, asMoves } from '../core/behaviour-diff.js'
 import { recipe, ms, staggerText, certainty, curveText, fitText, lasts } from '../core/behaviour-recipe.js'
+import { pins, pinLines, pinData } from '../core/behaviour-pins.js'
+import { atRest } from '../core/scroll.js'
 
 const STATES = ['hover', 'focus', 'press', 'click', 'scroll']
 const usage = `magpie act <handle> hover|focus|press|click|scroll [--ref name]
@@ -17,7 +19,7 @@ Puts an element into a state with real input and reports only what changed: whic
 elements (itself, children, siblings), over what duration, delay and curve, as written in the CSS.
 Saves a before/after image. Links are not followed, forms are not submitted, and the state is undone.
 
-  scroll           scrolls the page one screen and back up a little; good for headers
+  scroll           scrolls the page one screen and back up a little; good for headers and sticky parts
   scroll --into    starts with the element just below the screen and brings it in
   --scan           tries hover and focus on every interactive element in a section and reports each
                    distinct behaviour once (--max limits how many are tried, default 24)
@@ -104,14 +106,31 @@ const aim = (page, h) => page.evaluate(s => {
   const e = document.querySelector(s); let r = [...e.getClientRects()].sort((a, b) => b.width * b.height - a.width * a.height)[0]
   if (!r || r.width < 1 || r.height < 1) r = [...e.querySelectorAll('*')].map(x => x.getBoundingClientRect()).find(q => q.width > 4 && q.height > 4)
   if (!r) return { empty: true }
-  const W = innerWidth, H = innerHeight, root = e.getRootNode(), at = (x, y) => (root.elementFromPoint ? root : document).elementFromPoint(x, y); let own = null, any = null
+  const W = innerWidth, H = innerHeight, root = e.getRootNode(), at = (x, y) => (root.elementFromPoint ? root : document).elementFromPoint(x, y); let own = null, any = null, through = null
+  const call = e => ({ h: window.__mpDiff.handle(e), name: window.__mpRec.short(e) })
   for (const fy of [0.5, 0.3, 0.7, 0.15, 0.85]) for (const fx of [0.5, 0.3, 0.7, 0.12, 0.88]) {
     const x = r.left + r.width * fx, y = r.top + r.height * fy; if (x < 0 || y < 0 || x >= W || y >= H) continue
-    const hit = at(x, y); if (!hit || !(e === hit || e.contains(hit))) continue
+    const hit = at(x, y); if (hit && hit !== e && hit.contains(e)) through ||= { x, y, on: hit } // a picture that lets the pointer through to the card around it
+    if (!hit || !(e === hit || e.contains(hit))) continue
     any ||= { x, y }; const inner = hit.closest('a,button,[role=button],input'); if (!own && (!inner || inner === e || inner.contains(e))) own = { x, y }
   }
-  const p = own || any, rect = [r.left, r.top, r.width, r.height]; if (p) return { ...p, rect }
-  const x = r.left + r.width / 2, y = r.top + r.height / 2, c = at(x, y); return { covered: c ? window.__mpRec.short(c) : 'the edge of the screen', x, y, rect }
+  const p = own || any, rect = [r.left, r.top, r.width, r.height]; if (p) return { ...p, rect }; if (through) return { ...through, through: call(through.on), on: undefined, rect }
+  const x = r.left + r.width / 2, y = r.top + r.height / 2, c = at(x, y); if (!c) return { covered: true, x, y, rect }
+  // Lists are full of parts that look alike, so what covers it is named together with the whole it belongs to.
+  let whole = c; while (whole.parentElement && whole.parentElement !== document.body && !whole.parentElement.contains(e)) whole = whole.parentElement
+  return { covered: { ...call(c), whole: whole === c ? null : call(whole), text: (whole.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40) }, x, y, rect }
+}, sel(h))
+const cover = c => c === true ? 'the edge of the screen' : `${c.h} ${plain(c.name)}${c.whole ? ` in ${c.whole.h} ${plain(c.whole.name)}` : ''}${c.text ? ` "${clip(c.text, 32)}"` : ''}`
+/** Scrolls to where the element lies free. Where rows are sticky and pile up, being on screen is not enough. */
+const uncover = (page, h) => page.evaluate(s => {
+  const e = document.querySelector(s), back = scrollY, root = e.getRootNode(), go = y => scrollTo({ top: y, behavior: 'instant' })
+  // Something may always lie over it, like the link of the card it is in. Then the place that counts is where only that does.
+  const kin = x => { let n = 0; while (x && !x.contains(e)) x = x.parentElement; for (; x; x = x.parentElement) n++; return n }
+  const free = () => { const r = e.getBoundingClientRect(); let n = 0, near = 0; for (const fy of [0.15, 0.5, 0.85]) for (const fx of [0.12, 0.5, 0.88]) { const hit = (root.elementFromPoint ? root : document).elementFromPoint(r.left + r.width * fx, r.top + r.height * fy); if (hit && (hit === e || e.contains(hit))) n++; else if (hit) near = Math.max(near, kin(hit)) } return n ? 1000 + n : near }
+  // Its own place on the page only shows at the top, where nothing is stuck yet.
+  go(0); const r = e.getBoundingClientRect(), home = r.top + scrollY + r.height / 2; let best = 0, at = back
+  for (const f of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9]) { go(home - innerHeight * f); const n = free(); if (n > best) { best = n; at = scrollY } if (n === 1009) break }
+  go(at); return at !== back
 }, sel(h))
 
 const intoView = (page, h) => page.evaluate(s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight - 30) { const y = r.height > innerHeight * 0.8 ? r.top + scrollY - 80 : r.top + scrollY - (innerHeight - r.height) / 2; scrollTo({ top: y, behavior: 'instant' }); return true } return false }, sel(h))
@@ -123,15 +142,16 @@ export async function perform(stage, h, state, { into = false, quick = false } =
   // Scrolling may bring something under a resting pointer, so it is parked again once the page stands.
   await stage.park(h); if (await intoView(page, h)) await stage.park(h); await beat(page, quick ? 60 : 200)
   let target = h, forced = null, guard = null
-  const p = await aim(page, h); if (p.empty) throw new UserError(`${h} has no size on screen right now, so it can't be ${state === 'focus' ? 'focused' : 'touched'}.`)
-  if (state === 'press' || state === 'click') { if (p.covered) throw new UserError(`${h} is covered by ${p.covered}, so a real ${state} would land on that instead.`); await stage.record(); await page.mouse.move(p.x, p.y); await stage.calm({ max: 1500 }) }
+  let p = await aim(page, h); if (p.covered && await uncover(page, h)) { await stage.park(h); await beat(page, quick ? 60 : 200); p = await aim(page, h) }
+  if (p.empty) throw new UserError(`${h} has no size on screen right now, so it can't be ${state === 'focus' ? 'focused' : 'touched'}.`)
+  if (state === 'press' || state === 'click') { if (p.covered) throw new UserError(`${h} is covered by ${cover(p.covered)}, so a real ${state} would land on that instead.`); await stage.record(); await page.mouse.move(p.x, p.y); await stage.calm({ max: 1500 }) }
   const moving = await stage.baseline(h, quick ? 90 : 160); if (moving && !quick) out.moving = moving
   out.before = await stage.shot(); if (stage.retaken) await stage.snap(h, 'a')
   await stage.record()
   try {
     if (state === 'press' || state === 'click') guard = await fence(page)
     if (state === 'hover') {
-      if (p.covered) { out.how = `forced :hover, because ${p.covered} covers it`; forced = await force(stage, h, ['hover']) } else { await page.mouse.move(p.x, p.y); await page.mouse.move(p.x + 1, p.y) }
+      if (p.covered) { out.how = `forced :hover, because ${cover(p.covered)} covers it`; forced = await force(stage, h, ['hover']) } else { if (p.through) out.how = `real pointer, which goes through it to ${p.through.h} ${plain(p.through.name)} around it`; await page.mouse.move(p.x, p.y); await page.mouse.move(p.x + 1, p.y) }
     } else if (state === 'focus') {
       out.how = 'keyboard focus'
       const f = await page.evaluate(([s, A]) => { const e = document.querySelector(s), q = 'a[href],button,input,select,textarea,summary,[tabindex]:not([tabindex="-1"])', t = e.matches(q) ? e : e.querySelector(q); if (!t) return null; window.__mpDiff.handle(t); return { h: t.getAttribute(A), off: t.disabled } }, [sel(h), ATTR])
@@ -147,7 +167,9 @@ export async function perform(stage, h, state, { into = false, quick = false } =
     out.after = await stage.shotOf(h, 'b', out)
     Object.assign(out, await explain(stage, h, d, m, state))
     if (state === 'hover' && !forced && m.d.series.length && !quick) {
-      out.follows = await follow(stage, h)
+      // What the hover set going moves whether the pointer does or not.
+      const F = m.r.facts, busy = new Set(m.r.loops.flatMap(l => l.els.flatMap(e => l.exact ? l.moves.map(q => `${F[e].h}|${q.prop}`) : `${F[e].h}|${l.key.split('|')[1]}`)))
+      out.follows = await follow(stage, h, busy)
       const led = new Set([...(out.follows?.across || []), ...(out.follows?.down || [])].map(m => `${m.h}|${m.pseudo || ''}|${m.prop}`))
       if (led.size) out.changes = out.changes.map(g => ({ ...g, moves: g.moves.filter(m => m.duration || !led.has(`${g.h}|${g.pseudo || ''}|${m.prop}`)) })).filter(g => g.moves.length)
     }
@@ -230,8 +252,16 @@ async function explain(stage, h, d, { r: seen }, state) {
       if (m.css !== 'color' && m.css !== 'background-color' && /color|fill|stroke/.test(m.css) && colour.get(id) === sig) continue
       if (inherits.test(m.css)) { const up = f.path.split(' > '); let hit = false; for (let i = up.length - (o.pseudo ? 0 : 1); i > 0 && !hit; i--) { const q = up.slice(0, i).join(' > '); hit = parentMove.has(`${q}|${m.css}|${sig}`) || (m.css !== 'color' && parentMove.has(`${q}|color|${sig}`)) } if (hit) continue }
       if (/^(-webkit-text|caret|text-emphasis|column-rule|perspective-origin|transform-origin|inline-size|block-size|border-(block|inline)|inset-|outline-color|outline-width|outline-offset|stop-color)/.test(m.css) && !changedHere.has(m.css)) continue
-      add(id + '|' + o.n, { h: f.h, name: f.name, text: f.text, pseudo: o.pseudo, n: o.n, els: o.els.map(e => F[e].h), rel: o.n > 1 && rels[f.h] !== 'self' ? groupRel(o.els.map(e => rels[F[e].h])) : rels[f.h] }, { ...m, duration: o.duration, delay: o.delay || 0, ease: o.ease, stagger: o.stagger, source: o.source, error: o.error, sure: o.sure, seen: o.seen, mirrors: o.mirrors, cut: o.cut, slow: o.slow, least: o.least, exact: o.exact, brief: state === 'click' && !d.list.some(c => c.h === f.h && c.prop === m.css) })
+      add(id + '|' + o.n, { h: f.h, name: f.name, text: f.text, pseudo: o.pseudo, n: o.n, els: o.els.map(e => F[e].h), rel: o.n > 1 && rels[f.h] !== 'self' ? groupRel(o.els.map(e => rels[F[e].h])) : rels[f.h] }, { ...m, duration: o.duration, delay: o.delay || 0, ease: o.ease, stagger: o.stagger, source: o.source, error: o.error, sure: o.sure, seen: o.seen, mirrors: o.mirrors, cut: o.cut, slow: o.slow, least: o.least, most: o.most, late: o.late, few: o.few, exact: o.exact, brief: state === 'click' && !d.list.some(c => c.h === f.h && c.prop === m.css) })
     }
+  }
+  // An animation without an end is as much an answer as a transition: a pulse, a spin, a marquee that sets off.
+  const going = new Map()
+  for (const l of r.loops) {
+    const o = { ...l, first: l.els[0], n: l.els.length, delay: l.delay || 0 }; if (stray(o)) { for (const e of o.els) for (const m of o.moves) covered.add(`${F[e].h}|${o.pseudo || ''}|${m.css}`); continue }
+    const f = F[o.first]; if (!o.exact) { for (const e of o.els) going.set(`${F[e].h}|${l.key?.split('|')[1]}`, l.loop.text); continue }
+    for (const e of o.els) for (const m of o.moves) covered.add(`${F[e].h}|${o.pseudo || ''}|${m.css}`)
+    for (const m of o.moves) add(f.h + (o.pseudo || '') + '|' + o.n, { h: f.h, name: f.name, text: f.text, pseudo: o.pseudo, n: o.n, els: o.els.map(e => F[e].h), rel: o.n > 1 && rels[f.h] !== 'self' ? groupRel(o.els.map(e => rels[F[e].h])) : rels[f.h] }, { ...m, duration: o.duration, delay: o.delay, ease: o.ease, source: o.source, exact: true, loop: true, direction: o.direction })
   }
   const loose = new Map(), unseen = new Map(r.missed.map(m => [`${F[m.el].h}|${m.css}`, m.within]))
   for (const c of d.list) {
@@ -242,7 +272,7 @@ async function explain(stage, h, d, { r: seen }, state) {
     if (c.prop !== 'color' && c.prop !== 'background-color' && /color/.test(c.prop) && colour.get(c.h + (c.pseudo || '')) === `${asMoves(c)[0]?.from}→${asMoves(c)[0]?.to}`) continue
     const k = `${c.rel}|${c.name}|${c.pseudo || ''}|${c.prop}|${c.from}|${c.to}`; loose.set(k, [...(loose.get(k) || []), c])
   }
-  for (const list of loose.values()) { const c = list[0]; for (const m of asMoves(c)) add(`${c.h || c.name}${c.pseudo || ''}|${list.length}`, { h: c.h, name: c.name, text: c.text, pseudo: c.pseudo, n: list.length, els: list.map(x => x.h), rel: c.rel, box: c.box }, { ...m, css: c.prop, duration: 0, within: c.pseudo ? undefined : unseen.get(`${c.h}|${c.prop}`) }) }
+  for (const list of loose.values()) { const c = list[0]; for (const m of asMoves(c)) add(`${c.h || c.name}${c.pseudo || ''}|${list.length}`, { h: c.h, name: c.name, text: c.text, pseudo: c.pseudo, n: list.length, els: list.map(x => x.h), rel: c.rel, box: c.box }, { ...m, css: c.prop, duration: 0, going: going.get(`${c.h}|${m.prop}`), within: c.pseudo ? undefined : unseen.get(`${c.h}|${c.prop}`) }) }
   let changes = [...groups.values()].filter(g => g.moves.length)
   // Something that appears brings its insides with it; the outermost one tells the story.
   const appears = m => m.prop === '(element)' ? m.to === 'added' : m.prop === 'display' ? m.from === 'none' : m.prop === 'visibility' ? m.to === 'visible' : m.prop === 'opacity' ? m.from === '0' : m.css === 'clip-path' && /100%|^inset\(50%/.test(m.from) && !/100%/.test(m.to)
@@ -261,7 +291,7 @@ const groupRel = list => new Set(list).size === 1 ? list[0] : 'several'
 /** The rule that made the change and the transition as written, with its tokens. */
 async function source(stage, g) {
   const id = await stage.css.nodeId(sel(g.h)); if (!id) return {}
-  const a = await stage.css.authored(id, { inherited: false }), own = g.pseudo ? a.pseudo[g.pseudo.replace(/^::/, '')] || [] : a.own, want = new Set(g.moves.flatMap(m => m.css))
+  const a = await stage.css.authored(id, { inherited: false }), own = g.pseudo ? a.pseudo[g.pseudo.replace(/^::/, '')] || [] : a.own, want = new Set(g.moves.flatMap(m => /^@keyframes/.test(m.source) ? [m.css, 'animation', 'animation-name'] : m.css))
   const hits = own.filter(x => x.wins.some(w => want.has(w) || [...want].some(k => w.startsWith(k + '-') || (k === 'border-color' && /^border-.*color$/.test(w)))) && x.origin !== 'inline'), STATE = /:(hover|focus|focus-visible|focus-within|active)|\[(data-|aria-)/
   const pick = hits.filter(x => STATE.test(x.selector)).map(x => ({ selector: x.selector.split(/,(?![^(]*\))/).map(s => s.trim()).filter(s => STATE.test(s)).sort((p, q) => p.length - q.length)[0] || x.selector, prop: x.prop, value: x.value }))
   const by = !pick.length && g.moves.some(m => m.prop === 'outline' && / auto /.test(m.to)) ? ["the browser's default ring; the site styles no focus state here"] : [...new Map(pick.map(x => [x.selector, x])).values()].slice(0, 2).map(x => clip(dehash(x.selector), 90))
@@ -271,12 +301,12 @@ async function source(stage, g) {
 }
 
 /** Does it keep responding as the pointer moves across? Tilts, magnets, spotlights. */
-async function follow(stage, h) {
+async function follow(stage, h, busy) {
   const { page } = stage, spot = (fx, fy) => page.evaluate(([s, fx, fy]) => { const e = document.querySelector(s), r = e.getBoundingClientRect(), x = r.left + r.width * fx, y = r.top + r.height * fy, hit = document.elementFromPoint(x, y); return hit && e.contains(hit) ? [x, y] : null }, [sel(h), fx, fy])
   const look = async (a, b, ka, kb) => {
     for (const [f, k] of [[a, ka], [b, kb]]) { const p = await spot(...f); if (!p) return []; await page.mouse.move(...p, { steps: 3 }); await stage.calm({ min: 260, max: 1200, still: 100 }); await stage.snap(h, k) }
     const real = m => !m.n || Math.abs(m.n[1] - m.n[0]) > (/px$/.test(m.to + m.from) ? 0.6 : /deg$/.test(m.to + m.from) ? 0.4 : 0.01)
-    return (await stage.diff(h, ka, kb)).list.filter(c => !c.layout && c.rel !== 'elsewhere').flatMap(c => asMoves(c).filter(real).map(m => ({ h: c.h, name: c.name, pseudo: c.pseudo, ...m }))).slice(0, 6)
+    return (await stage.diff(h, ka, kb)).list.filter(c => !c.layout && c.rel !== 'elsewhere').flatMap(c => asMoves(c).filter(m => real(m) && !busy.has(`${c.h}|${m.prop}`)).map(m => ({ h: c.h, name: c.name, pseudo: c.pseudo, ...m }))).slice(0, 6)
   }
   const across = await look([0.2, 0.5], [0.8, 0.5], 'l', 'r'), down = await look([0.5, 0.2], [0.5, 0.8], 't', 'd'); return across.length || down.length ? { across, down } : null
 }
@@ -285,6 +315,7 @@ function leaving(changes, r) {
   const back = new Map(); for (const o of r.once) for (const e of o.els) for (const m of o.moves) back.set(`${r.facts[e].h}|${o.pseudo || ''}|${m.css}`, o)
   const diff = []; let n = 0, instant = 0
   for (const g of changes) for (const m of g.moves) {
+    if (m.loop || m.going) continue
     const key = `${g.h}|${g.pseudo || ''}|`, o = back.get(key + m.css) || back.get(key + { 'border-color': 'border-top-color', 'border-radius': 'border-top-left-radius', padding: 'padding-top', margin: 'margin-top' }[m.css]); if (m.duration) n++; else instant++
     if (o && m.exact && (Math.abs(o.duration - m.duration) > Math.max(20, m.duration * 0.05) || o.ease.css !== m.ease.css || Math.abs((o.delay || 0) - m.delay) > 8)) diff.push({ h: g.h, pseudo: g.pseudo, prop: m.prop, duration: o.duration, delay: o.delay || 0, ease: o.ease, waited: m.delay > 8 })
     else if (!o && m.duration && m.exact) diff.push({ h: g.h, pseudo: g.pseudo, prop: m.prop, duration: 0 })
@@ -295,8 +326,10 @@ function leaving(changes, r) {
 }
 
 async function scrolled(stage, h, into, out) {
-  const { page, vp } = stage, about = await page.evaluate(s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return { top: r.top + scrollY, h: r.height, y: scrollY } }, sel(h))
-  const start = into ? Math.max(0, about.top - vp.height - 20) : Math.max(0, Math.min(about.y, about.top)), dist = into ? about.top - start - Math.max(0, (vp.height - about.h) / 2) : vp.height * 0.8
+  const { page, vp } = stage, y0 = await page.evaluate(() => scrollY), about = { y: y0, ...await atRest(page, () => page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return { top: r.top + scrollY, h: r.height } }, sel(h))) }
+  // Something sticky is watched from just before it sticks. By the time the page rests on it, that may be over.
+  out.held = await pins(page, h); const own = out.held.find(p => p.h === h) || out.held.filter(p => p.around).at(-1)
+  const start = into ? Math.max(0, about.top - vp.height - 20) : own ? Math.max(0, own.from - 60) : about.top > about.y + vp.height * 0.8 ? about.top - vp.height / 2 : Math.max(0, Math.min(about.y, about.top)), dist = into ? about.top - start - Math.max(0, (vp.height - about.h) / 2) : vp.height * 0.8
   out.how = into ? 'wheel, from just below the screen' : 'wheel'
   await page.evaluate(y => scrollTo({ top: y, behavior: 'instant' }), start); await page.mouse.move(vp.width - 3, vp.height / 2); await beat(page, 500, 8)
   await stage.baseline(h); out.before = await stage.shot(); if (stage.retaken) await stage.snap(h, 'a'); await stage.record()
@@ -306,7 +339,7 @@ async function scrolled(stage, h, into, out) {
   Object.assign(out, await explain(stage, h, d, m, 'scroll'))
   out.scrubbed = m.r.scrubbed.slice(0, 6).map(o => ({ h: m.r.facts[o.el].h, name: m.r.facts[o.el].name, moves: o.moves }))
   const travelled = w1.y - w0.y, moved = w1.top - w0.top
-  out.scroll = { from: w0.y, to: w1.y, pinned: travelled > 40 && Math.abs(moved) < travelled * 0.2, top: [w0.top, w1.top] }
+  out.scroll = { from: w0.y, to: w1.y, pinned: !!own || (travelled > 40 && Math.abs(moved) < travelled * 0.2), top: [w0.top, w1.top], held: pinData(out.held) }
   if (!travelled) out.notes.push('The page did not scroll; it may use its own scroller, or it is already at the end.')
   if (!into && travelled) {
     await stage.record(); await wheel(-Math.min(240, dist / 3)); await stage.calm({ min: 450 }); await stage.snap(h, 'u'); const w2 = await where(), u = await stage.diff(h, 'b', 'u'), mu = await stage.motion()
@@ -334,12 +367,12 @@ async function pair(r) {
 }
 
 const outText = l => l.duration ? `${ms(l.duration)} ${l.ease.name}${l.delay ? ` after ${ms(l.delay)}` : l.waited ? ', no delay' : ''}` : 'instantly'
-const timing = m => m.duration ? [lasts(m), curveText(m), m.delay ? `after ${ms(m.delay)}` : '', m.brief ? 'and back again' : '', m.stagger ? staggerText(m.stagger) : '', m.exact ? '' : m.source + (fitText(m) && ', ' + fitText(m))].filter(Boolean).join(' ') : m.within ? `during one frame that took ${ms(m.within)}, so how it moved was not seen` : 'instant'
+const timing = m => m.loop ? `every ${ms(m.duration)} ${m.ease.name}${m.direction && m.direction !== 'normal' ? ' ' + m.direction : ''}${m.delay ? ` after ${ms(m.delay)}` : ''}, without end · ${m.source}` : m.going ? `keeps moving: ${m.going}` : m.duration ? [lasts(m), curveText(m), m.delay ? `after ${ms(m.delay)}` : '', m.brief ? 'and back again' : '', m.stagger ? staggerText(m.stagger) : '', m.exact ? '' : m.source + (fitText(m) && ', ' + fitText(m))].filter(Boolean).join(' ') : m.within ? `during one frame that took ${ms(m.within)}, so how it moved was not seen` : 'instant'
 const head = g => `${(g.rel === 'inside' ? 'child' : g.rel).padEnd(9)} ${g.h || ''}${g.n > 1 ? ` ×${g.n}` : ''} ${plain(g.name)}${g.pseudo || ''}${g.text && g.text.length < 24 && g.rel !== 'self' ? ` "${g.text}"` : ''}`
 /** A property that ends where it began and says nothing more, like a pointer coordinate jittering by a fraction. */
-const idle = m => m.prop !== '(element)' && m.from === m.to && !m.brief
+const idle = m => m.prop !== '(element)' && m.from === m.to && !m.brief && !m.loop
 const quote = t => t ? `"${clip(t, 60)}"` : 'nothing'
-const value = (g, m) => m.prop === '(text)' ? `text ${quote(m.from)} → ${quote(m.to)}` : m.prop === '(element)' ? `${m.to}${g.box ? ` ${g.box[2]}x${g.box[3]} at ${g.box[0]},${g.box[1]}` : ''}` : `${m.prop} ${clip(m.from, 70)} → ${clip(m.to, 90)}`
+const value = (g, m) => m.prop === '(text)' ? `text ${quote(m.from)} → ${quote(m.to)}` : m.prop === '(element)' ? `${m.to}${g.box ? ` ${g.box[2]}x${g.box[3]} at ${g.box[0]},${g.box[1]}` : ''}` : `${m.prop} ${[clip(m.from, 70), ...(m.via || []), clip(m.to, 90)].join(' → ')}`
 const byTiming = g => { const by = new Map(); for (const m of g.moves.some(m => !idle(m)) ? g.moves.filter(m => !idle(m)) : g.moves) { const t = timing(m); by.set(t, [...(by.get(t) || []), m]) } return [...by] }
 const size3 = g => g.appears && g.box ? `  (${g.box[2]}x${g.box[3]} appears)` : ''
 /** One changed element in full. `said` keeps the same token or transition from being printed twice. */
@@ -360,11 +393,13 @@ function report(r) {
   const out = [], MAX = 8, said = new Set()
   for (const g of r.changes.slice(0, MAX)) out.push(...changeLines(g, 6, said))
   if (r.changes.length > MAX) out.push(`…and ${r.changes.length - MAX} more elements (--json has all)`)
-  if (!r.changes.length && !r.follows) out.push('Nothing changed' + (r.reflowed ? ` except the layout of ${r.reflowed} element${r.reflowed > 1 ? 's' : ''}.` : '.'))
+  if (!r.changes.length && r.held?.length) out.push('No style changes, only the place.')
+  else if (!r.changes.length && !r.follows) out.push('Nothing changed' + (r.reflowed ? ` except the layout of ${r.reflowed} element${r.reflowed > 1 ? 's' : ''}.` : '.'))
   else if (r.reflowed > 3) out.push(`${r.reflowed} other elements moved or resized as a result`)
   if (r.follows) { const f = (l, w) => l.slice(0, 3).map(m => `${m.h}${m.pseudo || ''} ${m.prop} ${clip(m.from, 40)} → ${clip(m.to, 40)}`).join('; ') + ` ${w}`; out.push('follows the pointer', ...(r.follows.across.length ? [`  ${f(r.follows.across, 'from 20% to 80% across')}`] : []), ...(r.follows.down.length ? [`  ${f(r.follows.down, 'from 20% to 80% down')}`] : [])) }
   for (const s of r.scrubbed || []) out.push(`tied to scroll  ${s.h} ${plain(s.name)}  ${s.moves.map(m => `${m.prop} ${m.from}→${m.to}`).join(', ')}`)
-  if (r.scroll) out.push(`scrolled ${r.scroll.from} → ${r.scroll.to}px; ${r.scroll.pinned ? 'it stays pinned' : 'it moves with the page'} (top ${r.scroll.top[0]} → ${r.scroll.top[1]}px)`)
+  if (r.scroll) out.push(`scrolled ${r.scroll.from} → ${r.scroll.to}px${r.held.length ? '' : r.scroll.pinned ? '; it stays pinned' : '; it moves with the page'} (top ${r.scroll.top[0]} → ${r.scroll.top[1]}px)`)
+  if (r.held?.length) out.push('held in place', ...pinLines(r.held, 4))
   if (r.up) { out.push(`scrolling back up a little: ${r.up.changes.length ? '' : 'no change of state'}`.trim()); for (const g of r.up.changes) out.push(...changeLines({ ...g, by: null, transition: null, values: [], tokens: {} }, 3).map(l => '  ' + l)) }
   if (r.leaving?.length) out.push(`leaving differs: ${r.leaving.slice(0, 4).map(l => `${l.h}${l.pseudo || ''} ${l.prop} ${outText(l)}`).join('; ')}`)
   else if (r.leaving) out.push('leaving: the same in reverse')
@@ -375,7 +410,7 @@ function report(r) {
   for (const n of r.notes) out.push(`note: ${n}`)
   return out
 }
-const machine = (handle, state, r, file) => ({ handle, state, how: r.how, changes: r.changes.map(g => ({ handle: g.h, element: g.name, pseudo: g.pseudo || undefined, relation: g.rel, count: g.n, staysAfterLeaving: g.stays || undefined, by: g.by, transition: g.transition || undefined, tokens: g.tokens, moves: g.moves.map(m => ({ prop: m.prop, from: m.from, to: m.to, durationMs: round(m.duration || 0, 0), unseenWithinMs: m.within ? round(m.within, 0) : undefined, delayMs: m.delay || 0, easing: m.ease ? { name: m.ease.name, css: m.ease.css, certainty: certainty(m) } : null, source: m.source, fitError: m.error ?? undefined, cutOff: m.cut || undefined, stagger: m.stagger || undefined })) })), follows: r.follows || undefined, scroll: r.scroll, up: r.up?.changes.length ? r.up.changes.map(g => ({ handle: g.h, moves: g.moves.map(({ prop, from, to }) => ({ prop, from, to })) })) : undefined, leaving: r.leaving || undefined, blocked: r.blocked?.length ? r.blocked : undefined, undone: r.left === undefined ? undefined : !r.left, notes: r.notes, image: file || undefined })
+const machine = (handle, state, r, file) => ({ handle, state, how: r.how, changes: r.changes.map(g => ({ handle: g.h, element: g.name, pseudo: g.pseudo || undefined, relation: g.rel, count: g.n, staysAfterLeaving: g.stays || undefined, by: g.by, transition: g.transition || undefined, tokens: g.tokens, moves: g.moves.map(m => ({ prop: m.prop, from: m.from, via: m.via, to: m.to, iterations: m.loop ? 'infinite' : undefined, direction: m.loop ? m.direction : undefined, keepsMoving: m.going, durationMs: round(m.duration || 0, 0), unseenWithinMs: m.within ? round(m.within, 0) : undefined, delayMs: m.delay || 0, easing: m.ease ? { name: m.ease.name, css: m.ease.css, certainty: certainty(m) } : null, source: m.source, fitError: m.error ?? undefined, cutOff: m.cut || undefined, startUnseen: m.late ? true : undefined, stagger: m.stagger || undefined })) })), follows: r.follows || undefined, scroll: r.scroll, up: r.up?.changes.length ? r.up.changes.map(g => ({ handle: g.h, moves: g.moves.map(({ prop, from, to }) => ({ prop, from, to })) })) : undefined, leaving: r.leaving || undefined, blocked: r.blocked?.length ? r.blocked : undefined, undone: r.left === undefined ? undefined : !r.left, notes: r.notes, image: file || undefined })
 
 const members = g => g.all.size
 async function scan(ctx, stage, { session, handle, about }) {
@@ -406,7 +441,7 @@ async function scan(ctx, stage, { session, handle, about }) {
     if (!x.r.changes.length) { if (!x.second || mixed.has(x.k)) quiet[x.state].push(x); continue }
     const k = x.state + sigOf(x.r); if (!groups.has(k)) groups.set(k, { ...x, all: new Set() }); for (const m of mixed.has(x.k) ? [x] : x.k) groups.get(k).all.add(m.h)
   }
-  const list = [...groups.values()].sort((a, b) => a.state === b.state ? members(b) - members(a) : a.state === 'hover' ? -1 : 1), items = [], shown = list.slice(0, 8), out = [`${title(handle, about)}  scan  ${found.total} interactive elements of ${found.kinds.length} kinds, ${tried} tried`, '']
+  const list = [...groups.values()].sort((a, b) => a.state === b.state ? members(b) - members(a) : a.state === 'hover' ? -1 : 1), items = [], shown = list.slice(0, 8), out = [`${title(handle, about)}  scan  ${found.total} interactive element${found.total > 1 ? 's' : ''} of ${found.kinds.length} kind${found.kinds.length > 1 ? 's' : ''}, ${tried} tried`, '']
   const like = g => [...g.all]
   for (const [i, g] of shown.entries()) {
     const n = members(g); out.push(`${i + 1}. ${g.state}  ${g.h} ${plain(g.name)}${g.text ? ` "${g.text}"` : ''}${n > 1 ? `  and ${n - 1} like it (${like(g).filter(x => x !== g.h).slice(0, 5).join(' ')}${n > 6 ? ' …' : ''})` : ''}`)

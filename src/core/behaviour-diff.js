@@ -30,15 +30,14 @@ function differ(ATTR) {
       const t = document.querySelector(sel), out = [], ix = k => ALL.indexOf(k), C = ix('color'), changed = new Map()
       const consider = (e, p, x, y, px, py) => {
         if (!x || !y) { if (p && (x || y)) out.push({ e, p, prop: '(pseudo-element)', from: x ? 'present' : 'none', to: y ? 'present' : 'none' }); return }
-        const O = k => [x[ix('outline-' + k)], y[ix('outline-' + k)]], seen = i => O('style')[i] !== 'none' && O('width')[i] !== '0px' && O('color')[i] !== 'rgba(0, 0, 0, 0)', ring = seen(0) !== seen(1)
+        const O = k => [x[ix('outline-' + k)], y[ix('outline-' + k)]], seen = i => O('style')[i] !== 'none' && O('width')[i] !== '0px' && O('color')[i] !== 'rgba(0, 0, 0, 0)', ring = seen(0) !== seen(1), unseen = !seen(0) && !seen(1)
         if (ring && !noise?.get(e)?.has((p || '') + 'outline-style')) { const v = i => !seen(i) ? 'none' : ['width', 'style', 'color'].map(k => O(k)[i]).join(' '); out.push({ e, p, prop: 'outline', from: v(0), to: v(1) }) }
         for (let i = 0; i < ALL.length; i++) {
-          if (x[i] === y[i] || (ring && /^outline-(width|style|color)/.test(ALL[i]))) continue
+          if (x[i] === y[i] || (ring && /^outline-(width|style|color)/.test(ALL[i])) || (unseen && ALL[i].startsWith('outline-'))) continue // a transparent outline is there for high-contrast modes
           const k = ALL[i]; if (noise?.has(e) && noise.get(e).has((p || '') + k)) continue
           if (INHERIT.has(k) && px && py && px[i] === x[i] && py[i] === y[i]) continue
           if (i !== C && /color|fill|stroke$/.test(k) && x[i] === x[C] && y[i] === y[C]) continue
           const s = k.match(/^border-(\w+)-color/); if (s && y[ix(`border-${s[1]}-width`)] === '0px' && x[ix(`border-${s[1]}-width`)] === '0px') continue
-          if (/^outline-(color|width|offset)/.test(k) && y[ix('outline-style')] === 'none' && x[ix('outline-style')] === 'none') continue
           if (k === 'text-decoration-color' && y[ix('text-decoration-line')] === 'none') continue
           if (k === 'transform-origin' && (x[ix('width')] !== y[ix('width')] || x[ix('height')] !== y[ix('height')])) continue
           if (y[ix('display')] === 'none' && k !== 'display') continue

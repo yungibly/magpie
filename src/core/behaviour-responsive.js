@@ -79,6 +79,11 @@ export const measure = (page, selector, cap = 900) => page.evaluate(([sel, A, ca
       const rows = []; for (const q of [...kids].sort((a, b) => a.t - b.t)) { const row = rows.find(r => Math.min(r.b, q.t + q.h) - Math.max(r.t, q.t) > Math.min(r.b - r.t, q.h) * 0.5); if (row) { row.k.push(q); row.t = Math.min(row.t, q.t); row.b = Math.max(row.b, q.t + q.h) } else rows.push({ t: q.t, b: q.t + q.h, k: [q] }) }
       o.c = Math.max(...rows.map(r => r.k.length)); o.n = kids.length; o.o = rows.flatMap(r => r.k.sort((a, b) => a.l - b.l).map(q => q.i)).join(); o.minh = r1(Math.min(...rows.map(r => r.b - r.t)))
     }
+    // A picture's shape is that of the box it is drawn in: padding and borders around it are not part of it.
+    if (/^(img|svg|video|canvas)$/.test(e.localName)) {
+      o.iw = b.width - f(c.paddingLeft) - f(c.paddingRight) - f(c.borderLeftWidth) - f(c.borderRightWidth); o.ih = b.height - f(c.paddingTop) - f(c.paddingBottom) - f(c.borderTopWidth) - f(c.borderBottomWidth)
+      const par = e.getAttribute('preserveAspectRatio') || ''; o.fit = e.localName === 'canvas' || (e.localName === 'svg' && !e.hasAttribute('viewBox')) ? 'drawn' : e.localName === 'svg' ? /none/.test(par) ? 'fill' : /slice/.test(par) ? 'cover' : 'contain' : c.objectFit
+    }
     els[k] = o
   }
   // Containers around the section decide its container queries, though they are not part of it.
