@@ -52,22 +52,26 @@ magpie look s4                                 # marks the parts of a section an
 magpie why e12                                 # the styles behind one element, as they were written
 magpie take s4 --as calm-pricing               # saves the section as study material
 magpie ablate calm-pricing                     # undoes one decision at a time, to see which ones matter
-magpie judge calm-pricing                      # compares the pairs without knowing which is the original
+magpie ablate calm-pricing --try 'loud borders: .plan { border: 2px solid #111 }'   # tests the agent's own theory
+magpie judge calm-pricing                      # compares the versions without knowing which is the original
 magpie move new moves/quiet-price --from calm-pricing:d3   # d3 is one of the decisions ablate found
 magpie move add moves/quiet-price.json         # checks the example, takes the two pictures, stores it
 ```
+
+The `--try` step is the one that teaches most. The agent writes down why it thinks a section works, removes exactly that, and looks at what is left. Good-sounding reasons often turn out to be wrong: on one page the headline seemed to blend into the artwork because of its blend mode, but undoing that changed almost nothing. What did it was the layering, with one copy of the words under the artwork and one over it.
 
 Later, for something new:
 
 ```sh
 magpie find "make the main action obvious"
-magpie mix --auto "a booking page for a small workshop"
+magpie mix "a booking page for a small workshop"           # lists the moves there are, to choose from
+magpie mix --colour spend-the-accent-once --composition one-off-centre-line "a booking page for a small workshop"
 magpie similar booking.html
 ```
 
-`find` searches your moves. `mix` combines several into one brief for whoever builds the page, points out where they pull against each other, and warns when more than two aspects come from the same website. `similar` compares the finished page with everything you studied and says whether it is inspired, leaning, or too close, and what to change.
+`find` searches your moves. `mix` combines the ones your agent picks into one brief for whoever builds the page. It points out where they pull against each other, warns when more than two come from the same website, and puts them on one page together to see whether anything breaks: a picture that ends up over the headline, text that can no longer be read. `similar` compares the finished page with everything you studied and says whether it is inspired, leaning, or too close, and what to change. One drawing, photo or icon set taken from a source is too close by itself, even recoloured or resized.
 
-Six moves come with the project, so you can try this part straight away:
+A few moves come with the project, so you can try this part straight away:
 
 ```sh
 magpie move add examples/moves/*.json
@@ -80,9 +84,9 @@ magpie find "a menu gets lost on the panel" --sheet
 
 - **Judge beauty.** magpie measures how much a decision changes, never whether the result is better. That takes eyes, yours or your agent's.
 - **Copy for you.** A move is refused if it carries over phrases, distinctive class names, pictures, drawings or fonts from the section it came from. Pages you capture are private study material and stay out of git.
-- **Promise you are in the clear.** `similar` catches copied words, images, icons and code, and a look taken from one source. It compares what a page loads, so it cannot judge canvas, video or the overall idea. It is a second opinion, not legal advice.
+- **Promise you are in the clear.** `similar` catches copied words, pictures, icons and code, and a look taken from one source. It compares what a page loads, so it cannot judge canvas, video or the overall idea, and a picture that was cropped hard or redrawn by hand can slip past it. It is a second opinion, not legal advice.
 - **Get past closed doors.** It does not log in, and it does not disguise itself. Some sites turn it away, and it says so.
-- **See everything.** Canvas, WebGL and some embedded frames can be photographed but not read.
+- **See everything.** It waits for pictures that arrive late and names the sections that still look unfinished, but it can miss some. Canvas, WebGL and some embedded frames can be photographed but not read.
 
 It is young. Expect rough edges, and expect the commands to change.
 

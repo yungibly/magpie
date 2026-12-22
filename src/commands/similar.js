@@ -29,30 +29,35 @@ export default {
     const design = locate(args[0]), skipped = [], named = (flags.ref || []).flatMap(r => /^https?:|\.html?$/.test(r) ? [r] : r.split(',')).concat(args.slice(1))
     const refs = (named.length ? named : store.list('refs')).map(n => source(store, n, skipped, !!named.length)).filter(Boolean)
     if (!refs.length) throw new UserError(skipped.length ? `Nothing to compare with: ${skipped.join('; ')}` : 'There are no references yet. Take one first (magpie take <handle> --as <name>), or name a page: --ref <file|url>')
-    const browser = await privateBrowser(), results = []
+    const browser = await privateBrowser(), results = [], gaps = []; let mine
     try {
-      const mine = await fingerprint(browser, design.url).catch(e => { throw new UserError(`Could not render ${args[0]}: ${clip(e.message, 200)}`) })
+      mine = await fingerprint(browser, design.url).catch(e => { throw new UserError(`Could not render ${args[0]}: ${clip(e.message, 200)}`) })
       if (!mine.text.length && !mine.sections.length) throw new UserError(`${args[0]} rendered empty, so there is nothing to compare.`)
       const queue = [...refs]
       await Promise.all((refs.every(r => r.file) ? [0, 1] : [0]).map(async () => { // websites are visited one at a time
-        for (let r; (r = queue.shift());) try { results.push({ name: r.name, ...likeness(mine, await cached(store, browser, r, flags.fresh)) }) } catch (e) { if (e instanceof UserError) throw e; skipped.push(`${r.name} (${clip(e.message, 120)})`) } }))
+        for (let r; (r = queue.shift());) try { const theirs = await cached(store, browser, r, flags.fresh); results.push({ name: r.name, ...likeness(mine, theirs) }); if (theirs.unread?.length) gaps.push(`${pics(theirs.unread.length)} of ${r.name} (${files(theirs.unread)})`) } catch (e) { if (e instanceof UserError) throw e; skipped.push(`${r.name} (${clip(e.message, 120)})`) } }))
     } finally { await browser.close() }
     if (!results.length) throw new UserError(`No reference could be read: ${skipped.join('; ')}`)
     const weight = r => RANK[r.verdict] * 100 + Object.values(r.facets).reduce((s, f) => s + (f.level === 'close' ? 5 : f.level === 'near' ? 2 : 0) + f.score, 0)
     results.sort((a, b) => weight(b) - weight(a))
     const top = results[0], shown = results.slice(0, 4), facets = Object.keys(top.facets)
     const cell = f => `${f.score.toFixed(2)}${f.level === 'far' ? '' : ` ${f.level.toUpperCase()}`}`
+    const unseen = mine.unread.length && `${pics(mine.unread.length)} on your page did not load, so nothing was compared with ${mine.unread.length > 1 ? 'them' : 'it'}: ${files(mine.unread)}`
     const flagged = results.filter(r => Object.values(r.facets).some(f => f.level !== 'far')).slice(0, 3)
     print([
-      `Verdict: ${top.verdict.toUpperCase()}${top.verdict === 'inspired' ? '' : ` ${top.verdict === 'leaning' ? 'on' : 'to'} ${top.name}`}. ${top.reason[0].toUpperCase() + top.reason.slice(1)}.`,
+      `Verdict: ${top.verdict.toUpperCase()}${top.verdict === 'inspired' ? (unseen ? ' AS FAR AS IT GOES' : '') : ` ${top.verdict === 'leaning' ? 'on' : 'to'} ${top.name}`}. ${top.reason[0].toUpperCase() + top.reason.slice(1)}.`,
+      ...(unseen ? [`NOT CHECKED: ${unseen}. Fix the path and run it again.`] : []),
       table([['', ...shown.map(r => clip(r.name, 26))], ...facets.map(k => [k, ...shown.map(r => cell(r.facets[k]))])]),
       ...(results.length > shown.length ? [`  ${results.length - shown.length} more compared, none closer: ${clip(results.slice(4).map(r => r.name).join(', '), 120)}`] : []),
       ...flagged.flatMap(r => [`${r.name}: ${r.verdict}`, ...facets.filter(k => r.facets[k].level !== 'far').flatMap(k => [`  ${k.padEnd(8)} ${clip(r.facets[k].why, 190)}`, ...(r.verdict === 'inspired' ? [] : [`  ${''.padEnd(8)} -> ${CHANGE[k](r.facets[k])}`])])]),
-      ...(skipped.length ? [`Not compared: ${skipped.join('; ')}`] : []),
+      ...(skipped.length || gaps.length ? [`Not compared: ${[...skipped, ...gaps].join('; ')}`] : []),
       ...(top.verdict === 'inspired' ? ['Measured on code, text and images the page loads. Canvas, video and overall mood are for your eyes: open both side by side.'] : []),
-    ].join('\n'), { design: args[0], verdict: top.verdict, against: top.name, reason: top.reason, refs: results, skipped })
+    ].join('\n'), { design: args[0], verdict: top.verdict, against: top.name, reason: top.reason, refs: results, skipped, unread: mine.unread })
   },
 }
+
+const pics = n => `${n} picture${n > 1 ? 's' : ''}`
+const files = l => clip(l.slice(0, 3).map(u => u.startsWith('data:') ? 'a data: address' : u.split(/[?#]/)[0].split('/').pop() || u).join(', ') + (l.length > 3 ? ' …' : ''), 160)
 
 function locate(target) {
   if (/^https?:\/\//.test(target)) return { url: target }
