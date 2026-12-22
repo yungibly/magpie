@@ -60,6 +60,8 @@ async function canDraw(site) {
   const refused = await guard(site.page.evaluate(() => Object.keys(window.__mpGl.asked).some(k => /webgl/.test(k)) && window.__mpGl.quietly(() => { const gl = document.createElement('canvas').getContext('webgl'); gl?.getExtension('WEBGL_lose_context')?.loseContext(); return !gl })), 5000, false)
   if (refused) throw new UserError('The page asked for WebGL and this browser cannot draw it, so nothing can be said about its canvases. If other sites worked before, the graphics process has died too often: run "magpie close" and try again.')
 }
+/** How long each step may take, in ms. Both grow with --limit: whoever gives a heavy scene more time wants more of it tried. */
+export const shares = (limit, left) => { const more = Math.max(1, limit / 105000); return { weigh: Math.max(5000, Math.min(20000 * more, left * 0.25)), trials: Math.max(10000, Math.min(60000 * more, left * 0.6)) } }
 /** Reads one canvas. If its context is lost on the way, once more from the start on a fresh page; if that happens again, what is known without a picture. */
 export async function study(browser, url, o = {}) {
   const t0 = Date.now(), limit = o.limit || 105000
@@ -107,8 +109,8 @@ async function once(browser, url, { width = 1440, height = 900, on, at, max = 10
     if (out.U) { out.pictures = []; for (const t of out.U.textures.values()) if (/palette|table|noise|picture|drawn/.test(t.kind) && out.pictures.length < 12 && (t.kind !== 'picture' || t.w * t.h <= 1100 * 1100)) { const b = await guard(c.scope.evaluate(([n, id]) => __mpGl.texture(n, id, 480), [c.n, t.id]), 10000); if (b) out.pictures.push({ ...t, buf: Buffer.from(b, 'base64') }) } }
     await alive()
     if (!quick) {
-      if (out.U) { await c.scope.evaluate(([n, bg]) => __mpGl.draw(n, {}, { base: true, bg }), [c.n, c.bg]); out.weighed = await weigh(c, out.U, { budget: Math.max(5000, Math.min(20000, left() * 0.25)) }); tick('weighed') }
-      const list = T || trials(out.U); out.idle = list.idle; out.r = await ablate(c, list.trials, { max, budget: Math.max(10000, Math.min(60000, left() * 0.6)) }); await alive(); tick('ablated')
+      if (out.U) { await c.scope.evaluate(([n, bg]) => __mpGl.draw(n, {}, { base: true, bg }), [c.n, c.bg]); out.weighed = await weigh(c, out.U, { budget: shares(limit, left()).weigh }); tick('weighed') }
+      const list = T || trials(out.U); out.idle = list.idle; out.r = await ablate(c, list.trials, { max, budget: shares(limit, left()).trials }); await alive(); tick('ablated')
       if (out.r && held.png) out.match = await compare(held.png, out.r.base.png)
       const inputs = out.U ? [...out.U.programs.values()].flatMap(p => p.uniforms).map(u => u.input).filter(Boolean) : [], clocks = out.U ? [...out.U.programs.values()].flatMap(p => p.uniforms.filter(u => u.input?.kind === 'time' && u.value).map(u => ({ p: p.id, name: u.name, v: u.value }))) : [], hears = k => inputs.some(i => i.kind?.includes(k) || i.moves?.includes(k))
       // What was measured before still stands if the context goes now; only the strip is dropped.

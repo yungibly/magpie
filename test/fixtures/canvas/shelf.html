@@ -8,6 +8,7 @@
 // Written for these tests. Names say nothing on purpose: whether a control teaches something has to be seen in the picture.
 // h fades out all the shelves and leaves the wall and three lamps. u turns the finished picture upside down, r only its red part.
 // With ?dark=<ms> there is only black with film grain (z) for that long, like a scene that is still loading.
+// With ?twice it draws some frames twice, as pages do when a busy machine or a resize gets in the way. Nothing in them changes.
 // k bends the tones (much darker at 1, but all of it still there) and s darkens the edges.
 const gl = a.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true }), make = (v, f) => { const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const q = gl.createShader(k); gl.shaderSource(q, '#version 300 es\nprecision highp float;\n' + s); gl.compileShader(q); if (!gl.getShaderParameter(q, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(q)); gl.attachShader(p, q) } gl.linkProgram(p); return p }
 const box = 'uniform vec4 b; out vec2 w; void main() { w = vec2(gl_VertexID % 2, gl_VertexID / 2); gl_Position = vec4((b.xy + w * b.zw) * 2. - 1., 0., 1.); }'
@@ -24,8 +25,9 @@ function draw() {
   gl.useProgram(shelf); one(shelf, 'h', 1); for (let i = dark ? 30 : 0; i < 30; i++) { one(shelf, 'n', i); gl.uniform4f(at(shelf, 'b'), i % 6 / 6 + .004, (i / 6 | 0) / 5 + .006, .152, .12 + .012 * (i % 5)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4) }
   gl.useProgram(lamp); for (const [x, y] of dark ? [] : [[.2, .86], [.52, .9], [.8, .1]]) { gl.uniform4f(at(lamp, 'b'), x, y, .04, .064); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4) }
   gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(last); one(last, 'u', 1); one(last, 'r', 1); one(last, 'k', .45); one(last, 's', .7); one(last, 'z', dark ? .03 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3)
-  requestAnimationFrame(draw)
 }
-draw()
+const twice = location.search.includes('twice'); let turn = 0
+function loop() { draw(); if (twice && ++turn % 5 === 0) draw(); requestAnimationFrame(loop) }
+loop()
 </script>
 </html>
