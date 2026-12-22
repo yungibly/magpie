@@ -94,7 +94,7 @@ export async function main(argv) {
     const ctx = {
       args, flags, store,
       /** Connects to (or starts) the shared browser. */
-      async browser() { return (browser ??= await connect(store)) },
+      async browser() { return (browser ??= await connect(store, { say: ctx.note })) },
       /** Human text by default, or the object under --json. Print once per command. */
       print(text, data) { console.log(flags.json ? JSON.stringify(data ?? { text }, null, 2) : text) },
       note(text) { if (!flags.json) console.error(text) },
