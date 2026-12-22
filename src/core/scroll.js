@@ -87,6 +87,16 @@ export async function warmThrough(page, scroll, { max = 40, dwell = 160 } = {}) 
 export async function live(page, fn) { await page.evaluate(() => window.__mp?.thaw()); try { return await fn() } finally { await page.evaluate(() => window.__mp?.freeze()) } }
 
 /**
+ * Waits, on a live page, until the browser has drawn (so observers have reported) and short animations and transitions
+ * have run out. A condition rather than a fixed time, because a slow machine takes longer to get there.
+ */
+export const calm = (page, { atLeast = 150, limit = 4000 } = {}) => page.evaluate(async ([atLeast, limit]) => {
+  const raf = window.__mp?.raf || requestAnimationFrame, frames = () => new Promise(r => raf(() => raf(r))), t0 = performance.now()
+  const busy = () => document.getAnimations().some(a => { if (a.playState !== 'running' || a.timeline !== document.timeline) return false; const end = a.effect.getComputedTiming().endTime; return end !== Infinity && end - (a.currentTime || 0) < 3000 })
+  for (let still = 0; (still < 2 || performance.now() - t0 < atLeast) && performance.now() - t0 < limit;) { await frames(); await new Promise(r => setTimeout(r, 40)); still = busy() ? 0 : still + 1 }
+}, [atLeast, limit])
+
+/**
  * Runs fn with the target at rest: sticky menus, chat buttons and other small fixed things that float over it
  * are hidden, and sticky parts inside it sit where they are laid out instead of following the scroll.
  * Left alone: anything that contains the target, fixed parts inside it, and large fixed layers (usually the backdrop).
@@ -107,14 +117,22 @@ export async function withoutFloating(page, target, fn) {
   try { return await fn() } finally { await page.evaluate(() => { for (const a of ['data-mp-hide', 'data-mp-rest']) for (const e of document.querySelectorAll(`[${a}]`)) e.removeAttribute(a) }) }
 }
 
-/** On a frozen page scrolling can still set off transitions and autoplay. Take transitions to their end and hold video still. */
+/**
+ * Makes a frozen page's picture depend on its state alone, not on when it was frozen: transitions and short animations go to
+ * their end, whether scrolling set them off just now or freeze caught them half way. Loops are parked at their start, video held.
+ */
 export const hold = page => page.evaluate(async () => {
   if (!window.__mp?.frozen) return
-  for (let i = 0; i < 3; i++) {
-    const on = document.getAnimations().filter(a => a.playState === 'running' && a.timeline === document.timeline)
-    if (!on.length && i) break
-    for (const a of on) try { if (a.effect.getComputedTiming().endTime === Infinity) { a.pause(); a.currentTime = 0 } else a.finish() } catch {}
+  const caught = window.__mp.paused || new Set()
+  for (let i = 0; i < 5; i++) {
+    let n = 0
+    for (const a of document.getAnimations()) {
+      if (a.timeline !== document.timeline) continue
+      const end = a.effect.getComputedTiming().endTime, short = end !== Infinity && end - (a.currentTime || 0) < 3000
+      try { if (short && (a.playState === 'running' || caught.has(a))) { a.finish(); caught.delete(a); n++ } else if (a.playState === 'running') { a.pause(); if (!short) a.currentTime = 0; caught.add(a); n++ } } catch {}
+    }
     await new Promise(r => window.__mp.raf(() => window.__mp.raf(r)))
+    if (!n) break
   }
   for (const v of document.querySelectorAll('video')) if (!v.paused) { v.pause(); v.__mpPaused = true }
 })
@@ -136,7 +154,11 @@ export async function wake(page) {
     known.waiting = list; return list.length
   })
   if (!waiting) return false
-  await live(page, async () => { for (let i = 0; i < 6; i++) { await sleep(180); if (await page.evaluate(() => window.__mpKnown.waiting.every(e => +getComputedStyle(e).opacity > 0.99))) break } })
+  // Until all have arrived, or nothing has moved for a while: then the rest were never going to.
+  await live(page, async () => {
+    let last = '', same = 0
+    for (const t0 = Date.now(); Date.now() - t0 < 5000 && same < 4;) { await calm(page); const now = await page.evaluate(() => window.__mpKnown.waiting.map(e => +(+getComputedStyle(e).opacity).toFixed(2)).join()); if (now.split(',').every(v => +v > 0.99)) break; same = now === last ? same + 1 : 0; last = now }
+  })
   await page.evaluate(() => {
     const k = window.__mpKnown
     for (const e of k.waiting) { const c = getComputedStyle(e); if (+c.opacity <= 0.15) k.shy.add(e); else k.shown.set(e, Object.fromEntries(['opacity', 'transform', 'translate', 'scale', 'filter', 'clip-path', 'visibility'].map(p => [p, c.getPropertyValue(p)]))) }
@@ -170,7 +192,7 @@ export async function shootBox(page, scroll, box, { dwell = 60, wake: rouse = fa
   const go = y => scrollToY(page, scroll, height <= vh ? Y - (vh - height) / 2 : Y + y, { dwell })
   const shoot = async () => {
     // Let everything arrive first, then photograph it all in one held state, so colours that follow the scroll cannot change mid-picture.
-    if (rouse) { let woke = 0; for (let y = 0; y < height; y += vh) { await go(y); woke += await wake(page) } if (woke) { await go(Math.max(0, (height - vh) / 2)); await live(page, () => sleep(500)) } }
+    if (rouse) { let woke = 0; for (let y = 0; y < height; y += vh) { await go(y); woke += await wake(page) } if (woke) { await go(Math.max(0, (height - vh) / 2)); await live(page, () => calm(page, { atLeast: 300 })) } }
     for (let y = 0; y < height;) {
       const at = Math.round(await go(y)); await hold(page)
       const top = Y + y - at, h = Math.min(vh - top, height - y); if (top < 0 || h < 1) break

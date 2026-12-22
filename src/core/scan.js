@@ -113,13 +113,15 @@ function lib() {
 
   /** Main reading size, colour, typeface and page background. */
   const base = root => {
-    const sizes = new Map(), inks = new Map(), faces = new Map(), add = (m, k, v) => m.set(k, (m.get(k) || 0) + v), top = m => [...m].sort((a, b) => b[1] - a[1])[0]?.[0]
-    walk(root, n => { if (!n.own) return; const s = parseFloat(n.cs.fontSize), w = n.own.length; if (s >= 13 && s <= 22 && n.own.length > 24) add(sizes, s, w); add(inks, hex(n.cs.color), w); add(faces, n.cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), w) })
+    const steps = []; walk(root, n => { for (const p of ['paddingTop', 'paddingBottom', 'paddingLeft', 'marginTop', 'marginBottom', 'rowGap', 'columnGap']) { const v = parseFloat(n.cs[p]); if (v >= 4 && v <= 200) steps.push(v) } })
+    const fits = u => steps.filter(v => Math.abs(v / u - Math.round(v / u)) * u < 0.3).length / (steps.length || 1)
+    const sizes = new Map(), inks = new Map(), faces = new Map(), feats = new Map(), add = (m, k, v) => m.set(k, (m.get(k) || 0) + v), top = m => [...m].sort((a, b) => b[1] - a[1])[0]?.[0]
+    walk(root, n => { if (!n.own) return; const s = parseFloat(n.cs.fontSize), w = n.own.length; if (s >= 13 && s <= 22 && n.own.length > 24) add(sizes, s, w); add(inks, hex(n.cs.color), w); add(faces, n.cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), w); add(feats, n.cs.fontFeatureSettings !== 'normal' ? n.cs.fontFeatureSettings : n.cs.fontVariantNumeric !== 'normal' ? n.cs.fontVariantNumeric : '', w) })
     let bg = [255, 255, 255, 1]
     for (const e of [document.documentElement, document.body]) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3] > 0) bg = over(c, bg) }
     // A full-bleed wrapper usually repaints the body.
     let n = root; for (let i = 0; i < 8 && n; i++) { if (n.bg && n.box.w >= vw * 0.95 && n.box.h >= root.box.h * 0.8) bg = over(n.bg, bg); n = parts(n).find(k => k.box.h >= root.box.h * 0.8 && k.box.w >= vw * 0.95) }
-    return { body: top(sizes) || 16, ink: top(inks) || '#000000', face: top(faces) || '', bg: hex(bg) }
+    return { body: top(sizes) || 16, ink: top(inks) || '#000000', face: top(faces) || '', bg: hex(bg), features: top(feats) || '', unit: fits(8) >= 0.45 ? 8 : fits(10) >= 0.6 ? 10 : fits(6) > 0.7 && fits(4) < 0.6 ? 6 : 4 }
   }
   /** Colour actually behind a node: nearest painted ancestor or earlier full-size layer. */
   const behind = (n, page = [255, 255, 255, 1]) => {

@@ -12,19 +12,22 @@ const fixture = n => 'file://' + fileURLToPath(new URL(`./fixtures/explore/${n}.
 let browser
 before(async () => { browser = await privateBrowser() })
 after(() => browser?.close())
-async function open(name, viewport = { width: 1440, height: 900 }) {
+async function open(name, viewport = { width: 1440, height: 900 }, slow = 1) {
   const page = await browser.newPage({ viewport }); await page.addInitScript(PAGE_RUNTIME)
+  if (slow > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slow })
   await page.goto(fixture(name)); await sleep(150); return page
 }
 
-test('shooting a tall element never resizes the page and leaves it as it was', async () => {
-  const page = await open('tall'); await page.evaluate(() => scrollTo(0, 300)); await sleep(150); await freeze(page)
+for (const slow of [1, 6]) test(`shooting a tall element never resizes the page and leaves it as it was${slow > 1 ? `, on a machine ${slow} times slower` : ''}`, async () => {
+  const page = await open('tall', undefined, slow); await page.evaluate(() => scrollTo(0, 300)); await sleep(150); await freeze(page)
   const state = () => page.evaluate(() => [document.documentElement.scrollHeight, scrollY].join())
-  const was = await state(), a = await shootElement(page, '#tall'), b = await shootElement(page, '#tall')
+  // What the picture is made of, so that a failure says whether the page or only its drawing changed.
+  const drawn = () => page.evaluate(() => { const c = s => getComputedStyle(document.querySelector(s)); return JSON.stringify({ background: c('.tall').backgroundColor, reveal: c('.late').opacity, tick: document.getElementById('tick').textContent, animations: document.getAnimations().map(a => `${a.transitionProperty || a.animationName} ${a.playState} ${Math.round(a.currentTime)}`) }) })
+  const was = await state(), a = await shootElement(page, '#tall'), first = await drawn(), b = await shootElement(page, '#tall'), second = await drawn()
   assert.deepEqual(await page.evaluate(() => window.resizes), [])
   assert.equal(await state(), was)
   assert.deepEqual(await size(a), { width: 1440, height: 2300 })
-  assert.ok(a.equals(b), 'two shots of a frozen page are identical')
+  if (!a.equals(b)) { const d = await compare(a, b, { threshold: 0.002 }); assert.fail(`two shots of a frozen page differ in ${d.changed} of pixels, mean distance ${d.distance}, at ${JSON.stringify(d.box)}\nafter the first:  ${first}\nafter the second: ${second}`) }
   await page.close()
 })
 
