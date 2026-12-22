@@ -2,7 +2,7 @@
 import { build, tokenDefs, byCond } from './distil-build.js'
 import { PROPS, INHERITED } from './distil-page.js'
 import { WHOLE, split } from './distil-css.js'
-import { openLab, labShots, changedCells } from './distil-lab.js'
+import { openLab, labShots, changedCells, squares, hurt, better, asGood } from './distil-lab.js'
 import { serve } from './render.js'
 import { Assets, localise, fonts } from './distil-assets.js'
 import { keyframesText } from './distil-emit.js'
@@ -57,6 +57,15 @@ function group(list) {
   return rules
 }
 
+/** What to know about pictures that come in several files. */
+function files(shown) {
+  const all = [...shown.values()].map(at => Object.entries(at).map(([w, f]) => ({ w: +w, ...f })).sort((a, b) => b.w - a.w)), out = [], n = l => `${l.length} picture${l.length > 1 ? 's' : ''}`
+  const less = all.filter(l => l.some(f => !f.as && f.px[0] < Math.max(...l.filter(x => !x.as).map(x => x.px[0])))), px = less.flat().filter(f => !f.as).map(f => f.px[0])
+  if (less.length) out.push({ what: `smaller files of ${n(less)}`, why: `the page picks a file by width, ${Math.min(...px)} to ${Math.max(...px)}px wide; the draft always uses the largest, so it can look sharper than the photo` })
+  for (const [as, what] of [['other', 'a different picture'], ['crop', 'another crop'], ['unsure', 'another file, be it a different picture or another cut,']]) { const l = all.filter(l => l.some(f => f.as === as)); if (l.length) out.push({ what: `${n(l)} change${l.length > 1 ? '' : 's'} with the width`, why: `the page ${as === 'other' ? 'seems to show' : 'shows'} ${what} at ${[...new Set(l.flatMap(l => l.filter(f => f.as === as).map(f => f.w)))].join(', ')}; the draft keeps that with <picture>` }) }
+  return out
+}
+
 /** Sticking shows only when somebody scrolls, so trying it out would find it useless. It is kept as written, and laid at rest in the lab. */
 const stay = (d, idle) => d.prop === 'position' ? { fixed: true, ...(/sticky/.test(d.text) && { at: 'relative' }) } : /^(top|right|bottom|left|inset.*)$/.test(d.prop) ? { fixed: !idle, at: 'auto' } : /^(align|justify)-self$/.test(d.prop) ? { fixed: true } : {} // a stretched part has no room to stick
 
@@ -77,7 +86,9 @@ export async function distil(m, { dir, get, browser }) {
     if (seen.length < 2) n.art = null
   }
   for (const n of [...doc.nodes.values()]) if (n.dead && n.parent) { n.parent.kids = n.parent.kids.filter(k => k !== n); doc.nodes.delete(n.id) }
-  await localise(doc, assets); T('assets')
+  const shown = await localise(doc, assets); T('assets')
+  for (const s of m.snaps) s.file = n => shown.get(n.id)?.[s.width]
+  omitted.push(...files(shown))
   const texts = []; m.snaps.forEach((s, wi) => { const P = i => s.pool[i], at = p => PROPS.indexOf(p); for (const n of s.nodes) { const t = (n.kids || []).filter(k => k.text).map(k => k.text).join('') + (n.value || '') + (n.attrs?.placeholder || ''); if (t.trim() && n.rect[2]) texts.push({ text: t, family: P(n.cs[at('font-family')]), weight: P(n.cs[at('font-weight')]), style: P(n.cs[at('font-style')]) }) 
     for (const p of Object.values(n.pseudo || {})) texts.push({ text: P(p[at('content')]), family: P(p[at('font-family')]), weight: P(p[at('font-weight')]), style: P(p[at('font-style')]) }) } })
   // Lettering inside drawings names its font on the shapes, not in the page's styles.
@@ -121,19 +132,19 @@ export async function distil(m, { dir, get, browser }) {
     const joined = await page.evaluate(() => lab.joinText()); T('join')
     // Boxes and styles cannot tell who covers whom, or what a mask or a blend mode does. Pictures can. They are asked before wrappers
     // are merged, because a line that was taken out can only be put back while its element is still there.
-    const big = m.snaps[0].nodes.length > 400, pixels = [], size = c => c.reduce((s, x) => s + x.length, 0), look = async () => changedCells(before, await labShots(page, m.widths)); let cells
+    const big = m.snaps[0].nodes.length > 400, pixels = [], look = async () => changedCells(before, await labShots(page, m.widths)); let cells
     const mend = async room => { const t0 = Date.now(), late = () => Date.now() - t0 > room; cells = await look()
-      for (let i = 0, idle = 0; i < 10 && idle < 3 && size(cells) > (i ? 8 : 4) && !late(); i++) {
+      for (let i = 0, idle = 0; i < 10 && idle < 3 && squares(cells) > (i ? 8 : 4) && !late(); i++) {
         const b = await page.evaluate(c => lab.blame(c), cells); if (!b.back) break
-        const next = await look(); pixels.push([size(cells), b.back, size(next)])
-        if (process.env.MAGPIE_DEBUG) console.error('pixels', size(cells), '->', size(next), JSON.stringify(b).slice(0, 600))
-        if (size(next) > size(cells) * 0.9) { idle++; await page.evaluate(() => lab.undoBlame()) } else { cells = next; idle = 0; await page.evaluate(() => lab.keepBlame()) }
+        const next = await look(); pixels.push([squares(cells), b.back, squares(next)])
+        if (process.env.MAGPIE_DEBUG) console.error('pixels', squares(cells), hurt(cells), '->', squares(next), hurt(next), JSON.stringify(b).slice(0, 600))
+        if (!better(cells, next)) { idle++; await page.evaluate(() => lab.undoBlame()) } else { cells = next; idle = 0; await page.evaluate(() => lab.keepBlame()) }
       }
       // Everything on the spot came back; halve it down to the lines that made the difference.
       const queue = [[0, await page.evaluate(() => lab.restored())]]
       for (let shots = 0; queue.length && shots < 24 && !late(); shots++) {
         const [x, y] = queue.shift(); if (y === x) continue; await page.evaluate(([x, y]) => lab.flip(x, y, false), [x, y])
-        if (size(await look()) <= size(cells) + 2) continue
+        if (asGood(cells, await look())) continue
         await page.evaluate(([x, y]) => lab.flip(x, y, true), [x, y]); if (y - x > 1) { const z = (x + y) >> 1; queue.push([x, z], [z, y]) }
       }
       await page.evaluate(() => lab.lockKept()) }

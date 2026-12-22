@@ -6,7 +6,7 @@ import { arrive } from './arrive.js'
 import { parseSheets, subject, specificity } from './distil-css.js'
 import { freeze, thaw, frames } from './page.js'
 import { sel } from './handles.js'
-import { findScroller, scrollToY, position, shootBox } from './scroll.js'
+import { findScroller, scrollToY, position, shootBox, startOf } from './scroll.js'
 import { sleep, steady, UserError } from './util.js'
 import * as csstree from 'css-tree'
 import sharp from 'sharp'
@@ -28,21 +28,24 @@ export async function capture(page, handle, { widths, note = () => {}, session, 
     await thaw(page) // an earlier command may have left it held
     await page.mouse.move(-50, -50) // or left the pointer on a card, which would then be photographed hovered
     await page.setViewportSize({ width: widths[0], height: viewportFor(widths[0]) })
-    const scroll = await findScroller(page)
+    let scroll = await findScroller(page)
     await isolate(page, root)
     for (let i = 0; i < widths.length; i++) {
       const w = widths[i]
       await page.setViewportSize({ width: w, height: viewportFor(w) })
       T('resize'); await calm(page, root, i ? 3000 : 5000); T('settle ' + w)
+      // What fits in one screen when wide may need scrolling when narrow.
+      if (i && scroll.kind === 'none' && await page.evaluate(() => (document.scrollingElement || document.documentElement).scrollHeight > innerHeight + 1)) scroll = await findScroller(page)
       if (!await page.evaluate(s => !!document.querySelector(s), root)) throw new UserError(`The section disappeared at ${w}px: the site renders different markup there. Try fewer widths, e.g. --widths ${widths.slice(0, i).join(',')}, or take its parent.`)
       // The shared step waits for parts that only mount after seconds in view, and says what goes on moving. It leaves the page held.
       const arrived = await arrive(page, handle, { session, store }); await thaw(page); T('arrive')
-      await reveal(page, root, scroll, arrived && !arrived.timedOut); T('reveal')
+      // Seen where a visitor meets it: some headlines fade out as one scrolls on.
+      const home = arrived?.at ?? startOf(await pageBox(page, root), viewportFor()); await reveal(page, root, scroll, home, arrived && !arrived.timedOut); T('reveal')
       if (arrived?.moves.some(v => v.what !== 'states')) moves = true
       // Which values move, so that they can be put back at the other widths. A still section needs only a glance, a tall one several places.
       const watch = o => page.evaluate(([s, o]) => window.__mpPhase.watch(s, o), [root, o]), box = await pageBox(page, root), stops = !i && moves ? Math.min(4, Math.ceil(box.h / viewportFor() - 0.3)) : 1
       for (let k = 0; stops > 1 && k < stops; k++) { await scrollToY(page, scroll, box.y + (box.h - viewportFor()) * k / (stops - 1), { dwell: 0 }); await watch({ min: 2500, max: 4000, quiet: 1500 }) }
-      if (stops > 1) await scrollToY(page, scroll, box.y - Math.max(0, (viewportFor() - box.h) / 2), { dwell: 60 })
+      if (stops > 1) await scrollToY(page, scroll, home, { dwell: 60 })
       await watch(i || stops > 1 ? { min: moves ? 600 : 400, max: 1500, quiet: 600 } : moves ? {} : { min: 400, max: 1500, quiet: 900 }); T('watch')
       const { snap, shot, warn } = await photograph(page, root, scroll); T('snap+shot')
       if (warn) notes.push({ what: `at ${w}px, ${warn}`, why: 'the shot and the measurements may disagree there' })
@@ -102,11 +105,11 @@ const isolate = (page, root) => page.evaluate(([s, H]) => {
 /** The section's box in page coordinates, which stay the same however far we have scrolled, even if it is sticky or sits in something sticky. */
 const pageBox = async (page, root) => { const at = await position(page), r = await page.evaluate(s => { const L = window.__mpLib, held = document.querySelector('[data-mp-laid]'); if (!held) L.lay(); const r = document.querySelector(s).getBoundingClientRect(); if (!held) L.unlay(); return { x: r.left, y: r.top, w: r.width, h: r.height } }, root); return { ...r, y: r.y + at } }
 
-/** Walks through the section so lazy images load and entrance animations play out. */
-async function reveal(page, root, scroll, walked) {
+/** Walks through the section so lazy images load and entrance animations play out, and ends at `home`. */
+async function reveal(page, root, scroll, home, walked) {
   const vh = viewportFor(), b = await pageBox(page, root)
   if (!walked) for (let y = 0, i = 0; y < b.h && i < 12; y += vh * 0.7, i++) await scrollToY(page, scroll, b.y - 80 + y, { dwell: 200 })
-  const c = await pageBox(page, root); await scrollToY(page, scroll, c.y - Math.max(0, (vh - c.h) / 2), { dwell: 60 })
+  await scrollToY(page, scroll, home, { dwell: 60 })
   // Let one-shot animations finish, but do not wait on loops.
   for (let i = 0; i < 12; i++) {
     const busy = await page.evaluate(s => { const e = document.querySelector(s); return e.getAnimations({ subtree: true }).some(a => { const t = a.effect?.getComputedTiming(); return a.playState === 'running' && t && t.endTime !== Infinity }) || [...e.querySelectorAll('img')].some(x => !x.complete) }, root)
@@ -135,7 +138,7 @@ async function photograph(page, root, scroll) {
     await scrollToY(page, scroll, at, { dwell: 60 })
     const now = await pageBox(page, root), changed = differ(before, await look()), drift = Math.max(...['x', 'y', 'w', 'h'].map(k => Math.abs(now[k] - box[k])))
     if (!shot) throw new UserError('The section could not be photographed: it cannot be scrolled into view.')
-    snap.top = Math.round((box.y % 1) * 1000) / 1000 // text snaps to whole pixels depending on where the section starts
+    snap.top = Math.round((box.y % 1) * 1000) / 1000; snap.above = box.y // text snaps to whole pixels depending on where the section starts
     out = { snap, shot }
     if (!changed.n && drift < 1) { const linked = differ(before, during); if (linked.moved) out.warn = `${linked.moved} elements move with the scroll`; return out }
     warn = `the page kept changing while it was photographed: ${changed.n} elements differ${changed.by >= 1 ? `, by up to ${Math.round(changed.by)}px` : ''}${drift >= 1 ? `; the section itself moved ${Math.round(drift)}px` : ''}`

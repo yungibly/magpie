@@ -8,9 +8,10 @@ import { capture, inlineDecls } from '../core/distil-capture.js'
 import { fetcher } from '../core/distil-assets.js'
 import { distil } from '../core/distil.js'
 import { emit } from '../core/distil-emit.js'
-import { allFacts, summary } from '../core/distil-facts.js'
+import { allFacts, nameOf, summary } from '../core/distil-facts.js'
 import { codeSize, review } from '../core/distil-check.js'
 import { honest, lacking } from '../core/distil-gaps.js'
+import { makeRoom } from '../core/distil-room.js'
 import { UserError, clip, slug, table } from '../core/util.js'
 
 export const WIDTHS = [1440, 1024, 768, 390]
@@ -55,21 +56,22 @@ compares that element), and run: magpie check <name>`,
     const browser = await privateBrowser()
     try {
       const r = await distil(m, { dir, get: await fetcher(page, m.cdp), browser }), file = path.join(dir, 'draft.html')
-      const { html } = emit(r, { name, m, dir, putAsset: (b, h, e) => r.assets.put(b, h, e) }); writeFileSync(file, html)
-      const known = { source: sourceSize(m), widths: allFacts(m) }
+      const { html, room, sticks } = await makeRoom(browser, file, emit(r, { name, m, dir, putAsset: (b, h, e) => r.assets.put(b, h, e) }).html, { widths, above: m.snaps.map(s => s.above), layer: v => r.doc.layer('margin-top', v) }); writeFileSync(file, html)
+      if (room) for (const o of r.omitted) if (/^scrolling: /.test(o.what)) o.why += '; for that it has some empty room above it, which is not part of the section'
+      const known = { source: sourceSize(m), sticks, widths: allFacts(m) }
       store.write(known, 'refs', name, 'facts.json')
       await m.cdp.detach().catch(() => {}); await home()
 
-      const seen = await review(browser, { dir, file, widths, known }), size = codeSize(html), src = known.source, about = summary(known.widths[widths[0]])
+      const seen = await review(browser, { dir, file, widths, known, draft: true }), size = codeSize(html), src = known.source, about = summary(known.widths[widths[0]])
       const omitted = [...r.omitted, ...failed(r.assets.failed), { what: 'hover, focus and other states, and motion', why: 'the draft shows the section at rest; see magpie act and magpie motion' }]
       const ref = store.saveRef({ ...old, name, url: m.url, title: clip(label, 70) || m.title, handle, session: session.name, select: url ? flags.select : /^[se]\d+$/.test(target) ? undefined : target, takenAt: new Date().toISOString(), widths,
         shots: Object.fromEntries(widths.map(w => [w, `shots/${w}.png`])), ...about, note: (typeof flags.note === 'string' && flags.note.trim()) || old?.note, omitted, draft: 'draft.html', clean: existsSync(path.join(dir, 'clean.html')) ? 'clean.html' : null, code: { source: src, draft: size },
         fidelity: Object.fromEntries(seen.widths.map(w => [w.width, Math.round(w.score * 1e4) / 1e4])), check: old?.check ?? null, decisions: old?.decisions || [], behaviour: old?.behaviour || {} })
       const worst = seen.widths.reduce((a, b) => b.score < a.score ? b : a), advice = count <= LARGE && worst.score >= 0.93 ? [] : ['',
-        count > LARGE ? `This section has ${count} elements, more than one draft holds together well: ${worst.score.toFixed(3)} at worst, at ${worst.width}. The shots are right; read the draft with care.` : `The draft misses something: ${worst.score.toFixed(3)} at ${worst.width}. The shots are right; magpie check ${name} says what is off.`,
+        count > LARGE ? `This section has ${count} elements, more than one draft holds together well: ${worst.score.toFixed(3)} at worst, at ${worst.width}. The shots are right; read the draft with care.` : `The draft misses something: ${worst.score.toFixed(3)} at ${worst.width}. The shots are right; ${seen.findings.some(f => f.looks) ? `magpie check ${name} says what is off` : `no single cause was found: compare the two on the sheet of magpie check ${name}`}.`,
         `Taking one part of it works better: magpie look ${handle} marks the parts, then magpie take <part> --as ${name}-part`]
       ctx.print([`${name}: "${ref.title}" from ${m.url}, taken in ${Math.round((Date.now() - t0) / 1000)}s`, '',
-        table([['width', 'size', 'draft against the original'], ...seen.widths.map(w => [w.width, w.want.map(Math.round).join('x'), `${w.score.toFixed(3)}  ${honest(w.words, omitted)}`])]), lacking(omitted), ...advice, '',
+        table([['width', 'size', 'draft against the original'], ...seen.widths.map(w => [w.width, w.want.map(Math.round).join('x'), `${w.score.toFixed(3)}  ${honest(w.words, omitted)}`])]), lacking(omitted), ...seen.findings.filter(f => f.key.startsWith('lost')).slice(0, 3).map(f => `missing in the draft at ${f.widths.join(', ')}: ${nameOf(f.o)}, ${f.what}`), ...advice, '',
         `code     ${size.declarations} declarations in ${size.classes} classes on ${size.elements} elements`,
         `         the page itself applies ${src.declarations} declarations from ${src.rules} rules on ${src.elements} elements (${(p => p >= 0 ? `${p}% fewer` : `the draft needs ${-p}% more to stand alone`)(Math.round((1 - size.declarations / src.declarations) * 100))})`,
         `colours  ${about.palette.filter(p => p.role === 'fill').map(p => p.colour).slice(0, 5).join(', ') || 'none'}  text ${about.palette.filter(p => p.role === 'text').map(p => p.colour).slice(0, 4).join(', ')}${about.palette.some(p => p.p3) ? '  (some are wider display-p3 colours on the page: ref.json)' : ''}`,

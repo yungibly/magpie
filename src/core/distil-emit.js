@@ -89,7 +89,9 @@ export function emit({ doc, res, sp, ft, rename, tags }, { name, m, dir, putAsse
     const lead = mates.reduce((a, b) => b.members.length > a.members.length ? b : a), overridable = lead.lines.filter(l => !common.includes(l) && mates.every(x => x === lead || x.lines.some(y => y.split('|').slice(0, 3).join('|') === l.split('|').slice(0, 3).join('|'))))
     common = [...common, ...overridable]; sheet.push({ name: base, style: toStyle(common) })
     const set = new Set(common), usedMods = new Set()
-    for (const x of mates) { const rest = x.lines.filter(l => !set.has(l)); if (!rest.length) { x.names = [base]; continue }
+    // A modifier stands after its base, so a line of it also beats what the base says for a later condition. That has to be said again.
+    const beaten = (l, by) => { const [p, q, k] = l.split('|'), [P, Q, K] = by.split('|'), of = v => WHOLE[v] || [v]; return p === P && q !== Q && byCond(Q, q) < 0 && of(k).some(v => of(K).includes(v)) }
+    for (const x of mates) { const mine = x.lines.filter(l => !set.has(l)), rest = x.lines.filter(l => mine.includes(l) || mine.some(m => beaten(l, m))); if (!rest.length) { x.names = [base]; continue }
       const nearby = y => y.members.flatMap(n => [n.parent, n.parent?.parent].flatMap(p => (p?.cls || '').split(/\s+/).map(parseClass).filter(t => t?.mod).map(t => t.mod)))
       const own = [...(mods.get(x.key) || []), ...nearby(x)].find(k => !usedMods.has(k) && !/^(xs|sm|md|lg|xl|xxl)$/.test(k) && mates.every(y => y === x || ![...(mods.get(y.key) || []), ...nearby(y)].includes(k))); let mod = own || modifier(rest.map(l => l.split('|')[2])); let i = 2; const b0 = mod; while (usedMods.has(mod)) mod = `${b0}-${i++}`; usedMods.add(mod)
       x.names = [base, `${base}--${mod}`]; sheet.push({ name: `${base}--${mod}`, of: base, style: toStyle(rest) }) }
@@ -145,19 +147,20 @@ export function emit({ doc, res, sp, ft, rename, tags }, { name, m, dir, putAsse
     let body = mm[2].replace(/<!--[\s\S]*?-->|<(title|desc|metadata)[\s\S]*?<\/\1>/g, '').replace(/\s+/g, ' ').replace(/> </g, '><').trim(), extra = src.defs.filter(d => !d.startsWith('external')).join('')
     const own = n.style?.get('')?.get('') || new Map(), size = own.has('width') && own.has('height') ? '' : ['width', 'height'].filter(a => at[a] && !own.has(a)).map(a => ` ${a}="${at[a]}"`).join('')
     const par = at.preserveAspectRatio ? ` preserveAspectRatio="${at.preserveAspectRatio}"` : '', paint = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin'].filter(a => at[a] && !own.has(a)).map(a => ` ${a}="${at[a]}"`).join(''), vb = at.viewBox ? ` viewBox="${at.viewBox}"` : ''
-    if (body.length + extra.length < 160 && !/ id="/.test(body)) return `<svg${cls}${vb}${par}${size}${paint}>${body}</svg>`
+    const out = at.overflow === 'visible' && !own.has('overflow-x') ? ' overflow="visible"' : '' // it draws beyond its box, which neither a file nor a plain symbol would show
+    if (body.length + extra.length < 160 && !/ id="/.test(body)) return `<svg${cls}${vb}${par}${size}${paint}${out}>${body}</svg>`
     // Artwork, or a shape too long to read past: a file of its own, unless its colour is decided by the page and changes from width to width.
     const steady = !['fill', 'stroke'].some(p => own.has(p)) && ['color', 'fill', 'stroke'].every(p => new Set(sec.W.map((w, wi) => sec.at[wi].has(n.id) ? sec.computed(n.id, wi, p) : null).filter(Boolean)).size < 2)
-    if ((body.length + extra.length > 9000 || body.length + extra.length > 1200 && steady) && putAsset) {
+    if (at.overflow !== 'visible' && (body.length + extra.length > 9000 || body.length + extra.length > 1200 && steady) && putAsset) {
       const c = src.color || '#000', given = !at.fill && steady && sec.computed(n.id, 0, 'fill'), tint = given && !/^(rgb\(0, 0, 0\)|none)$/.test(given) ? ` fill="${attr(given)}"` : '', key = body + paint + tint + c
       const file = symbols.get(key) || putAsset(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"${vb}${par}${['width', 'height'].filter(a => at[a]).map(a => ` ${a}="${at[a]}"`).join('')}${paint}${tint}>${lettering(body)}${extra ? `<defs>${extra}</defs>` : ''}${body}</svg>`.replace(/currentColor/gi, c)), n.label || n.cl?.names[0] || 'artwork', 'svg'); symbols.set(key, file); n.asImg = true
       // Drawings may be wider than the box they are in, pictures by the baseline below may not.
-      const w = i => sec.W.map((_, wi) => sec.at[wi].get(i)?.rect[2] || 0), mine = w(n.id), wider = usedTags.has('IMG') && !own.has('max-width') && n.parent && w(n.parent.id).some((p, i) => mine[i] > p + 1)
+      const wider = n.bound && usedTags.has('IMG') && !own.has('max-width')
       return `<img${cls} src="${file}" alt="${attr(n.label || '')}"${size}${wider ? ' style="max-width: none"' : ''}>` }
-    const key = body + paint + vb; if (!symbols.has(key)) { const id = `${(n.label || n.cl?.names[0] || 'icon').toLowerCase().replace(/[^a-z\d]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'icon'}`; let k = id, i = 2; while ([...symbols.values()].some(s => s.id === k)) k = `${id}-${i++}`
+    const over = at.overflow === 'visible' ? ' overflow="visible"' : '', key = body + paint + vb + over; if (!symbols.has(key)) { const id = `${(n.label || n.cl?.names[0] || 'icon').toLowerCase().replace(/[^a-z\d]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'icon'}`; let k = id, i = 2; while ([...symbols.values()].some(s => s.id === k)) k = `${id}-${i++}`
       const prefix = `${k}-paint-`, local = new Map([...(body + extra).matchAll(/ id="([^"]+)"/g)].map((x, i) => [x[1], prefix + (i + 1)])), fix = s => { for (const [a, b] of local) s = s.replaceAll(` id="${a}"`, ` id="${b}"`).replaceAll(`url(#${a})`, `url(#${b})`).replaceAll(`url(&quot;#${a}&quot;)`, `url(#${b})`).replaceAll(`href="#${a}"`, `href="#${b}"`); return s }
-      symbols.set(key, { id: k, text: `<symbol id="${k}"${vb}${paint}>${extra ? `<defs>${fix(extra)}</defs>` : ''}${fix(body)}</symbol>` }) }
-    return `<svg${cls}${vb}${par}${size}><use href="#${symbols.get(key).id}"/></svg>`
+      symbols.set(key, { id: k, text: `<symbol id="${k}"${vb}${paint}${over}>${extra ? `<defs>${fix(extra)}</defs>` : ''}${fix(body)}</symbol>` }) }
+    return `<svg${cls}${vb}${par}${size}${out}><use href="#${symbols.get(key).id}"/></svg>`
   }
   const INLINE = /^(A|ABBR|B|BDI|BR|CITE|CODE|EM|I|IMG|KBD|LABEL|MARK|Q|S|SMALL|SPAN|STRONG|SUB|SUP|TIME|U|VAR|WBR|svg|BUTTON|INPUT|SELECT|TEXTAREA)$/, VOID = /^(IMG|INPUT|BR|WBR|HR)$/, BLOCKY = /^(DIV|UL|OL|P|H[1-6]|SECTION|ARTICLE|FIGURE|TABLE|FORM|NAV|HEADER|FOOTER|ASIDE|BLOCKQUOTE|DL|LI)$/
   const kidTag = n => n.kids.some(k => isEl(k) && !k.pseudo && (BLOCKY.test(k.retag || k.tag) || kidTag(k)))
@@ -176,9 +179,10 @@ export function emit({ doc, res, sp, ft, rename, tags }, { name, m, dir, putAsse
     if (VOID.test(T)) return open(n)
     return `${open(n)}${n.pre ? n.kids.map(k => isEl(k) ? one(k) : esc(k.text)).join('') : n.kids.map(one).join('')}</${T.toLowerCase()}>` }
   const cutAt = i => doc.cuts[i], W = [...sec.W].sort((a, b) => a - b)
-  const picture = (n) => { const by = W.map((w, i) => [w, n.art[w], i]).filter(x => x[1]), out = []; let prev
-    for (const [w, f, i] of by.slice().reverse()) { if (f !== prev && i) out.push(`<source media="(min-width: ${cutAt(i - 1)}px)" srcset="${f}">`); prev = f }
-    const src = by[0][1]; return `<picture>${out.join('')}${open({ ...n, attrs: { ...n.attrs, src } })}</picture>` }
+  const picture = (n) => { const by = W.map((w, i) => [w, n.art[w], i]).filter(x => x[1]), runs = []
+    // Neighbouring widths with one file share a source, which reaches down to the narrowest of them.
+    for (const [, f, i] of by.slice().reverse()) if (runs.at(-1)?.f === f) runs.at(-1).i = i; else runs.push({ f, i })
+    const src = by[0][1], out = runs.slice(0, -1).map(r => `<source media="(min-width: ${cutAt(r.i - 1)}px)" srcset="${r.f}">`); return `<picture>${out.join('')}${open({ ...n, attrs: { ...n.attrs, src } })}</picture>` }
   const write = (n, pad) => {
     if (!isEl(n)) return [pad + esc(trimWs(n.text))]; if (n.pseudo) return []
     const T = tagOf(n), kids = n.kids.filter(k => !k.pseudo && (isEl(k) || /\S/.test(k.text))), flexy = /flex|grid/.test(n.disp || ''), line = one(n)

@@ -5,7 +5,17 @@
 <style>
   * { box-sizing: border-box; margin: 0 }
   body { font: 16px/1.5 sans-serif; color: #22301f; background: #fff }
-  .before { height: 1400px }
+  :root { --bar-height: 84px }
+  .bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; height: var(--bar-height); padding: 0 40px; background: #22301f; color: #fff }
+  .menu { display: grid; grid-template-columns: 1fr 2fr; column-gap: 40px }
+  .frame { background: #e4ecdf; clip-path: inset(0 12px) }
+  .note { position: relative; width: 320px; padding: 20px }
+  .note--edged::before { content: ""; position: absolute; inset: 0; padding: 2px; border-radius: 12px; background: linear-gradient(#22301f06, #22301f06); mask: linear-gradient(#000, #000) content-box exclude, linear-gradient(#000, #000) }
+  .note--lit::after { --glow: 160px; content: ""; position: absolute; inset: 0 auto auto 0; width: var(--glow); height: calc(var(--glow) / 2); background: radial-gradient(circle var(--glow) at 0 0, #c9a66b80, transparent) }
+  .menu__title { position: sticky; top: var(--bar-height); align-self: start; padding: 24px 40px; background: #b9cdb0; font-size: 40px; line-height: 1.1 }
+  .menu__list { height: calc(1184px - var(--bar-height)); padding: 24px 0; font-size: 20px }
+  .menu__order { position: sticky; bottom: 0; grid-column: 1 / -1; padding: 16px 40px; background: #c9a66b }
+  .before { height: 200px }
   .after { height: 1200px }
   .teas { display: grid; grid-template-columns: 240px 1fr; gap: 40px; padding: 60px 40px; background: #f3f0e4 }
   .teas__title { position: sticky; top: 120px; align-self: start; font-size: 32px; line-height: 1.1 }
@@ -13,8 +23,14 @@
   .sheet:nth-child(1) { background: #7a9e7e }
   .sheet:nth-child(2) { background: #c9a66b }
   .sheet:nth-child(3) { background: #8c5e58; color: #fff }
-  @media (max-width: 819px) { .teas { grid-template-columns: 1fr } .teas__title { position: static } }
+  @media (max-width: 819px) { :root { --bar-height: 56px } .menu { grid-template-columns: 1fr } .teas { grid-template-columns: 1fr } .teas__title { position: static } }
 </style>
+<nav class="bar">Tea sheets</nav>
+<div class="frame"><section class="menu" id="menu">
+  <h2 class="menu__title">The kettle is on</h2>
+  <div class="menu__list"><p>White, for the early ones</p><p>Smoked, for the rain</p><p>Mint, after everything</p><p class="note note--edged note--lit">Ask for the small pot</p></div>
+  <p class="menu__order">Ring the bell to order</p>
+</section></div>
 <div class="before"></div>
 <section class="teas" id="teas">
   <h2 class="teas__title">Three teas, one kettle</h2>
