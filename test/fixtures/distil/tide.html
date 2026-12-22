@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidewater almanac</title>
+<style>@layer reset, parts, tweaks;</style>
+<link rel="stylesheet" href="tide-reset.css">
+<link rel="stylesheet" href="tide.css">
+</head>
+<body class="night">
+<header class="bar">Tidewater</header>
+<div class="page">
+  <main class="shell">
+    <section class="almanac" id="almanac" data-track="almanac-seen">
+      <div class="almanac__inner"><div class="almanac__spacer">
+        <p class="almanac__eyebrow">Harbour&nbsp;notes</p>
+        <h2 class="almanac__title">Read the water <em>before it moves, and write down what it told you</em></h2>
+        <p class="almanac__lede lead">Three small instruments, one table of tides, and a lantern that tells you when to stay ashore.</p>
+      </div></div>
+      <ul class="almanac__grid stack">
+        <li class="card-base tide-card"><div class="tide-card__body">
+          <svg class="tide-card__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 14c3 0 3-4 6-4s3 4 6 4 3-4 6-4"/></svg>
+          <h3 class="tide-card__name">Slack water</h3><p class="tide-card__text">The still minutes between two tides.</p></div></li>
+        <li class="card-base tide-card"><div class="tide-card__body">
+          <svg class="tide-card__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>
+          <h3 class="tide-card__name">Spring tide</h3><p class="tide-card__text">When sun and moon pull the same way.</p></div></li>
+        <li class="card-base tide-card tide-card--lit"><div class="tide-card__body">
+          <svg class="tide-card__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M4 9l8-6 8 6"/></svg>
+          <h3 class="tide-card__name">Lantern hour</h3><p class="tide-card__text">Light it early and leave it burning.</p></div></li>
+      </ul>
+      <div class="almanac__chart">
+        <canvas id="swell" width="320" height="120"></canvas>
+        <img class="almanac__photo" src="shore.svg" alt="Shore at low tide">
+        <span class="almanac__veil"></span>
+        <p class="almanac__caption">Swell, last night</p>
+      </div>
+      <pre class="almanac__log"><span>06:12</span>   <b>low</b>
+<span>12:31</span>   <b>high</b></pre>
+      <div class="almanac__tip" hidden>Only shown on request</div>
+      <div class="almanac__ghost">Nobody can see this line</div>
+      <script>/* must not reach the draft */ window.almanac = true</script>
+    </section>
+    <section class="after"><p>The next section</p></section>
+  </main>
+</div>
+<script>
+const c = document.getElementById('swell').getContext('2d')
+c.fillStyle = '#f4b860'; for (let x = 0; x < 320; x += 16) c.fillRect(x, 120 - (20 + (x * 7) % 80), 10, 120)
+</script>
+</body>
+</html>

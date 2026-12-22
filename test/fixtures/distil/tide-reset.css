@@ -1,0 +1,7 @@
+@layer reset {
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid; }
+  body { font-family: sans-serif; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  img, svg, canvas { display: block; max-width: 100%; }
+  ul { list-style: none; }
+  h2, h3 { font-size: inherit; font-weight: inherit; }
+}

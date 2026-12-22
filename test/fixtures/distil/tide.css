@@ -1,0 +1,37 @@
+:root { --ink: #0c1a24; --foam: #e9f1ee; --lamp: #f4b860; --gutter: 20px; --step: 4px; --leading-140\%: 1.4; --unused: 3px; }
+@media (min-width: 900px) { :root { --gutter: 48px; } }
+/* tweaks is declared after parts, so its colour wins although it is written first */
+@layer tweaks { .almanac__lede { color: #b9cbd0; } }
+@layer parts { .almanac__lede { color: red; max-width: 46ch; margin-top: 16px; } .tide-card { border: 1px solid #ffffff24; } }
+
+.night { background: var(--ink); color: var(--foam); }
+.bar { position: sticky; top: 0; height: 48px; padding: 12px 20px; background: #0009; z-index: 9; }
+.shell { max-width: 1100px; margin: 0 auto; }
+.almanac { padding: 72px var(--gutter); position: relative; }
+.almanac__eyebrow { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--lamp); }
+h2 { font-size: 40px; line-height: 1.2; }
+.almanac__title { font-size: clamp(30px, 5vw, 56px); font-weight: 600; line-height: 1.05; letter-spacing: -.02em; margin-top: 12px; text-wrap: balance; }
+.almanac__title em { font-style: normal; color: var(--lamp); }
+.lead { font-size: 18px; line-height: var(--leading-140\%); }
+.almanac__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--step) * 4); margin-top: 48px; container-type: inline-size; container-name: deck; }
+/* What a framework leaves behind: lines that say what is so already, or are overruled further down. */
+.card-base { position: static; float: none; width: auto; min-height: 0; transform: none; padding: 12px 16px; border-radius: 4px; background: #345; }
+.stack > * { min-width: 0; flex-shrink: 1; order: 0; }
+.tide-card { padding: 24px; border-radius: 12px; background: #ffffff0d; }
+.tide-card:hover { background: #ffffff1f; }
+.tide-card__icon { color: var(--lamp); }
+.tide-card__name { margin-top: 32px; font-weight: 600; }
+.tide-card__name::after { content: " \2192"; color: var(--lamp); }
+.tide-card__text { font-size: 15px; opacity: .72; }
+.tide-card--lit { background: linear-gradient(160deg, #f4b86033, #f4b86000); }
+@media (max-width: 699px) { .almanac { padding-block: 40px; } .almanac__grid { grid-template-columns: 1fr; } }
+@container deck (max-width: 620px) { .tide-card__name { margin-top: 12px; } }
+.almanac__chart { position: relative; margin-top: var(--gutter); height: 200px; border-radius: 12px; overflow: hidden; background: #10242f; }
+.almanac__chart canvas { position: absolute; left: 24px; bottom: 0; z-index: 2; }
+.almanac__photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.almanac__veil { position: absolute; inset: 0; z-index: 1; background: linear-gradient(#0c1a2400, #0c1a24); }
+.almanac__caption { position: absolute; right: 24px; bottom: 16px; z-index: 3; font-size: 14px; }
+.almanac__log { margin-top: 24px; font: 14px/1.6 monospace; color: #9fb4ba; }
+.almanac__log b { color: var(--foam); font-weight: 400; }
+.almanac__ghost { opacity: 0; position: absolute; left: 0; top: 0; }
+.after { padding: 80px 20px; }
