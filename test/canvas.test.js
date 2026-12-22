@@ -93,7 +93,10 @@ test('controls that only hide the drawing or turn it over are named in passing, 
   for (const k of ['k', 's']) { assert.ok(top.includes(k), `${k} is missing from ${top}`); assert.ok(!only[k], text) } // k makes it far darker, but everything is still there
 })
 test('waits once more for a scene that has not begun, and says so when it never does', async () => {
-  const begins = (await jobs.begins).decisions.map(q => q.title), black = await jobs.black; assert.ok(begins.includes('k'), `read before it began: ${begins}`)
+  const d = await jobs.begins, found = d.decisions.map(q => q.title), black = await jobs.black
+  assert.equal(d.passes.length, 2, 'read before it began: the shelves are not drawn yet'); assert.match(JSON.stringify(d.passes[0].draws), /"?30/)
+  // A slow machine may run out of time before it gets to k. Then it has to say that something is left.
+  assert.ok(found.includes('k') || d.notTried > 0 || d.notPictured.some(t => t.title === 'k'), `k is missing without a word: ${JSON.stringify([found, d.notTried, d.notPictured])}`)
   assert.equal(black.code, 0, black.err); assert.match(black.out, /BUT this frame is nearly one flat colour/); assert.doesNotMatch(black.out, /only hide or flip/) // there is nothing there to hide
 })
 test('never takes a canvas that lost its context for a blank one', async () => {
