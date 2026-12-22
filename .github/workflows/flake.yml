@@ -9,11 +9,11 @@ permissions:
 jobs:
   hammer:
     runs-on: ubuntu-latest
-    timeout-minutes: 40 # four runs take about 24
+    timeout-minutes: 60 # four runs take about 24
     strategy:
       fail-fast: false
       matrix:
-        runner: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        runner: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,5 +26,6 @@ jobs:
       - run: npx playwright install chromium
       - run: |
           fail=0
-          for i in 1 2 3 4; do npm test > out.txt 2>&1 && echo "run $i ok" || { fail=1; echo "run $i FAILED"; grep -A25 -E '^ *not ok' out.txt; }; done
+          echo "CPU $(nproc) $(grep -m1 'model name' /proc/cpuinfo)"
+          for i in $(seq 1 14); do node --test --test-concurrency=2 test/browser.test.js test/canvas.test.js test/cli.test.js test/css.test.js test/distil.test.js > out.txt 2>&1 && echo "run $i ok" || { fail=1; echo "run $i FAILED"; grep -A24 -E '^ *not ok' out.txt | cut -c1-3000; true | cut -c1-6000; }; done
           exit $fail
