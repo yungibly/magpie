@@ -213,13 +213,11 @@ test('verdict rules', () => {
   assert.equal(typeof likeness, 'function')
 })
 
-test('the skill and the README only mention commands and flags that exist', async t => {
+test('the skill and the README only mention commands and flags that exist', async () => {
   const { loadCommands } = await import('../src/cli.js'), cmds = await loadCommands()
   for (const doc of ['skill/SKILL.md', 'README.md']) {
     const text = readFileSync(path.join(ROOT, doc), 'utf8')
     for (const [, name, rest] of text.matchAll(/(?:^|`)magpie ([a-z]+)([^`\n]*)/gm)) {
-      // Built on other branches; once they are all merged this exception can go.
-      if (!cmds[name] && ['act', 'sweep', 'motion'].includes(name)) { t.diagnostic(`${doc}: "${name}" is not in this checkout yet`); continue }
       assert.ok(cmds[name], `${doc} mentions "magpie ${name}", which does not exist`)
       const known = `${cmds[name].usage} --json --help`
       for (const [flag] of rest.split('#')[0].matchAll(/--[a-z][\w-]*/g)) assert.match(known, new RegExp(`${flag}\\b`), `${doc}: magpie ${name} ${flag}`)

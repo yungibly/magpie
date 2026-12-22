@@ -54,6 +54,9 @@ magpie take s4 --as calm-pricing               # saves the section as study mate
 magpie ablate calm-pricing                     # undoes one decision at a time, to see which ones matter
 magpie ablate calm-pricing --try 'loud borders: .plan { border: 2px solid #111 }'   # tests the agent's own theory
 magpie judge calm-pricing                      # compares the versions without knowing which is the original
+magpie act e12 hover                           # what changes on hover, focus or click, and with which timing
+magpie motion s4                               # what moves while the page loads and scrolls, as a recipe to rebuild
+magpie sweep s4                                # the widths where a section changes, and the rule in between
 magpie canvas s1                               # animated artwork: reads its shader and undoes one control at a time
 magpie move new moves/quiet-price --from calm-pricing:d3   # d3 is one of the decisions ablate found
 magpie move add moves/quiet-price.json         # checks the example, takes the two pictures, stores it
@@ -87,7 +90,7 @@ magpie find "a menu gets lost on the panel" --sheet
 - **Copy for you.** A move is refused if it carries over phrases, distinctive class names, pictures, drawings or fonts from the section it came from. Pages you capture are private study material and stay out of git.
 - **Promise you are in the clear.** `similar` catches copied words, pictures, icons and code, and a look taken from one source. It compares what a page loads, so it cannot judge canvas, video or the overall idea, and a picture that was cropped hard or redrawn by hand can slip past it. It is a second opinion, not legal advice.
 - **Get past closed doors.** It does not log in, and it does not disguise itself. Some sites turn it away, and it says so.
-- **See everything.** It waits for pictures that arrive late and names the sections that still look unfinished, but it can miss some. Some embedded frames can be photographed but not read. `magpie canvas` reads most WebGL and 2D canvases, but not how their 3D models and pictures were made, and it lists what it could not try.
+- **See everything.** It waits for pictures that arrive late and names the sections that still look unfinished, but it can miss some. Some embedded frames can be photographed but not read. `magpie canvas` reads most WebGL and 2D canvases, but not how their 3D models and pictures were made, and it lists what it could not try. Timings written in CSS are exact. Motion driven by a script is estimated from the frames it saw, and on heavy pages `magpie motion` gives a range or says that it cannot tell.
 
 It is young. Expect rough edges, and expect the commands to change.
 

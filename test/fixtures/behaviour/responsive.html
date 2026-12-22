@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Responsive fixture</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 sans-serif}
+:root{--gutter:16px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 var(--gutter)}
+#sec{padding:5vw 0}
+h1{font-size:clamp(2rem, 1rem + 3vw, 4rem);margin:0 0 16px;line-height:1.1}
+h2{font-size:max(min(6lvh,3rem),2.125rem)}
+.grid{display:grid;grid-template-columns:1fr;gap:16px}
+.card{padding:16px;background:#eee;font-size:15px}
+.aside{display:none}
+.split{display:flex;flex-direction:column}.split img,.split div{min-height:80px;background:#ccd}
+.cq{container-type:inline-size;width:50%}.cq .in{padding:8px;background:#efe}
+.tags{display:flex;flex-wrap:wrap;gap:10px}.tags span{width:250px;height:30px;background:#cdf;flex:none}
+.js{padding:4px}.js.wide{padding:20px}
+@container (min-width: 400px){.cq .in{padding:32px}}
+@media (min-width: 640px){.grid{grid-template-columns:repeat(2,1fr)}:root{--gutter:32px}}
+@media (min-width: 48em){.split{flex-direction:row}.split .b{order:-1}}
+@media (width >= 1024px){.grid{grid-template-columns:repeat(3,1fr);gap:32px}.aside{display:block}.card{padding:32px;font-size:18px}}
+@media (min-width: 1300px){.nothing-here{color:red}.card{cursor:pointer}}
+@media (max-width: 500px){#elsewhere{padding:99px}}
+/* Mounted afresh whenever the width class changes, the way component sites do it, and faded in. */
+.late{animation:late 1.2s ease both}@keyframes late{from{opacity:0}}
+</style>
+<section id="sec"><div class="wrap"><h1>A heading that scales</h1><h2>Second heading by height</h2>
+<div class="grid"><div class="card">One</div><div class="card">Two</div><div class="card">Three</div></div>
+<div class="split"><div class="a">First</div><div class="b">Second</div></div><p class="aside">Only on large screens</p>
+<div class="cq"><div class="in">Container</div></div><div class="tags"><span></span><span></span><span></span></div><div class="js">Script driven</div></div></section>
+<section id="elsewhere">Else</section><section id="mount"></section>
+<script>const q=matchMedia('(min-width: 900px)'),f=()=>document.querySelector('.js').classList.toggle('wide',q.matches);q.addEventListener('change',f);f()
+const wide=matchMedia('(min-width: 1000px)'),mount=()=>setTimeout(()=>{document.querySelector('#mount').innerHTML=`<p class="late">${wide.matches?'Wide':'Narrow'} part</p>`},50);wide.addEventListener('change',mount);mount()</script>
