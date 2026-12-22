@@ -26,7 +26,7 @@ function other() {
   // ---------- WebGPU: enough to read the shaders and the order of passes
   if (!W.GPUDevice) return
   const gpu = G.gpu = { modules: [], pipelines: new WeakMap(), frame: [], last: null, uploads: new Map(), asked: 0, given: 0 }, wrap = (C, k, fn) => { const P = C?.prototype, f = P?.[k]; if (f) P[k] = function (...a) { const r = f.apply(this, a); try { fn.call(this, a, r) } catch {} return r } }
-  wrap(W.GPU, 'requestAdapter', (a, r) => { gpu.asked++; r.then(x => { if (x) gpu.given++ }) })
+  wrap(W.GPU, 'requestAdapter', (a, r) => { gpu.asked++; r.then(x => { if (x) gpu.given++ }) }); wrap(W.GPUAdapter, 'requestDevice', (a, r) => { r.then(d => d.lost).then(i => { if (i.reason !== 'destroyed') gpu.lost = true }).catch(() => {}) })
   const mods = new WeakMap(), code = m => mods.get(m)
   wrap(W.GPUDevice, 'createShaderModule', ([d], r) => { const m = { id: 'w' + (gpu.modules.length + 1), label: d.label || '', code: String(d.code || '') }; gpu.modules.push(m); mods.set(r, m) })
   const pipe = ([d], r) => { const p = { label: d.label || '', vertex: code(d.vertex?.module)?.id, vs: d.vertex?.entryPoint, fragment: code(d.fragment?.module)?.id, fs: d.fragment?.entryPoint, compute: code(d.compute?.module)?.id, cs: d.compute?.entryPoint, shape: d.primitive?.topology || 'triangle-list', blend: !!d.fragment?.targets?.some(t => t?.blend) }; if (r?.then) r.then(q => gpu.pipelines.set(q, p)); else gpu.pipelines.set(r, p) }

@@ -1,14 +1,14 @@
 // Reads one canvas from start to finish: find it, hold a frame, describe it, undo it piece by piece, film it.
 // The page is ours alone and closed afterwards, so nothing here has to be put back.
 import sharp from 'sharp'
-import { openHooked, arrive, canvases, linger, listen, holdFrame, pace, ready, search, understand, engineOf, walk, coarser } from './gl-read.js'
+import { Lost, openHooked, arrive, canvases, linger, listen, holdFrame, pace, ready, search, understand, engineOf, walk, coarser } from './gl-read.js'
 import { ablate, trials, trials2d, weigh } from './gl-ablate.js'
 import { overTime, overPointer, overScroll } from './gl-film.js'
 import { GL_TOOLS_2D } from './gl-tools-2d.js'
 import { compare } from './image.js'
 import { cut } from './pairs.js'
 import { position, scrollToY } from './scroll.js'
-import { UserError, sleep } from './util.js'
+import { UserError, sleep, steady } from './util.js'
 
 const area = c => (c.cw || 0) * (c.ch || 0), guard = (p, ms, other = null) => Promise.race([p.catch(() => other), sleep(ms).then(() => other)])
 /** Canvases a visitor can see, numbered from the top, and how many others the page keeps out of sight. */
@@ -47,7 +47,7 @@ async function find(site, scroll, want, height) {
 
 /** What a visitor sees of it: all that is left to show when a canvas cannot be drawn again by us. */
 async function photo(site, c, { width, height }) {
-  const x = Math.max(0, c.x), y = Math.max(0, c.top), w = Math.min(width, c.x + c.cw) - x, h = Math.min(height, c.top + c.ch) - y; return w > 8 && h > 8 ? guard(site.page.screenshot({ clip: { x, y, width: w, height: h } }), 15000) : null
+  const x = Math.max(0, c.x), y = Math.max(0, c.top), w = Math.min(width, c.x + c.cw) - x, h = Math.min(height, c.top + c.ch) - y; return w > 8 && h > 8 ? guard(steady(() => site.page.screenshot({ clip: { x, y, width: w, height: h } })), 20000) : null
 }
 /** A picture drawn on one canvas and copied to another: go to where it is really drawn. */
 function source(c, all, D2) {
@@ -55,7 +55,18 @@ function source(c, all, D2) {
   if (D2 && !Object.keys(D2.ops).some(k => /^(fill|stroke|putImageData)/.test(k))) return all.find(o => o.feeds?.includes(c.n) && o.scope === c.scope && o.drawn && /webgl/.test(o.type)); return null
 }
 
-export async function study(browser, url, { width = 1440, height = 900, on, at, max = 10, quick = false, limit = 105000, films = ['time', 'pointer', 'scroll'], tick = () => {} }) {
+/** After its graphics process has died a few times Chromium refuses WebGL until it is started again, and every page looks as if it had no canvas. */
+async function canDraw(site) {
+  const refused = await guard(site.page.evaluate(() => Object.keys(window.__mpGl.asked).some(k => /webgl/.test(k)) && window.__mpGl.quietly(() => { const gl = document.createElement('canvas').getContext('webgl'); gl?.getExtension('WEBGL_lose_context')?.loseContext(); return !gl })), 5000, false)
+  if (refused) throw new UserError('The page asked for WebGL and this browser cannot draw it, so nothing can be said about its canvases. If other sites worked before, the graphics process has died too often: run "magpie close" and try again.')
+}
+/** Reads one canvas. If its context is lost on the way, once more from the start on a fresh page; if that happens again, what is known without a picture. */
+export async function study(browser, url, o = {}) {
+  const t0 = Date.now(), limit = o.limit || 105000
+  try { return await once(browser, url, { ...o, limit }) } catch (e) { if (!(e instanceof Lost)) throw e; o.tick?.('context lost, starting again') }
+  try { const s = await once(browser, url, { ...o, limit: Math.max(50000, limit - (Date.now() - t0)) }); s.notes.push('The canvas lost its graphics context on the first try and went blank. All of this is from a second one.'); return s } catch (e) { if (!(e instanceof Lost)) throw e; return { ...e.out, lost: true } }
+}
+async function once(browser, url, { width = 1440, height = 900, on, at, max = 10, quick = false, limit = 105000, films = ['time', 'pointer', 'scroll'], tick = () => {} }) {
   let site = await openHooked(browser, url, { width, height }); const out = { url, films: {}, notes: [] }, t0 = Date.now(), left = () => limit - (Date.now() - t0), skipped = []
   try {
     tick('open'); let way = await arrive(site, { note: tick }); const slow = await pace(site); tick(`${Math.round(slow || 0)} ms a frame`)
@@ -63,11 +74,12 @@ export async function study(browser, url, { width = 1440, height = 900, on, at, 
     if (slow > 220) { const eased = await coarser(site, { width, height }); tick(eased ? 'half density' : 'keeps its own density'); if (!eased && slow > 600) { await site.close(); site = await openHooked(browser, url, { width, height, density: 0.5 }); way = await arrive(site, { note: tick }) } }
     // One canvas behind everything: there is little to find further down, and scrolling through a heavy scene takes long.
     const whole = !on && !at && slow > 220 && (await canvases(site)).some(c => c.fixed && c.frames && c.cw > width * 0.9 && c.ch > height * 0.8)
-    Object.assign(way, await walk(site, { note: tick, still: whole })); if (whole) out.notes.push('One canvas sits behind the whole page, so I did not scroll down to look for others.'); tick('arrived'); const { shown, hidden, c: first, late, searched } = await find(site, way.scroll, { on, at }, height); out.late = late; out.searched = searched; out.scroll = way.scroll; out.title = await site.page.title().catch(() => ''); out.files = site.files
+    Object.assign(way, await walk(site, { note: tick, still: whole })); if (whole) out.notes.push('One canvas sits behind the whole page, so I did not scroll down to look for others.'); tick('arrived'); await canDraw(site); const { shown, hidden, c: first, late, searched } = await find(site, way.scroll, { on, at }, height); out.late = late; out.searched = searched; out.scroll = way.scroll; out.title = await site.page.title().catch(() => ''); out.files = site.files
     out.asked = await guard(site.page.evaluate(() => ({ webgpu: window.__mpGl.gpu ? { asked: window.__mpGl.gpu.asked, given: window.__mpGl.gpu.given } : navigator.gpu ? null : { none: true }, failed: window.__mpGl.asked, shader: window.__mpGl.all.length })), 3000, {})
     if (way.loader === 'stuck') out.notes.push('A loading screen was still up after 20 seconds, so this may not be the finished picture.')
-    out.shown = shown; out.hidden = hidden; if (!shown.length) return out
+    out.shown = shown; out.hidden = hidden; if (!shown.length) { await canDraw(site); return out }
     let c = first; out.c = c
+    const alive = async () => { if (await guard(c.scope.evaluate(async n => { await __mpGl.tick(); return __mpGl.gone(n) || (__mpGl.gpu?.lost && __mpGl.all[n]?.type === 'webgpu') }, c.n), 6000, false)) throw new Lost() }
     // Bring it into view: most canvases draw only while they can be seen.
     if (!c.fixed && c.y > height * 0.5) { await site.page.evaluate(() => window.__mpGl.hold(false)); await scrollToY(site.page, way.scroll, Math.max(0, c.y - Math.max(0, (height - c.ch) / 2)), { dwell: 400 }) } else if (way.scroll.kind !== 'none') {
       // No answer from a busy page counts as "not at the top": a scene that follows the scroll would otherwise be read at its end.
@@ -76,33 +88,35 @@ export async function study(browser, url, { width = 1440, height = 900, on, at, 
     }
     if (!whole) await ready(site, { limit: 7000, frames: 3 }); const now = (await canvases(site)).find(q => q.scope === c.scope && q.n === c.n); if (now) Object.assign(c, { ...now, id: c.id })
     out.density = c.cw && c.w < c.cw * 0.7 && slow > 220 ? c.w / c.cw : 0; tick('in view')
-    for (let i = 0; i < 24 && c.type === 'worker' && left() > 40000; i++) { await sleep(500); const up = (await canvases(site)).find(q => q.type !== 'worker' && q.path && q.path === c.path); if (up) { up.id = c.id; out.shown = shown.map(q => (q === c ? up : q)); out.c = c = up } } // the one asked for may start late
+    for (let i = 0; i < 24 && c.type === 'worker' && c.unseen !== 'late' && left() > 40000; i++) { await sleep(500); const up = (await canvases(site)).find(q => q.type !== 'worker' && q.path && q.path === c.path); if (up) { up.id = c.id; out.shown = shown.map(q => (q === c ? up : q)); out.c = c = up } } // the one asked for may start late
     let D2 = null; if (c.type === '2d') { await c.scope.evaluate(GL_TOOLS_2D); D2 = await guard(c.scope.evaluate(n => __mpGl.describe2d(n), c.n), 8000) }
     const real = source(c, shown.concat(hidden), D2); if (real) { out.via = { type: c.type, id: c.id }; Object.assign(real, { x: c.x, y: c.y, top: c.top, cw: c.cw, ch: c.ch, bg: c.bg, id: c.id, tag: c.tag, path: c.path, fixed: c.fixed }); out.c = c = real; D2 = null }
-    if (!/^(webgl2?|2d)$/.test(c.type)) { out.unread = c.type; if (c.type === 'webgpu') out.gpu = await guard(c.scope.evaluate(() => { const g = __mpGl.gpu; return { modules: g.modules, passes: (g.last || []).map(p => ({ kind: p.kind, to: p.to, draws: p.draws })), frames: g.frames || 0 } }), 8000); out.photo = await photo(site, c, { width, height }); return out }
+    if (!/^(webgl2?|2d)$/.test(c.type)) { out.unread = c.type; if (c.type === 'webgpu') out.gpu = await guard(c.scope.evaluate(() => { const g = __mpGl.gpu; return { modules: g.modules, passes: (g.last || []).map(p => ({ kind: p.kind, to: p.to, draws: p.draws })), frames: g.frames || 0 } }), 8000); out.photo = await photo(site, c, { width, height }); await alive(); return out }
     const ear = await listen(site, c, { scroll: way.scroll.kind !== 'none' }); out.looped = ear.looped; tick('listened')
-    let held = await holdFrame(c); if (!held.png && !c.drawn && left() > 40000) held = await holdFrame(c); if (!c.drawn && !held.png) { out.never = true; return out } out.held = held; if (held.growing) out.notes.push('The picture was still gaining contrast when I held it (fading in, or flickering), so the pairs may be darker or paler than the scene usually is.'); tick('held')
+    let held = await holdFrame(c); if (!held.png && !c.drawn && left() > 40000) held = await holdFrame(c); await alive(); if (!c.drawn && !held.png) { out.never = true; return out } out.held = held; if (held.growing) out.notes.push('The picture was still gaining contrast when I held it (fading in, or flickering), so the pairs may be darker or paler than the scene usually is.'); tick('held')
     const evaluate = f => guard(c.scope.evaluate(f, c.n), 30000)
-    if (c.type === '2d') { out.D2 = await evaluate(n => __mpGl.describe2d(n)); if (!out.D2) { out.never = true; return out }
-      if (await evaluate(n => __mpGl.locked(n))) { out.locked = true; out.photo = await photo(site, c, { width, height }); return out } }
-    else { const D = await evaluate(n => __mpGl.describe(n)); if (!D) { out.never = true; return out } out.U = understand(D, c); out.engine = await engineOf(c, D, site.files) }
+    if (c.type === '2d') { out.D2 = await evaluate(n => __mpGl.describe2d(n)); await alive(); if (!out.D2) { out.never = true; return out }
+      if (await evaluate(n => __mpGl.locked(n))) { out.locked = true; out.photo = await photo(site, c, { width, height }); await alive(); return out } }
+    else { const D = await evaluate(n => __mpGl.describe(n)); await alive(); if (!D) { out.never = true; return out } out.U = understand(D, c); out.engine = await engineOf(c, D, site.files) }
     tick('described'); const T = out.U ? null : { trials: trials2d(out.D2), idle: [] }
     if (quick && out.U) { await c.scope.evaluate(([n, bg]) => __mpGl.draw(n, {}, { base: true, bg }), [c.n, c.bg]); out.weighed = await weigh(c, out.U, { budget: 12000 }) }
     // While the frame is still held: once the films let the page run, these may be gone.
     if (out.U) { out.pictures = []; for (const t of out.U.textures.values()) if (/palette|table|noise|picture|drawn/.test(t.kind) && out.pictures.length < 12 && (t.kind !== 'picture' || t.w * t.h <= 1100 * 1100)) { const b = await guard(c.scope.evaluate(([n, id]) => __mpGl.texture(n, id, 480), [c.n, t.id]), 10000); if (b) out.pictures.push({ ...t, buf: Buffer.from(b, 'base64') }) } }
+    await alive()
     if (!quick) {
       if (out.U) { await c.scope.evaluate(([n, bg]) => __mpGl.draw(n, {}, { base: true, bg }), [c.n, c.bg]); out.weighed = await weigh(c, out.U, { budget: Math.max(5000, Math.min(20000, left() * 0.25)) }); tick('weighed') }
-      const list = T || trials(out.U); out.idle = list.idle; out.r = await ablate(c, list.trials, { max, budget: Math.max(10000, Math.min(60000, left() * 0.6)) }); tick('ablated')
+      const list = T || trials(out.U); out.idle = list.idle; out.r = await ablate(c, list.trials, { max, budget: Math.max(10000, Math.min(60000, left() * 0.6)) }); await alive(); tick('ablated')
       if (out.r && held.png) out.match = await compare(held.png, out.r.base.png)
       const inputs = out.U ? [...out.U.programs.values()].flatMap(p => p.uniforms).map(u => u.input).filter(Boolean) : [], clocks = out.U ? [...out.U.programs.values()].flatMap(p => p.uniforms.filter(u => u.input?.kind === 'time' && u.value).map(u => ({ p: p.id, name: u.name, v: u.value }))) : [], hears = k => inputs.some(i => i.kind?.includes(k) || i.moves?.includes(k))
-      const room = k => left() > 6000 || (skipped.push(k), false)
-      if (films.includes('time') && ear.looped && room('time')) { out.films.time = await overTime(site, c, { budget: Math.max(6000, Math.min(25000, left() - 5000)) }); if (!out.films.time) out.notes.push('No strip over time: the page drew no second frame within the limit.'); else if (out.films.time.short) out.notes.push(`The strip over time stops early: the page draws too slowly here for the last ${out.films.time.short}.`); tick('filmed time') }
-      if (films.includes('pointer') && (hears('pointer') || (out.D2 && out.films.time?.still)) && room('pointer')) { out.films.pointer = await overPointer(site, c, { clocks }); if (!out.films.pointer) out.notes.push('No strip over the pointer: the page stopped drawing.'); tick('filmed pointer') }
-      if (films.includes('scroll') && (hears('scroll') || c.fixed) && way.scroll.height > height * 1.3 && room('scroll')) { out.films.scroll = await overScroll(site, c, way.scroll, { width, height, clocks }); if (!out.films.scroll) out.notes.push('No strip over scroll: the canvas has no room to scroll in, or stopped drawing.'); tick('filmed scroll') }
+      // What was measured before still stands if the context goes now; only the strip is dropped.
+      let gone = false; const room = k => !gone && (left() > 6000 || (skipped.push(k), false)), film = async (k, take) => { try { out.films[k] = await take(); await alive() } catch (e) { if (!(e instanceof Lost)) throw e; delete out.films[k]; gone = true; out.notes.push(`No strip over ${k}: the canvas lost its graphics context and went blank.`) } tick(`filmed ${k}`); return !gone }
+      if (films.includes('time') && ear.looped && room('time')) { const ok = await film('time', () => overTime(site, c, { budget: Math.max(6000, Math.min(25000, left() - 5000)) })); if (ok && !out.films.time) out.notes.push('No strip over time: the page drew no second frame within the limit.'); else if (ok && out.films.time.short) out.notes.push(`The strip over time stops early: the page draws too slowly here for the last ${out.films.time.short}.`) }
+      if (films.includes('pointer') && (hears('pointer') || (out.D2 && out.films.time?.still)) && room('pointer')) { if (await film('pointer', () => overPointer(site, c, { clocks })) && !out.films.pointer) out.notes.push('No strip over the pointer: the page stopped drawing.') }
+      if (films.includes('scroll') && (hears('scroll') || c.fixed) && way.scroll.height > height * 1.3 && room('scroll')) { if (await film('scroll', () => overScroll(site, c, way.scroll, { width, height, clocks })) && !out.films.scroll) out.notes.push('No strip over scroll: the canvas has no room to scroll in, or stopped drawing.') }
     }
     if (skipped.length) out.notes.push(`Not filmed, out of time: ${skipped.join(', ')}. For just that: --film ${skipped.join(',')} --max 1`)
     out.trouble = await guard(c.scope.evaluate(() => __mpGl.trouble), 3000, []); return out
-  } finally { await site.close() }
+  } catch (e) { if (e instanceof Lost) e.out = out; throw e } finally { await site.close() }
 }
 
 // ---------- showing what changed

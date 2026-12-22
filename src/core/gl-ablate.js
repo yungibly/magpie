@@ -1,9 +1,14 @@
 // Undoes one thing a canvas does at a time, on a frame that stands still, and measures how much of the picture it caused.
 import { compare } from './image.js'
+import { Lost } from './gl-read.js'
 import { sleep } from './util.js'
 
 const guard = (p, ms, other = null) => Promise.race([p.catch(e => { if (process.env.MAGPIE_TIME) console.error(String(e).slice(0, 300)); return other }), sleep(ms).then(() => other)])
-const draw = (c, spec, o = {}) => guard(c.scope.evaluate(([n, spec, o]) => __mpGl.draw(n, spec, o), [c.n, spec, { bg: c.bg, ...o }]), 40000)
+// A lost context draws a blank and reports no error, which would pass for the effect of whatever was being tried.
+const draw = async (c, spec, o = {}) => {
+  const r = await guard(c.scope.evaluate(async ([n, spec, o]) => { const G = __mpGl; let r = null, e = null; try { if (!G.gone(n)) r = await G.draw(n, spec, o) } catch (x) { e = x } await G.tick(); if (G.gone(n)) return { lost: true }; if (e) throw e; return r }, [c.n, spec, { bg: c.bg, ...o }]), 40000)
+  if (r?.lost) throw new Lost(); return r
+}
 export const picture = async (c, spec = {}, o) => { const r = await draw(c, spec, { png: true, ...o }); return r?.png ? { ...r, png: Buffer.from(r.png, 'base64') } : null }
 
 /** How much of the picture each program draws, from redrawing the frame without it. A pass over the whole picture is replaced by a plain copy of what it was given. */

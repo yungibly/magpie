@@ -30,6 +30,7 @@ Shader source stays in the private reference. It is its author's code: learn the
     const { url, name, at, view } = await target(ctx), tick = w => process.env.MAGPIE_TIME && ctx.note(`${((Date.now() - t0) / 1000).toFixed(1)}s ${w}`)
     const s = await study(await ctx.browser(), url, { ...view, on: flags.on, at, max, quick: flags.quick, films, limit: limit * 1000, tick })
     if (!s.shown.length) return none(ctx, s, url)
+    const had = s.lost && ctx.store.read('refs', name, 'ref.json')?.canvas; if (had?.decisions?.length) { const why = reason(s); return ctx.print(`${why}\nThe earlier reading saved as ${name} is kept.`, { why, name, lost: true, kept: true }) }
     return report(ctx, s, name, { quick: flags.quick, limit, seconds: (Date.now() - t0) / 1000 })
   },
 }
@@ -107,7 +108,7 @@ async function report(ctx, s, name, { quick, limit, seconds }) {
   const where = `${c.tag} ${c.cw}x${c.ch}${c.w !== c.cw ? ` (drawn at ${c.w}x${c.h})` : ''} at y ${c.y}${c.fixed ? ', fixed' : ''}`
   out.push(`${host} ${c.id}: ${where}. ${[TYPES[c.type] || c.type, s.engine].filter(Boolean).join(', ')}.${c.worker ? ' Drawn in a worker.' : ''}${c.frame ? ` Inside a frame from ${new URL(c.frame).hostname}.` : ''}${c.shadow === 'closed' ? ' It sits in a closed shadow root, so no selector reaches it; it was caught when it asked for its context.' : ''}${s.late ? ' It appeared only after some seconds in view.' : ''}${s.via ? ` The visible canvas only shows it (${TYPES[s.via.type] || s.via.type}).` : ''}`)
   if (s.shown.length > 1) { const like = new Map(); for (const q of s.shown) { const k = `${q.tag} ${q.cw}x${q.ch}`; like.set(k, [...(like.get(k) || []), q]) } out.push('', table([['', 'canvas', 'size', 'y', 'draws with', ''], ...[...like.values()].slice(0, 14).map(l => [l.length > 3 ? `${l[0].id}…${l.at(-1).id}` : l.map(q => q.id).join(' '), clip(l[0].tag, 44) + (l.length > 1 ? ` x${l.length}` : ''), `${l[0].cw}x${l[0].ch}`, l.map(q => q.y).slice(0, 2).join(', ') + (l.length > 2 ? '…' : ''), TYPES[l[0].type] || l[0].type, l.some(q => q === c || q.id === c.id) ? 'this one' : l[0].frames ? '' : 'not drawing'])]) + (like.size > 14 ? `\n  +${like.size - 14} more kinds` : '')) }
-  if (s.unread || s.never) return unread(ctx, s, { out, name, put, dir, old, host })
+  if (s.unread || s.never || s.lost) return unread(ctx, s, { out, name, put, dir, old, host })
 
   if (U) {
     out.push('', ...nature(s)); const shaders = []
@@ -137,7 +138,7 @@ async function report(ctx, s, name, { quick, limit, seconds }) {
     if (!D2.wiped) out.push('It does not wipe the canvas first, so each frame adds to the last; the pairs show one frame on its own.')
   }
 
-  if (s.locked) { out.push('', 'It shows pictures from another site, and browsers lock such a canvas against being read. So it can only be photographed, not redrawn with something left out.'); if (s.photo) save.original = put('original.png', s.photo) }
+  if (s.locked) { out.push('', 'It shows pictures from another site, and browsers lock such a canvas against being read. So it can only be photographed, not redrawn with something left out.'); if (s.photo) save.original = put('original.png', s.photo); else out.push(NO_PHOTO) }
 
   // ---------- pairs
   const decisions = []
@@ -179,13 +180,28 @@ function keep(store, name, s, old, data) {
   ref.canvas = data; store.saveRef(ref)
 }
 
+const NO_PHOTO = 'Photographing it failed as well: it was off screen, or the browser was too busy.'
+/** Why a canvas could not be read, in one or two plain sentences. */
+function reason({ c, gpu: g, lost, never }) {
+  if (lost) return 'It lost its graphics context twice while we read it, and went blank without an error. That happens when the graphics process dies or the page opens too many contexts. A blank is not what the site shows, so there are no pictures; try again later.'
+  if (c.type === 'webgpu' && g) return `WebGPU: ${many(g.modules.length, 'shader')} read, ${many(g.passes.length, 'pass').replace('passs', 'passes')} in one frame. Its controls live in packed buffers without names, so they cannot be undone one at a time.`
+  if (never) return 'It never drew anything while we watched, with the pointer moved and the page scrolled, so there is nothing to read. It may wait for a click or a sign-in.'
+  if (c.type === 'worker') return {
+    late: 'It is drawn in a worker that made its drawing context before our recorder was in, so what it draws was not seen. Running this again may help.',
+    silent: 'It is drawn in a worker that did not answer in time, because it or this machine is too busy. Try again when less is running, or with a longer --limit.',
+    gone: 'It was handed over for drawing, but the worker meant to draw it is not running.',
+  }[c.unseen] || 'It was handed to a worker that never asked for a context while we watched, so there is nothing to read yet.'
+  if (c.type === 'bitmaprenderer') return 'It shows pictures handed over from somewhere we could not find, so only the result can be photographed.'
+  return `A ${c.type} context cannot be read; only the result can be photographed.`
+}
 const found = s => s.shown.map(({ id, type, w, h, cw, ch, x, y, tag, path, frames, fixed, shadow, worker, frame }) => ({ id, type, w, h, cssWidth: cw, cssHeight: ch, x, y, element: tag, path, drawing: frames > 0, fixed, shadow, worker: worker || undefined, frame }))
 function unread(ctx, s, { out, name, put, dir, old }) {
-  const { c } = s, g = s.gpu, data = { at: new Date().toISOString(), url: s.url, canvases: found(s), read: c.id, type: c.type, never: s.never || undefined, decisions: [] }
-  if (c.type === 'webgpu' && g) {
+  const { c } = s, g = s.gpu, gpu = c.type === 'webgpu' && g && !s.lost, why = reason(s), data = { why, at: new Date().toISOString(), url: s.url, canvases: found(s), read: c.id, type: c.type, lost: s.lost, never: s.never || undefined, decisions: [] }; out.push('', why)
+  if (gpu) {
     const text = g.modules.map(m => `// ${m.id} ${m.label}\n${m.code}`).join('\n\n'); if (text) data.shaders = [{ file: put('shaders.wgsl', text) }]
-    out.push('', `WebGPU: ${many(g.modules.length, 'shader')} read, ${many(g.passes.length, 'pass').replace('passs', 'passes')} in one frame. Its controls live in packed buffers without names, so they cannot be undone one at a time.`, ...g.passes.slice(0, 12).map((p, i) => `  ${i + 1}  ${p.kind}${p.to?.screen ? ' to the screen' : p.to?.w ? ` into ${p.to.w}x${p.to.h}` : ''}  ${p.draws.slice(0, 3).map(d => `${d.k} ${d.a.filter(x => x !== undefined).join('x')}${d.pipeline ? ` with ${[...new Set([d.pipeline.vertex, d.pipeline.fragment, d.pipeline.compute].filter(Boolean))].join('+')}` : ''}`).join('; ')}`), ...(text ? [path.join(dir, 'shaders.wgsl')] : []))
-  } else out.push('', s.never ? 'It never drew anything while we watched, with the pointer moved and the page scrolled, so there is nothing to read. It may wait for a click or a sign-in.' : c.type === 'worker' ? 'It was handed to a worker that never asked for a context while we watched, so nothing could be read.' : c.type === 'bitmaprenderer' ? 'It shows pictures handed over from somewhere we could not find, so only the result can be photographed.' : `A ${c.type} context cannot be read; only the result can be photographed.`)
-  if (s.photo) { data.original = put('original.png', s.photo); out.push(path.join(dir, 'original.png')) } out.push(`Saved to ${name}.${data.shaders ? ' Shader source is its author\'s: read it, then write your own.' : ''}`)
+    out.push(...g.passes.slice(0, 12).map((p, i) => `  ${i + 1}  ${p.kind}${p.to?.screen ? ' to the screen' : p.to?.w ? ` into ${p.to.w}x${p.to.h}` : ''}  ${p.draws.slice(0, 3).map(d => `${d.k} ${d.a.filter(x => x !== undefined).join('x')}${d.pipeline ? ` with ${[...new Set([d.pipeline.vertex, d.pipeline.fragment, d.pipeline.compute].filter(Boolean))].join('+')}` : ''}`).join('; ')}`), ...(text ? [path.join(dir, 'shaders.wgsl')] : []))
+  }
+  if (s.photo) { data.original = put('original.png', s.photo); out.push(path.join(dir, 'original.png')) } else if (s.photo === null) out.push(NO_PHOTO)
+  out.push(`Saved to ${name}.${data.shaders ? ' Shader source is its author\'s: read it, then write your own.' : ''}`)
   keep(ctx.store, name, s, old, data); ctx.print(out.join('\n'), { name, ...data })
 }

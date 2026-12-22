@@ -9,18 +9,28 @@ import { clearOverlays, waitForLoader } from './overlays.js'
 import { findScroller, warmThrough, scrollToY } from './scroll.js'
 import { UserError, sleep } from './util.js'
 
+/** The canvas's drawing context died under us. Everything it shows from then on is blank, and none of it may be reported. */
+export class Lost extends Error {}
+
 const FILES = { model: /\.(glb|gltf|drc|obj|fbx|splinecode|buf|usdz)(\?|$)/i, picture: /\.(ktx2|basis|hdr|exr|dds|png|jpe?g|webp|avif)(\?|$)/i, video: /\.(mp4|webm|mov|m3u8)(\?|$)/i, rive: /\.riv(\?|$)/i, lottie: /\.lottie(\?|$)|lottie.*\.json/i }
 
 /** A fresh page with the hooks in before any site script, workers included. {page, scopes(), files, close()} */
 export async function openHooked(browser, url, { width, height, density = 1 }) {
   const page = await browser.newPage(), files = new Map(), cdp = await page.context().newCDPSession(page)
-  await page.addInitScript(GL_HOOK + ';' + GL_OTHER)
+  await page.addInitScript(GL_HOOK + ';' + GL_OTHER); const hook = `globalThis.__mpGl || (() => { ${GL_HOOK}; ${GL_OTHER} })(); 1`
   page.on('request', r => { const u = r.url(); if (/^data:/.test(u)) return; for (const [k, re] of Object.entries(FILES)) if (re.test(u)) { (files.get(k) || files.set(k, new Set()).get(k)).add(u.slice(0, 300)); break } })
   page.on('dialog', d => d.dismiss().catch(() => {}))
-  // A worker waits for us before its first line, so its canvas can be read as well.
+  const scopes = () => [...page.frames(), ...page.workers()]
+  // The recorder goes into workers as well. Pausing them catches most before their first line; what the page sends them waits in any case (see gl-hook.js).
+  // Several can share an address, made by the page, a frame or another worker, and nothing says which is which. So all of them wait for the last.
+  const got = new Map(); page.on('worker', async w => {
+    const u = w.url().split('#')[0]; await w.evaluate(hook).catch(() => {}); got.set(u, (got.get(u) || 0) + 1)
+    const from = scopes().filter(s => s !== w), made = await Promise.all(from.map(s => guard(s.evaluate(u => globalThis.__mpGl?.made?.(u) || 0, u), 5000, 0)))
+    if (got.get(u) >= made.reduce((a, n) => a + n, 0)) from.forEach((s, i) => made[i] && s.evaluate(([u, n]) => globalThis.__mpGl.hooked(u, n), [u, made[i]]).catch(() => {}))
+  })
   cdp.on('Target.attachedToTarget', async e => {
     let n = 0; const send = (method, params = {}) => cdp.send('Target.sendMessageToTarget', { sessionId: e.sessionId, message: JSON.stringify({ id: ++n, method, params }) }).catch(() => {})
-    if (e.targetInfo.type === 'worker') await send('Runtime.evaluate', { expression: GL_HOOK + ';' + GL_OTHER }); await send('Runtime.runIfWaitingForDebugger')
+    if (e.targetInfo.type === 'worker') await send('Runtime.evaluate', { expression: hook }); await send('Runtime.runIfWaitingForDebugger')
   })
   await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: false }).catch(() => {})
   await page.setViewportSize({ width, height }); const set = (width, height, k) => cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: k, mobile: false }).catch(() => {}); if (density !== 1) await set(width, height, density)
@@ -29,7 +39,6 @@ export async function openHooked(browser, url, { width, height, density = 1 }) {
   const close = () => { for (const s of ['SIGTERM', 'SIGINT']) process.off(s, cutShort); return page.close().catch(() => {}) }, fail = async m => { await close(); throw new UserError(m) }
   let res; try { res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 }) } catch (e) { await fail(`${new URL(url).hostname || url} could not be opened: ${e.message.split('\n')[0].replace(/^page\.goto: /, '')}`) }
   const status = res?.status() || 200; if (status === 403 || status === 429) await fail(`${new URL(url).hostname} refuses automated visits (HTTP ${status}). magpie does not work around that; pick another reference.`)
-  const scopes = () => [...page.frames(), ...page.workers()]
   return { page, scopes, files, close, status, density: set }
 }
 
@@ -38,13 +47,14 @@ const guard = (p, ms, other = null) => Promise.race([p.catch(() => other), sleep
 export async function canvases(site) {
   const out = []
   // Side by side: a page can have a dozen workers busy unpacking models, and each may take seconds to answer.
-  const lists = await Promise.all(site.scopes().map(async scope => [scope, await guard(scope.evaluate(`globalThis.__mpGl?.list || (() => {${GL_TOOLS}})(); globalThis.__mpGl?.list?.() || []`), 6000, [])]))
-  for (const [scope, list] of lists) for (const c of list) out.push({ ...c, scope, worker: !scope.mainFrame && !scope.parentFrame, frame: scope.parentFrame?.() ? scope.url() : undefined })
+  const lists = await Promise.all(site.scopes().map(async scope => [scope, await guard(scope.evaluate(`globalThis.__mpGl?.list || (() => {${GL_TOOLS}})(); ({ list: globalThis.__mpGl?.list?.() || [], missed: globalThis.__mpGl?.missed })`), 6000)]))
+  for (const [scope, r] of lists) for (const c of r?.list || []) out.push({ ...c, scope, worker: !scope.mainFrame && !scope.parentFrame, frame: scope.parentFrame?.() ? scope.url() : undefined })
   // A worker cannot see where its canvas is shown; the page that handed it over can.
   const main = site.page.mainFrame(), handed = (await guard(main.evaluate(() => (window.__mpGl?.handed || []).map(([el]) => ({ ...window.__mpGl.where(el), w: el.width, h: el.height }))), 4000, [])).filter(h => h.inPage)
   for (const c of out) if (c.worker && c.offscreen) { const k = handed.findIndex(h => h.w === c.w && h.h === c.h); const h = handed.splice(Math.max(0, k), 1)[0]; if (h) Object.assign(c, h, { w: c.w, h: c.h }) }
-  // Handed over, but its worker has not asked for a context yet. Listed all the same, or the numbering would depend on luck.
-  for (const [i, h] of handed.entries()) out.push({ ...h, n: 1e6 + i, type: 'worker', frames: 0, worker: true, scope: main })
+  // Handed over, but nothing is known of it from its worker. Listed all the same, or the numbering would depend on luck.
+  const theirs = lists.filter(([s]) => !s.mainFrame && !s.parentFrame).map(l => l[1]), unseen = theirs.some(r => r?.missed) ? 'late' : theirs.some(r => !r) ? 'silent' : theirs.length ? 'idle' : 'gone'
+  for (const [i, h] of handed.entries()) out.push({ ...h, n: 1e6 + i, type: 'worker', unseen, frames: 0, worker: true, scope: main })
   return out.sort((a, b) => (a.y ?? 1e9) - (b.y ?? 1e9) || a.n - b.n)
 }
 
@@ -110,8 +120,8 @@ export async function listen(site, c, { scroll = true } = {}) {
 export async function holdFrame(c, { tries = 5 } = {}) {
   let shot = null, waited = 0
   for (let i = 0; i < tries; i++) {
-    const r = await guard(c.scope.evaluate(async ([n, bg]) => { const G = __mpGl, s = await G.next(n); if (!s) return { none: true }; const m = G.quietly(() => G.sum(s, bg)), was = G.seen?.[n]; (G.seen ??= {})[n] = m; let d = 1; if (was && was.d.length === m.d.length) { d = 0; for (let i = 0; i < m.d.length; i += 4) d += Math.abs(m.d[i] - was.d[i]) + Math.abs(m.d[i + 1] - was.d[i + 1]) + Math.abs(m.d[i + 2] - was.d[i + 2]); d /= (m.d.length / 4) * 765 } G.kept = s; return { spread: m.spread, alpha: m.alpha, d, grew: was ? m.spread / Math.max(was.spread, 1e-4) : 2 } }, [c.n, c.bg]), 30000, { none: true })
-    if (r.none) { if (!i) await guard(c.scope.evaluate(n => __mpGl.stay(n), c.n), 3000); shot = null; break }
+    const r = await guard(c.scope.evaluate(async ([n, bg]) => { const G = __mpGl, s = await G.next(n); await G.tick(); if (G.gone(n)) return { lost: true }; if (!s) return { none: true }; const m = G.quietly(() => G.sum(s, bg)), was = G.seen?.[n]; (G.seen ??= {})[n] = m; let d = 1; if (was && was.d.length === m.d.length) { d = 0; for (let i = 0; i < m.d.length; i += 4) d += Math.abs(m.d[i] - was.d[i]) + Math.abs(m.d[i + 1] - was.d[i + 1]) + Math.abs(m.d[i + 2] - was.d[i + 2]); d /= (m.d.length / 4) * 765 } G.kept = s; return { spread: m.spread, alpha: m.alpha, d, grew: was ? m.spread / Math.max(was.spread, 1e-4) : 2 } }, [c.n, c.bg]), 30000, { none: true })
+    if (r.lost) throw new Lost(); if (r.none) { if (!i) await guard(c.scope.evaluate(n => __mpGl.stay(n), c.n), 3000); shot = null; break }
     shot = r; if (r.spread > 0.02 && r.d < 0.03 && r.grew < 1.12) break // a dark scene fading in changes little from frame to frame, but its contrast keeps growing
     if (i < tries - 1) waited += await guard(c.scope.evaluate(() => __mpGl.run(1500, 2500)), 9000, 0)
   }

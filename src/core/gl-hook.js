@@ -14,7 +14,9 @@ function hook() {
   G.quietly = quietly; G.busy = () => own > 0; G.byCanvas = byCanvas; G.id = id
 
   // A worker has no pause button of its own (see runtime.js for the page's), so give it one.
-  if (!dom && W.requestAnimationFrame) {
+  // A worker made by a worker has the function, but it throws; sites that know this fall back to a timer, so it must go on throwing.
+  const turns = () => { try { W.cancelAnimationFrame(W.requestAnimationFrame(() => {})); return true } catch { return false } }
+  if (!dom && W.requestAnimationFrame && turns()) {
     const real = W.requestAnimationFrame.bind(W), clock = performance.now.bind(performance), date = Date.now.bind(Date); let q = new Map(), n = 0, ahead = 0, frozen = false, asked = false
     const turn = t => { const d = q; q = new Map(); for (const cb of d.values()) try { cb(t + ahead) } catch (e) { console.error(e) } }, ask = () => { if (!asked && !frozen) { asked = true; real(t => { asked = false; if (!frozen) turn(t) }) } }
     W.requestAnimationFrame = cb => { q.set(++n, cb); ask(); return n }; W.cancelAnimationFrame = i => { q.delete(i) }; performance.now = () => clock() + ahead; Date.now = () => Math.round(date() + ahead)
@@ -34,7 +36,12 @@ function hook() {
     if (drew) X.drew++
     if (!X.soon) { X.soon = true; queueMicrotask(() => { X.soon = false; if (X.want && X.drew) { const w = X.want; X.want = null; w(quietly(() => G.shrink(X.canvas))) } }) }
   }
-  G.add = (canvas, type, ctx, extra) => { const X = { n: all.length, canvas, type, ctx, made: now(), frames: 0, waiting: [], ...extra }; all.push(X); byGl.set(ctx, X); byCanvas.set(canvas, X); return X }
+  G.add = (canvas, type, ctx, extra) => { const X = { n: all.length, canvas, type, ctx, made: now(), frames: 0, waiting: [], ...extra }; all.push(X); byGl.set(ctx, X); byCanvas.set(canvas, X); for (const e of ['webglcontextlost', 'contextlost']) canvas.addEventListener?.(e, () => { X.lost = true }); return X }
+  // When the graphics process dies, or the page makes too many contexts, a canvas goes blank without any error and draws on
+  // into nothing. Once lost it stays marked: even if the site recovers, what was recorded belongs to objects that are gone.
+  G.gone = n => { const X = all[n]; if (X && !X.lost && X.ctx?.isContextLost?.()) X.lost = true; return !!X?.lost }
+  /** One task later, so that news of a lost context has come in. */
+  G.tick = () => new Promise(r => { const m = new MessageChannel(); m.port1.onmessage = () => { m.port1.close(); r() }; m.port2.postMessage(0) })
 
   const contexts = [W.HTMLCanvasElement, W.OffscreenCanvas].filter(Boolean), makers = {}
   for (const C of contexts) { const f = C.prototype.getContext; makers[C.name] = f
@@ -43,6 +50,23 @@ function hook() {
       if (!own) try { if (c && !byGl.has(c)) { if (/^(experimental-)?webgl2?$/.test(type)) G.add(this, /2$/.test(type) ? 'webgl2' : 'webgl', c, watch(c)); else (G.other?.[type] || G.other?.any)?.(this, type, c) } else if (!c) G.asked[type] = (G.asked[type] || 0) + 1 } catch (e) { G.trouble.push(String(e)) }
       return c } }
   if (W.HTMLCanvasElement?.prototype.transferControlToOffscreen) { const f = HTMLCanvasElement.prototype.transferControlToOffscreen; HTMLCanvasElement.prototype.transferControlToOffscreen = function () { const o = f.call(this); this.__mpGone = true; (G.handed ??= []).push([this, o]); return o } }
+
+  // ---------- workers
+  // We ask for new workers to be paused until the recorder is in, but anyone else attached to the browser can let them go
+  // first, and Playwright always does. So messages wait too: until a worker gets its first one, it has no canvas of the page's.
+  if (W.Worker) {
+    const made = new Map(), wait = new Map(), send = W.Worker.prototype.postMessage, key = u => { try { return new URL(String(u), dom ? document.baseURI : W.location.href).href.split('#')[0] } catch { return String(u) } }
+    const open = w => { const q = wait.get(w); wait.delete(w); for (const [m, t] of q || []) send.call(w, m, t) }
+    const Made = W.Worker = new Proxy(W.Worker, { construct(C, a, N) { const w = Reflect.construct(C, a, N), k = key(a[0]); (made.get(k) || made.set(k, []).get(k)).push(w); wait.set(w, []); AbortSignal.timeout(15000).addEventListener('abort', () => open(w)); return w } })
+    Made.prototype.constructor = Made // The limit is for a worker we never hear of. It is no plain timer, because those can be run early (see runtime.js).
+    // Copied at once, as a real send would: what the page changes afterwards must not show, and what it gives away is gone.
+    Made.prototype.postMessage = function (m, o) {
+      const q = wait.get(this); if (!q) return send.apply(this, arguments)
+      let c; try { const t = [...((Array.isArray(o) ? o : o?.transfer) || [])]; c = structuredClone([m, t], { transfer: t }) } catch { return send.apply(this, arguments) } q.push(c)
+    }
+    /** How many workers of this address were made here, and the word that the recorder is in the first `n` of them. */
+    G.made = u => made.get(key(u))?.length || 0; G.hooked = (u, n) => (made.get(key(u)) || []).slice(0, n).forEach(open)
+  }
 
   // ---------- the state a frame starts from, kept as the call that last filled each slot
   const slot = { useProgram: 'program', viewport: 'viewport', scissor: 'scissor', blendFunc: 'blendFunc', blendFuncSeparate: 'blendFunc', blendEquation: 'blendEquation', blendEquationSeparate: 'blendEquation', blendColor: 'blendColor', depthFunc: 'depthFunc', depthMask: 'depthMask', depthRange: 'depthRange', colorMask: 'colorMask', cullFace: 'cullFace', frontFace: 'frontFace', clearColor: 'clearColor', clearDepth: 'clearDepth', clearStencil: 'clearStencil', lineWidth: 'lineWidth', polygonOffset: 'polygonOffset', stencilMask: 'stencilMask', stencilFunc: 'stencilFunc', stencilOp: 'stencilOp', bindRenderbuffer: 'renderbuffer', bindTransformFeedback: 'feedback' }
@@ -139,7 +163,7 @@ function hook() {
   function wrap(host, k, f, gl) {
     const name = bare(k)
     return function (...a) {
-      const X = own ? null : byGl.get(gl || this)
+      const X = own ? null : byGl.get(gl || this); if (!X && !own && DRAW.test(name)) G.missed = (G.missed || 0) + 1 // a context made before we were here
       // While a frame is held, what the site asks for (textures still loading, old ones thrown away) waits for its turn.
       if (X?.held && !/^(get|is[A-Z]|check|create|client|validate|compile|link|attach|shaderSource|bindAttrib)/.test(name)) { X.queue.push([name, f, this, a.map(copy)]); return }
       if (X && name.startsWith('delete')) { const i = X.tex.get(a[0]); if (i) i.gone = true; if (a[0]) X.bin.push([X.frames, f, this, a]); return } // may still be needed to draw the last frame again

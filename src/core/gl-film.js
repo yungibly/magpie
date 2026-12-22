@@ -1,4 +1,5 @@
 // Pictures of a canvas over time, over the pointer's position and over scroll, taken from the page as it really runs.
+import { Lost } from './gl-read.js'
 import { compare, sheet } from './image.js'
 import { position, scrollToY } from './scroll.js'
 import { sleep } from './util.js'
@@ -7,7 +8,8 @@ const guard = (p, ms, other = null) => Promise.race([p.catch(() => other), sleep
 /** Lets `ms` of the page's time pass without drawing, then draws one frame and photographs it. */
 async function frameAfter(site, c, ms, clocks) {
   let far = 0; for (let i = 0; i < 4 && far < ms - 20; i++) { const d = await guard(c.scope.evaluate(ms => __mpGl.run(ms, 2500), ms - far), 8000, 0); if (!d) break; far += d }
-  const png = await guard(c.scope.evaluate(async ([n, bg, clocks]) => { const G = __mpGl, s = await G.next(n, 6000); if (s && clocks?.length) try { const r = await G.draw(n, { set: clocks }, { png: true, bg }); if (r?.png) return r.png } catch {} return s && G.png(G.on(s, bg)) }, [c.n, c.bg, clocks]), 20000); return png ? { buf: Buffer.from(png, 'base64'), far } : null
+  const png = await guard(c.scope.evaluate(async ([n, bg, clocks]) => { const G = __mpGl, s = await G.next(n, 6000); let p = null; if (s && clocks?.length) try { p = (await G.draw(n, { set: clocks }, { png: true, bg }))?.png } catch {} p ||= s && await G.png(G.on(s, bg)); await G.tick(); return G.gone(n) ? 'lost' : p }, [c.n, c.bg, clocks]), 20000)
+  if (png === 'lost') throw new Lost(); return png ? { buf: Buffer.from(png, 'base64'), far } : null
 }
 const go = page => guard(page.evaluate(() => window.__mpGl.hold(false)), 3000)
 const strip = async (list, cols) => sheet(list.map(f => ({ buf: f.buf, label: f.label })), { cols })

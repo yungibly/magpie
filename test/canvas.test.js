@@ -8,19 +8,22 @@ import { fileURLToPath } from 'node:url'
 import { size } from '../src/core/image.js'
 import { join, neutral, sig } from '../src/core/gl-ablate.js'
 import { outline, parse, roles, trim, unsettled } from '../src/core/gl-glsl.js'
+import { GL_HOOK } from '../src/core/gl-hook.js'
 import { privateBrowser } from '../src/core/browser.js'
 import { Store } from '../src/core/store.js'
 import { seen } from '../src/core/gl.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)), FIX = path.join(ROOT, 'test/fixtures/canvas'), home = mkdtempSync(path.join(tmpdir(), 'magpie-canvas-')), store = new Store(home), at = name => path.join(FIX, name + '.html')
 const run = (...args) => new Promise(done => { const p = spawn(process.execPath, [path.join(ROOT, 'bin/magpie.js'), ...args], { env: { ...process.env, MAGPIE_HOME: home } }); let out = '', err = ''; p.stdout.on('data', d => { out += d }); p.stderr.on('data', d => { err += d }); p.on('close', code => done({ code, out, err })) })
-const canvas = async (...args) => { const r = await run('canvas', ...args, '--json'); assert.equal(r.code, 0, r.err); const d = JSON.parse(r.out); assert.ok(d.passes || d.drawing, `not read: ${r.out.slice(0, 400)} ${r.err.slice(-600)}`); return d }
+const ask = async (...args) => { const r = await run('canvas', ...args, '--json'); assert.equal(r.code, 0, r.err); return JSON.parse(r.out) }
+// The reason comes first, so that a log that is cut off still has it.
+const canvas = async (...args) => { const d = await ask(...args); assert.ok(d.passes || d.drawing, `${d.why || 'no reason given'} [${args.slice(1).join(' ')}]`); return d }
 // Pages mostly wait, so they are read side by side.
 const jobs = {}
 before(async () => {
   store.write({ name: 'sheet', url: 'https://example.com', decisions: [{ id: 'd1' }], mine: 'keep this' }, 'refs', 'sheet', 'ref.json')
   jobs.sheet = canvas(at('sheet'), '--as', 'sheet'); jobs.sheet.catch(() => {}); await new Promise(r => setTimeout(r, 1500)) // the first one starts the browser
-  Object.assign(jobs, { shut: canvas(at('places'), '--on', '#shut', '--as', 'shut', '--film', 'none'), worker: canvas(at('places'), '--on', '#w', '--as', 'worker', '--film', 'none'), later: canvas(at('places'), '--on', '#later', '--as', 'later', '--quick') })
+  Object.assign(jobs, { shut: canvas(at('places'), '--on', '#shut', '--as', 'shut', '--film', 'none'), worker: canvas(at('places'), '--on', '#w', '--as', 'worker', '--film', 'none'), later: canvas(at('places'), '--on', '#later', '--as', 'later', '--quick'), once: canvas(`file://${at('lost')}?once`, '--as', 'once', '--quick'), lost: ask(at('lost'), '--as', 'lost', '--quick') })
   jobs.flat = run('open', at('places'), '--as', 'places').then(r => { assert.equal(r.code, 0, r.err); const s = store.read('sessions', 'places', 'session.json').sections.find(q => q.y > 1300 && q.y < 1600); return canvas(s.handle, '--film', 'none') }); jobs.none = run('canvas', at('none')); jobs.wrong = run('canvas', at('places'), '--on', '#nowhere')
   for (const j of Object.values(jobs)) j.catch(() => {})
 })
@@ -80,6 +83,24 @@ test('undoes a two-pass drawing one control at a time, though its names say noth
 test('reaches a closed shadow root and a worker', async () => {
   const [a, b] = await Promise.all([jobs.shut, jobs.worker]); assert.equal(a.canvases.find(c => c.id === a.read).shadow, 'closed'); assert.ok(b.canvases.find(c => c.id === b.read).worker)
   for (const d of [a, b]) { assert.equal(d.type, 'webgl'); assert.equal(d.noise.changed, 0); const k = [...d.decisions, ...d.nothingLeft].find(q => q.title === 'k'); assert.ok(k.to === '1' || d.nothingLeft.includes(k), 'at 0 nothing would be left'); assert.ok(d.decisions.some(q => q.kind === 'colour')) }
+})
+test('never takes a canvas that lost its context for a blank one', async () => {
+  const [once, lost] = await Promise.all([jobs.once, jobs.lost]); assert.equal(once.passes.length, 1); assert.ok(once.notes.some(n => /second one/.test(n)), once.notes.join(' '))
+  assert.match(lost.why, /lost its graphics context twice/); assert.ok(lost.lost && !lost.original && !lost.passes && !lost.decisions.length)
+})
+test('what a page sends a worker waits for the recorder, and arrives as it was sent', async () => {
+  const browser = await privateBrowser()
+  try {
+    const p = await browser.newPage(); await p.addInitScript(GL_HOOK); await p.goto('file://' + at('none'))
+    const r = await p.evaluate(async () => {
+      const url = URL.createObjectURL(new Blob([`onmessage = ({ data: d }) => postMessage(d.canvas ? 'canvas ' + d.canvas.width : d.bytes ? 'bytes ' + new Uint8Array(d.bytes)[1] : d.word)`])), got = [], w = new Worker(url), wait = ms => new Promise(r => setTimeout(r, ms)); w.onmessage = e => got.push(e.data)
+      const note = { word: 'first' }, bytes = new Uint8Array([4, 7]).buffer, c = Object.assign(document.createElement('canvas'), { width: 30 }).transferControlToOffscreen(); let refused = null
+      w.postMessage(note); note.word = 'changed later'; w.postMessage({ bytes }, [bytes]); w.postMessage({ canvas: c }, { transfer: [c] }); try { w.postMessage(() => {}) } catch (e) { refused = e.name }
+      await wait(400); const early = got.length, given = bytes.byteLength; __mpGl.hooked(url, __mpGl.made(url)); for (let i = 0; i < 100 && got.length < 3; i++) await wait(50); w.postMessage({ word: 'after' }); for (let i = 0; i < 100 && got.length < 4; i++) await wait(50)
+      return { early, given, refused, got, same: w instanceof Worker && w.constructor === Worker }
+    })
+    assert.deepEqual(r, { early: 0, given: 0, refused: 'DataCloneError', got: ['first', 'bytes 7', 'canvas 30', 'after'], same: true })
+  } finally { await browser.close() }
 })
 test('waits for a canvas that mounts only after seconds in view', async () => { const d = await jobs.later; assert.equal(d.canvases.find(c => c.id === d.read).element, 'canvas#late'); assert.equal(d.passes.length, 1) })
 test('takes a handle, reads a 2D drawing, and says when there is nothing', async () => {
