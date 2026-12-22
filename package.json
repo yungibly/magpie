@@ -1,0 +1,28 @@
+{
+  "name": "magpie",
+  "version": "0.1.0",
+  "description": "A CLI that lets coding agents visit sites, see how a design works, and keep the decisions rather than the page.",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "magpie": "bin/magpie.js"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=2 test/"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "css-tree": "^3.2.0",
+    "sharp": "^0.35.0"
+  },
+  "peerDependencies": {
+    "playwright": ">=1.50"
+  },
+  "peerDependenciesMeta": {
+    "playwright": {
+      "optional": true
+    }
+  }
+}

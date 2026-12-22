@@ -1,0 +1,11 @@
+/** An expected failure: printed as one plain line, without a stack. Say what to do next. */
+export class UserError extends Error {}
+export const sleep = ms => new Promise(r => setTimeout(r, ms))
+export const slug = s => String(s).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48)
+export const round = (n, d = 2) => { const p = 10 ** d; return Math.round(n * p) / p }
+export const clip = (s, n = 60) => { s = String(s ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s }
+/** Fixed-width text table. rows: array of arrays; first row is the header. */
+export function table(rows, indent = '  ') {
+  const w = rows[0].map((_, i) => Math.max(...rows.map(r => String(r[i] ?? '').length)))
+  return rows.map(r => indent + r.map((c, i) => i === r.length - 1 ? String(c ?? '') : String(c ?? '').padEnd(w[i])).join('  ').trimEnd()).join('\n')
+}

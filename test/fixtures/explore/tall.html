@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Tall</title><style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 Arial,sans-serif;color:#112}
+nav{position:sticky;top:0;height:64px;background:#111;color:#fff;z-index:9}
+.hero{height:100vh;background:#eef}
+.tall{position:relative;height:2300px;background:#fff;transition:background .4s}
+.tall.seen{background:#eaf2ff}
+.tall i{position:absolute;width:300px;height:3px;background:#c03}
+.tall h2{position:absolute;left:80px;top:860px;margin:0;font-size:80px;line-height:90px}
+.tall .stick{position:sticky;top:80px;width:200px;height:120px;margin-left:900px;background:#0a7}
+.acc{max-height:0;overflow:hidden;transition:max-height .5s;background:#fc0}.acc.open{max-height:none}
+.late{position:absolute;left:80px;top:1700px;width:400px;height:200px;background:#639;color:#fff;opacity:0;transition:opacity .3s}.late.in{opacity:1}
+footer{height:600px;background:#222;color:#fff}
+</style></head><body><nav><a href="#a">One</a> <a href="#b">Two</a></nav><div class="hero"><h1>Hero</h1></div>
+<section class="tall" id="tall"><div class="stick">sticks</div><h2>Crosses the first seam</h2><div class="late">Arrives when scrolled to</div><p id="tick" style="position:absolute;left:500px;top:300px">0</p></section>
+<div class="acc open"><div style="height:50vh">panel</div></div><footer>end</footer><script>
+const T=document.getElementById('tall');for(let y=20;y<2300;y+=97){const i=document.createElement('i');i.style.cssText='left:'+(y%700)+'px;top:'+y+'px';T.append(i)}
+window.resizes=[];addEventListener('resize',()=>resizes.push(innerWidth+'x'+innerHeight))
+// Reacts to scrolling the way real sites do: a background that follows the section in view, a reveal that also reverses.
+new IntersectionObserver(es=>es.forEach(e=>T.classList.toggle('seen',e.isIntersecting)),{rootMargin:'-60% 0px 0px 0px'}).observe(T)
+new IntersectionObserver(es=>es.forEach(e=>e.target.classList.toggle('in',e.isIntersecting))).observe(document.querySelector('.late'))
+let n=0;(function tick(){document.getElementById('tick').textContent=++n;setTimeout(tick,60)})()
+</script></body></html>

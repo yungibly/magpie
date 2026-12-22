@@ -1,0 +1,184 @@
+// One way to move through a page, whoever owns the scrolling: the document, an inner container, or a
+// script that listens to the wheel and moves things by transform. Positions are "page y": pixels from
+// the top of the content as laid out when nothing has been scrolled.
+// This file must not import page.js: page.js builds shootElement on it.
+import { sleep } from './util.js'
+import { inPage } from './scan.js'
+
+/**
+ * Finds what scrolls: {kind: 'document'|'element'|'virtual'|'none', height, gain}
+ *   element   a container with overflow auto/scroll
+ *   virtual   the wheel is hijacked; `gain` is how far one synthetic wheel event of 200 travels
+ * The container or moving element is marked with data-mp-scroll so later commands find it again.
+ */
+export async function findScroller(page) {
+  const s = await page.evaluate(() => {
+    const d = document.scrollingElement || document.documentElement, vh = innerHeight, vw = innerWidth
+    for (const e of document.querySelectorAll('[data-mp-scroll]')) e.removeAttribute('data-mp-scroll')
+    const y0 = scrollY; scrollTo({ top: y0 ? 0 : 120, behavior: 'instant' }); const moves = Math.abs(scrollY - y0) > 20; scrollTo({ top: y0, behavior: 'instant' })
+    const inner = [...document.querySelectorAll('body, body *')].filter(e => e !== d && e.scrollHeight > e.clientHeight + vh * 0.3 && e.clientWidth >= vw * 0.6 && e.clientHeight >= vh * 0.6 && /auto|scroll/.test(getComputedStyle(e).overflowY))
+      .sort((a, b) => b.scrollHeight - a.scrollHeight)[0]
+    if (moves && !(inner && inner.scrollHeight > d.scrollHeight * 1.5 && d.scrollHeight < vh * 1.5)) return { kind: 'document', height: d.scrollHeight }
+    if (inner) { inner.setAttribute('data-mp-scroll', 'element'); return { kind: 'element', height: inner.scrollHeight } }
+    return null
+  })
+  if (s) return s
+  // Nothing scrolls natively. Send wheel events and see whether something tall moves.
+  const before = await tallThings(page)
+  await wheel(page, 5)
+  let still = 0, last = null
+  for (let i = 0; i < 24 && still < 3; i++) {
+    await sleep(200)
+    const now = await tallThings(page), moved = now.map((t, k) => ({ k, d: before[k] ? before[k].y - t.y : 0, h: t.h })).filter(t => t.d > 8).sort((a, b) => b.h - a.h)[0]
+    if (moved && last && Math.abs(moved.d - last.d) < 1.5) still++; else still = 0
+    last = moved || last
+    if (!moved && i > 9) break
+  }
+  if (!last) return { kind: 'none', height: await page.evaluate(() => Math.max(innerHeight, document.documentElement.scrollHeight)) }
+  const gain = Math.max(20, last.d / 5)
+  const height = await page.evaluate(([k, y0, gain]) => { const e = document.querySelectorAll('[data-mp-tall]')[k]; e.setAttribute('data-mp-scroll', `virtual:${y0}:${gain}`); const r = e.getBoundingClientRect(); return Math.round(r.height + y0) }, [last.k, before[last.k].y, gain])
+  await page.evaluate(() => { for (const e of document.querySelectorAll('[data-mp-tall]')) e.removeAttribute('data-mp-tall') })
+  return { kind: 'virtual', height, gain }
+}
+/** What findScroller decided earlier, read back from the page itself. A page never examined counts as a plain document. */
+export const scrollerOf = page => page.evaluate(() => { const [kind = 'document', , gain] = (document.querySelector('[data-mp-scroll]')?.getAttribute('data-mp-scroll') || 'document').split(':'); return { kind, ...(gain && { gain: +gain }) } })
+
+const tallThings = page => page.evaluate(() => {
+  let list = [...document.querySelectorAll('[data-mp-tall]')]
+  if (!list.length) list = [...document.querySelectorAll('body *')].filter(e => e.offsetHeight > innerHeight * 1.3 && e.offsetWidth > innerWidth * 0.5).slice(0, 40).map(e => (e.setAttribute('data-mp-tall', ''), e))
+  return list.map(e => { const r = e.getBoundingClientRect(); return { y: r.top, h: r.height } })
+})
+/** Many scripts clamp each wheel event, so distance comes from sending several. */
+const wheel = (page, n) => page.evaluate(n => {
+  const t = document.elementFromPoint(innerWidth / 2, innerHeight / 2) || document.body
+  for (let i = 0; i < Math.abs(n); i++) t.dispatchEvent(new WheelEvent('wheel', { deltaY: 200 * Math.sign(n), clientX: innerWidth / 2, clientY: innerHeight / 2, bubbles: true, cancelable: true, composed: true, view: window }))
+}, n)
+
+export const position = page => inPage(page, L => -L.origin.y)
+
+/** Moves so that page y sits at the top of the viewport. Returns where it actually got to. */
+export async function scrollToY(page, scroll, y, { dwell = 250, limit = 9000 } = {}) {
+  y = Math.max(0, Math.round(y))
+  if (scroll.kind !== 'virtual') {
+    if (scroll.kind === 'none') return 0
+    await page.evaluate(([y, el]) => { const t = el && document.querySelector('[data-mp-scroll]'); t ? t.scrollTop = y : scrollTo({ top: y, behavior: 'instant' }) }, [y, scroll.kind === 'element'])
+    await sleep(dwell); return position(page)
+  }
+  const t0 = Date.now(); let at = await position(page), stuck = 0
+  while (Math.abs(y - at) > scroll.gain * 0.75 && Date.now() - t0 < limit && stuck < 2) {
+    const from = at; await wheel(page, Math.round((y - at) / scroll.gain) || Math.sign(y - at))
+    for (let i = 0, p = at; i < 20 && Date.now() - t0 < limit; i++) { await sleep(200); at = await position(page); if (Math.abs(at - p) < 2 && i > 1) break; p = at }
+    stuck = Math.abs(at - from) < 4 ? stuck + 1 : 0
+  }
+  await sleep(dwell); return at
+}
+
+/** Scrolls through once so lazy content and one-shot reveals have run, then returns to the top. */
+export async function warmThrough(page, scroll, { max = 40, dwell = 160 } = {}) {
+  if (scroll.kind === 'virtual' || scroll.kind === 'none') return { stopped: false }
+  const vh = await page.evaluate(() => innerHeight), top = y => scrollToY(page, scroll, y, { dwell })
+  let y = 0, last = -1, i = 0
+  for (; i < max; i++) { y += vh * 0.75; const at = await top(y); if (at <= last + 2) break; last = at }
+  await sleep(250); await top(0); await sleep(250)
+  return { stopped: i >= max }
+}
+
+/** Runs fn with the page live, then holds it still again. */
+export async function live(page, fn) { await page.evaluate(() => window.__mp?.thaw()); try { return await fn() } finally { await page.evaluate(() => window.__mp?.freeze()) } }
+
+/**
+ * Runs fn with the target at rest: sticky menus, chat buttons and other small fixed things that float over it
+ * are hidden, and sticky parts inside it sit where they are laid out instead of following the scroll.
+ * Left alone: anything that contains the target, fixed parts inside it, and large fixed layers (usually the backdrop).
+ */
+export async function withoutFloating(page, target, fn) {
+  await page.evaluate(sel => {
+    const t = sel ? document.querySelector(sel) : document.body, H = document.body.scrollHeight
+    if (!window.__mpHide) { window.__mpHide = new CSSStyleSheet(); window.__mpHide.replaceSync('[data-mp-hide],[data-mp-hide] *{visibility:hidden!important;transition:none!important}[data-mp-rest]{position:relative!important;inset:auto!important;transition:none!important}') }
+    if (!document.adoptedStyleSheets.includes(window.__mpHide)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, window.__mpHide]
+    for (const e of document.querySelectorAll('body *')) {
+      const p = getComputedStyle(e).position; if (p !== 'fixed' && p !== 'sticky') continue
+      if (e.contains(t) || e.matches('[data-mp-scroll]') || e.querySelector('[data-mp-scroll]')) continue
+      const r = e.getBoundingClientRect(), menu = r.height < 200 && r.width > innerWidth * 0.5 && e.parentElement.offsetHeight > H * 0.4
+      if (sel && t.contains(e)) { if (p === 'sticky') e.setAttribute('data-mp-rest', '') } else if (p === 'fixed' ? r.width * r.height < innerWidth * innerHeight * 0.6 : menu) e.setAttribute('data-mp-hide', '')
+      else if (p === 'sticky' && !sel) e.setAttribute('data-mp-rest', '')
+    }
+  }, target)
+  try { return await fn() } finally { await page.evaluate(() => { for (const a of ['data-mp-hide', 'data-mp-rest']) for (const e of document.querySelectorAll(`[${a}]`)) e.removeAttribute(a) }) }
+}
+
+/** On a frozen page scrolling can still set off transitions and autoplay. Take transitions to their end and hold video still. */
+export const hold = page => page.evaluate(async () => {
+  if (!window.__mp?.frozen) return
+  for (let i = 0; i < 3; i++) {
+    const on = document.getAnimations().filter(a => a.playState === 'running' && a.timeline === document.timeline)
+    if (!on.length && i) break
+    for (const a of on) try { if (a.effect.getComputedTiming().endTime === Infinity) { a.pause(); a.currentTime = 0 } else a.finish() } catch {}
+    await new Promise(r => window.__mp.raf(() => window.__mp.raf(r)))
+  }
+  for (const v of document.querySelectorAll('video')) if (!v.paused) { v.pause(); v.__mpPaused = true }
+})
+
+/**
+ * Content still waiting for a scroll reveal would photograph as a hole. If there is any in view, let the page run until it has
+ * arrived and hold it again. What arrived is remembered and kept in its revealed state (see `keep`), because many reveals
+ * reverse on the way out. Things that stay hidden, such as inactive slides and tooltips, are remembered too and left alone.
+ */
+export async function wake(page) {
+  const waiting = await page.evaluate(() => {
+    if (!window.__mp?.frozen) return 0
+    const known = (window.__mpKnown ??= { shy: new WeakSet(), shown: new Map() }), list = []
+    for (const e of document.querySelectorAll('body *')) {
+      const c = getComputedStyle(e); if (+c.opacity > 0.15 || c.display === 'none' || (c.pointerEvents === 'none' && c.position === 'absolute')) continue
+      const r = e.getBoundingClientRect(); if (r.width < 40 || r.height < 12 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth || known.shy.has(e) || known.shown.has(e)) continue
+      if (e.textContent.trim().length > 1 || /^(IMG|VIDEO|CANVAS|svg|PICTURE)$/.test(e.tagName) || e.querySelector('img,video,canvas,svg')) list.push(e)
+    }
+    known.waiting = list; return list.length
+  })
+  if (!waiting) return false
+  await live(page, async () => { for (let i = 0; i < 6; i++) { await sleep(180); if (await page.evaluate(() => window.__mpKnown.waiting.every(e => +getComputedStyle(e).opacity > 0.99))) break } })
+  await page.evaluate(() => {
+    const k = window.__mpKnown
+    for (const e of k.waiting) { const c = getComputedStyle(e); if (+c.opacity <= 0.15) k.shy.add(e); else k.shown.set(e, Object.fromEntries(['opacity', 'transform', 'translate', 'scale', 'filter', 'clip-path', 'visibility'].map(p => [p, c.getPropertyValue(p)]))) }
+    delete k.waiting
+  })
+  await keep(page, true); return true
+}
+/** Holds everything `wake` saw arrive in its revealed state, or lets it go. */
+const keep = (page, on) => page.evaluate(on => {
+  for (const [e, props] of window.__mpKnown?.shown || []) for (const p in props) {
+    const was = (e.__mpWas ??= {})
+    if (on) { if (!(p in was)) was[p] = [e.style.getPropertyValue(p), e.style.getPropertyPriority(p)]; e.style.setProperty(p, props[p], 'important') } else if (p in was) { was[p][0] ? e.style.setProperty(p, ...was[p]) : e.style.removeProperty(p); delete was[p] }
+  }
+}, on)
+/** Runs fn with reveals allowed to arrive and stay. fn calls wake(page) wherever it stops. */
+export async function revealed(page, fn) { await keep(page, true); try { return await fn() } finally { await keep(page, false) } }
+
+export const shootView = (page, clip) => page.screenshot({ ...(clip && { clip }), animations: 'allow', caret: 'hide' })
+
+/**
+ * Screenshot of a page-coordinate box {x, y, w, h}, scrolled through one viewport at a time and joined. PNG buffer or null.
+ * Use this instead of Playwright's fullPage or a clip past the viewport: for those Chromium resizes the page to 1x1
+ * and back, which lays everything out again, replays transitions and catches accordions mid-flight.
+ * Leaves the page scrolled; shootElement puts it back. With {wake: true} it first lets scroll-reveals finish.
+ */
+export async function shootBox(page, scroll, box, { dwell = 60, wake: rouse = false } = {}) {
+  const { default: sharp } = await import('sharp')
+  const { vw, vh } = await page.evaluate(() => ({ vw: innerWidth, vh: innerHeight }))
+  const x = Math.max(0, Math.round(box.x)), width = Math.min(vw - x, Math.round(box.w)), height = Math.round(box.h), Y = Math.max(0, Math.round(box.y)), parts = []
+  if (width < 1 || height < 1) return null
+  const go = y => scrollToY(page, scroll, height <= vh ? Y - (vh - height) / 2 : Y + y, { dwell })
+  const shoot = async () => {
+    // Let everything arrive first, then photograph it all in one held state, so colours that follow the scroll cannot change mid-picture.
+    if (rouse) { let woke = 0; for (let y = 0; y < height; y += vh) { await go(y); woke += await wake(page) } if (woke) { await go(Math.max(0, (height - vh) / 2)); await live(page, () => sleep(500)) } }
+    for (let y = 0; y < height;) {
+      const at = Math.round(await go(y)); await hold(page)
+      const top = Y + y - at, h = Math.min(vh - top, height - y); if (top < 0 || h < 1) break
+      parts.push({ left: 0, top: y, input: await shootView(page, { x, y: top, width, height: h }) }); y += h
+    }
+  }
+  await (rouse ? revealed(page, shoot) : shoot())
+  if (!parts.length) return null
+  if (parts.length === 1 && height <= vh) return parts[0].input
+  return sharp({ create: { width, height, channels: 3, background: '#fff' } }).composite(parts).png().toBuffer()
+}
