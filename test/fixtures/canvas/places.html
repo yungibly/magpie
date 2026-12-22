@@ -6,6 +6,7 @@
 <section id="shut"><h2>In a closed shadow root</h2><div id="host"></div></section>
 <section id="away"><h2>Drawn in a worker</h2><canvas id="w" width="320" height="200"></canvas></section>
 <section id="hand"><h2>Drawn by hand</h2><canvas id="flat" width="320" height="200"></canvas></section>
+<section id="cut"><h2>Behind a narrower window</h2><div style="position: relative; width: 200px; height: 150px; overflow: hidden"><canvas id="slice" width="320" height="200" style="position: absolute; left: -100px; top: 0"></canvas></div></section>
 <section id="later"><h2>Mounted after a while in view</h2><div id="slot"></div></section>
 <script>
 // Written for these tests: one plain shader, used three ways.
@@ -21,6 +22,7 @@ const x = flat.getContext('2d'); requestAnimationFrame(function frame(now) {
   x.clearRect(0, 0, 320, 200); x.fillStyle = '#123a5c'; x.fillRect(20, 20, 90, 60)
   for (let i = 0; i < 14; i++) { x.globalAlpha = .25 + i / 20; x.strokeStyle = i % 2 ? '#d2452f' : '#e9a23b'; x.lineWidth = 6; x.beginPath(); x.arc(200, 110, 12 + i * 6, now / 900 + i / 3, now / 900 + i / 3 + 2.4); x.stroke() } x.globalAlpha = 1; requestAnimationFrame(frame)
 })
+const y = slice.getContext('2d'); requestAnimationFrame(function frame(now) { y.clearRect(0, 0, 320, 200); y.fillStyle = '#8a2a4c'; y.beginPath(); y.moveTo(60, 60); y.lineTo(180, 90 + Math.sin(now / 700) * 4); y.lineTo(160, 120); y.lineTo(60, 100); y.fill(); requestAnimationFrame(frame) })
 new IntersectionObserver((l, me) => { if (l[0].isIntersecting && l[0].intersectionRatio > .5) { me.disconnect(); setTimeout(() => { const c = canvas(); c.id = 'late'; slot.append(c); here(c, [.2, .5, .2]) }, 3000) } }, { threshold: [.55] }).observe(later)
 </script>
 </html>

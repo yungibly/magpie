@@ -5,6 +5,7 @@ import { bare, shapeOf, sizeText } from '../core/gl-read.js'
 import { sig, join } from '../core/gl-ablate.js'
 import { pairSheet } from '../core/pairs.js'
 import { sheet } from '../core/image.js'
+import { cropOf, cropText } from '../core/crop.js'
 import { resolve, sel } from '../core/handles.js'
 import { atRest } from '../core/scroll.js'
 import { UserError, clip, slug, table } from '../core/util.js'
@@ -109,8 +110,9 @@ async function report(ctx, s, name, { quick, limit, seconds }) {
   if (s.shown.length > 1) { const like = new Map(); for (const q of s.shown) { const k = `${q.tag} ${q.cw}x${q.ch}`; like.set(k, [...(like.get(k) || []), q]) } out.push('', table([['', 'canvas', 'size', 'y', 'draws with', ''], ...[...like.values()].slice(0, 14).map(l => [l.length > 3 ? `${l[0].id}…${l.at(-1).id}` : l.map(q => q.id).join(' '), clip(l[0].tag, 44) + (l.length > 1 ? ` x${l.length}` : ''), `${l[0].cw}x${l[0].ch}`, l.map(q => q.y).slice(0, 2).join(', ') + (l.length > 2 ? '…' : ''), TYPES[l[0].type] || l[0].type, l.some(q => q === c || q.id === c.id) ? 'this one' : l[0].frames ? '' : 'not drawing'])]) + (like.size > 14 ? `\n  +${like.size - 14} more kinds` : '')) }
   if (s.unread || s.never || s.busy || s.lost) return unread(ctx, s, { out, name, put, dir, old, host })
 
+  const frame = r?.base.png || s.held?.png, crop = frame && !(r && bare(r.base)) ? await cropOf(frame, c.see).catch(() => null) : null, edge = cropText(crop)
   if (U) {
-    out.push('', ...nature(s)); const shaders = []
+    out.push('', ...nature(s), ...(edge ? [edge] : [])); const shaders = []
     // Programs by how much of the picture they make; the rest are counted, not listed.
     const lines = [], ranked = [...new Map(U.passes.flatMap(p => [...p.materials.values()].filter(m => m.program).map(m => [m.program, { m, p }]))).values()].map(q => ({ ...q, share: Math.max(...U.passes.flatMap(p => [...p.materials.values()].filter(m => m.program === q.m.program).map(shareOf))) })).sort((a, b) => b.p.full - a.p.full || b.share - a.share), keep = new Set([...ranked.filter(q => !q.p.full).slice(0, 4), ...ranked.filter(q => q.p.full && q.share > 0.0005).slice(0, 3)].map(q => q.m.program))
     let run = null; const flush = () => { if (run) lines.push([run.from === run.to ? run.from : `${run.from}-${run.to}`, run.target, run.what, run.share]); run = null }
@@ -133,6 +135,7 @@ async function report(ctx, s, name, { quick, limit, seconds }) {
     const others = U.programs.size - keep.size; if (others > 0) out.push(`     ${many(others, 'other program')} not saved: they draw little or are near copies.`); save.shaders = shaders
   } else {
     const o = Object.entries(D2.ops), n = o.reduce((m, [, v]) => m + v, 0); out.push('', D2.sequence ? `A picture sequence: ${D2.sequence.frames} images of ${D2.sequence.size} shown one after another. It is film stored as stills; there is no drawing code to learn, only how scroll or time picks the frame.` : D2.ops.drawImage && !D2.ops.fill && !D2.ops.stroke && !D2.ops.fillRect ? 'It only places pictures; there is no drawing code to learn.' : 'Drawn by script, stroke by stroke. There is no shader; what follows is what one frame draws.')
+    if (edge) out.push(edge)
     out.push('', `one frame   ${o.slice(0, 8).map(([k, v]) => `${v} ${k}`).join(', ')}${n ? '' : 'nothing'}`, ...(D2.colours.length ? [`colours     ${D2.colours.slice(0, 6).map(([k, v]) => `${k} x${v}`).join('  ')}${D2.colourCount > 6 ? `  +${D2.colourCount - 6}` : ''}`] : []), ...(D2.widths.length ? [`lines       ${D2.widths.map(w => w[0]).join(', ')} wide`] : []), ...(D2.alphaCount > 1 ? [`opacity     ${D2.alphaCount} values, such as ${D2.alphas.map(a => a[0]).join(', ')}`] : []), ...(D2.modes.some(m => m[0] !== 'source-over') ? [`blending    ${D2.modes.map(m => m[0]).join(', ')}`] : []), ...(D2.fonts.length ? [`lettering   ${D2.fonts.map(f => f[0]).join('; ')}`] : []))
     if (!D2.wiped) out.push('It does not wipe the canvas first, so each frame adds to the last; the pairs show one frame on its own.')
   }
@@ -161,7 +164,7 @@ async function report(ctx, s, name, { quick, limit, seconds }) {
   const pics = [...(save.sheets?.length ? save.sheets : [save.original]), save.time, save.pointer, save.scroll, save.textures].filter(Boolean).map(f => path.join(store.home, 'refs', name, f)); out.push('', ...pics, `${Math.round(seconds)}s. Saved to ${name}.${U ? ' Shader source is its author\'s: read it, then write your own.' : ''}`, quick ? `next: magpie canvas ${ctx.args[0] ?? ''} without --quick, to undo the controls one at a time` : U ? `next: read the saved shader beside the pairs, then write your own version as a move: magpie move new <file>` : 'next: magpie move new <file>')
 
   const strip = u => ({ name: u.name, type: u.type, value: u.value && u.value.length <= 16 ? u.value : undefined, input: u.input || undefined, roles: [...new Set((u.roles || []).map(q => q.role))] })
-  const data = { at: new Date().toISOString(), url: s.url, canvases: found(s), read: c.id, type: c.type, library: s.engine || null, nature: U ? nature(s) : null,
+  const data = { at: new Date().toISOString(), url: s.url, canvases: found(s), read: c.id, type: c.type, library: s.engine || null, nature: U ? nature(s) : null, crop: crop && { seen: c.see, ...crop },
     ...(U && { passes: U.passes.map(p => ({ into: p.screen ? 'screen' : sizeText(p.target), whole: p.full, draws: [...p.materials.values()].map(m => ({ program: m.program, count: m.draws.length, shape: m.shape.text, blend: m.blend, share: m.share ? +shareOf(m).toFixed(4) : null })) })), programs: [...U.programs.values()].map(p => ({ id: p.id, uniforms: p.uniforms.map(strip) })), textures: [...U.textures.values()].map(({ id, w, h, kind, from, url }) => ({ id, w, h, kind, from, url })) }), ...(D2 && { drawing: D2 }), decisions, ...(r && { notPictured: r.more.map(t => ({ title: t.title, to: t.to, distance: +t.quick.toFixed(5), changed: +t.part.toFixed(4) })), noEffect: r.still.map(t => t.title), onlyHides: r.ruined.map(t => ({ title: t.title, to: t.to, how: t.blank.how, flip: t.blank.flip })), notTried: r.left }), leftAlone: (s.idle || []).map(i => ({ name: i.name, why: i.why })), notes: s.notes, noise: r?.floor ? { changed: r.floor.changed, distance: r.floor.distance } : null, matchesSite: s.match ? { changed: s.match.changed, distance: s.match.distance } : null, films: Object.fromEntries(Object.entries(s.films).filter(([, f]) => f).map(([k, f]) => [k, f.list.map(q => ({ at: q.t ?? q.y ?? q.label, changed: q.m?.changed ?? 0 }))])), ...save }
   keep(store, name, s, old, data); ctx.print(out.join('\n').replace(/\n{3,}/g, '\n\n'), { name, ...data, dir })
 }

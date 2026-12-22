@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import sharp from 'sharp'
 import { fileURLToPath } from 'node:url'
 import { size } from '../src/core/image.js'
 import { join, neutral, sig } from '../src/core/gl-ablate.js'
@@ -13,6 +14,7 @@ import { privateBrowser } from '../src/core/browser.js'
 import { Store } from '../src/core/store.js'
 import { seen, shares, study } from '../src/core/gl.js'
 import { reason } from '../src/commands/canvas.js'
+import { cropOf, cropText } from '../src/core/crop.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)), FIX = path.join(ROOT, 'test/fixtures/canvas'), home = mkdtempSync(path.join(tmpdir(), 'magpie-canvas-')), store = new Store(home), at = name => path.join(FIX, name + '.html')
 const run = (...args) => new Promise(done => { const p = spawn(process.execPath, [path.join(ROOT, 'bin/magpie.js'), ...args], { env: { ...process.env, MAGPIE_HOME: home } }); let out = '', err = ''; p.stdout.on('data', d => { out += d }); p.stderr.on('data', d => { err += d }); p.on('close', code => done({ code, out, err })) })
@@ -26,12 +28,24 @@ const jobs = {}
 before(async () => {
   store.write({ name: 'sheet', url: 'https://example.com', decisions: [{ id: 'd1' }], mine: 'keep this' }, 'refs', 'sheet', 'ref.json')
   jobs.sheet = canvas(at('sheet'), '--as', 'sheet'); jobs.sheet.catch(() => {}); await new Promise(r => setTimeout(r, 1500)) // the first one starts the browser
-  Object.assign(jobs, { shut: canvas(at('places'), '--on', '#shut', '--as', 'shut', '--film', 'none'), worker: canvas(at('places'), '--on', '#w', '--as', 'worker', '--film', 'none'), later: canvas(at('places'), '--on', '#later', '--as', 'later', '--quick'), once: canvas(`file://${at('lost')}?once`, '--as', 'once', '--quick'), lost: ask(at('lost'), '--as', 'lost', '--quick') })
+  Object.assign(jobs, { shut: canvas(at('places'), '--on', '#shut', '--as', 'shut', '--film', 'none'), worker: canvas(at('places'), '--on', '#w', '--as', 'worker', '--film', 'none'), later: canvas(at('places'), '--on', '#later', '--as', 'later', '--quick'), slice: canvas(at('places'), '--on', '#slice', '--as', 'slice', '--quick'), once: canvas(`file://${at('lost')}?once`, '--as', 'once', '--quick'), lost: ask(at('lost'), '--as', 'lost', '--quick') })
   Object.assign(jobs, { shelf: canvas(at('shelf'), '--as', 'shelf', '--film', 'none'), twice: canvas(`file://${at('shelf')}?twice`, '--as', 'twice', '--film', 'none'), begins: canvas(`file://${at('shelf')}?dark=22000`, '--as', 'begins', '--film', 'none', '--max', '2'), black: run('canvas', `file://${at('shelf')}?dark=900000`, '--as', 'black', '--film', 'none') })
   jobs.flat = run('open', at('places'), '--as', 'places').then(r => { assert.equal(r.code, 0, r.err); const s = store.read('sessions', 'places', 'session.json').sections.find(q => q.y > 1300 && q.y < 1600); return canvas(s.handle, '--film', 'none') }); jobs.gone = jobs.flat.then(() => run('canvas', 'e9999', '--session', 'places')); jobs.none = run('canvas', at('none')); jobs.wrong = run('canvas', at('places'), '--on', '#nowhere')
   for (const j of Object.values(jobs)) j.catch(() => {})
 })
 after(async () => { await run('close'); rmSync(home, { recursive: true, force: true }) })
+
+// ---------- where the frame cuts a drawing off
+const drawn = (shapes, ground = '#fff') => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="${ground}"/>${shapes}</svg>`)).png().toBuffer()
+test('says which sides cut a drawing off, and where along them', async () => {
+  const ribbon = await cropOf(await drawn('<path d="M160 -10H320L420 80V160Z" fill="#c36"/>')); assert.deepEqual(Object.keys(ribbon.sides), ['top', 'right']); assert.ok(Math.abs(ribbon.sides.top[0][0] - 0.45) < 0.02 && Math.abs(ribbon.sides.top[0][1] - 0.83) < 0.02, JSON.stringify(ribbon)); assert.match(cropText(ribbon), /cuts it off at the top \(4\d-8\d% across\) and the right \(\d+-7\d% down\), so it seems to go on outside\. It stays clear of the bottom and the left/)
+  const free = await cropOf(await drawn('<circle cx="200" cy="100" r="60" fill="#e8b"/>', '#101418')); assert.deepEqual(free.sides, {}); assert.match(cropText(free), /stands free/)
+  const full = await cropOf(await drawn('<defs><linearGradient id="g" y2="1"><stop stop-color="#04f"/><stop offset=".5" stop-color="#fd2"/><stop offset="1" stop-color="#f27"/></linearGradient></defs><rect width="400" height="200" fill="url(#g)"/>')); assert.ok(full.fills); assert.match(cropText(full), /fills its frame/)
+  assert.equal(cropText(await cropOf(await drawn(''))), null, 'an empty picture has nothing to cut'); const twice = await cropOf(await drawn('<path d="M40 -5h60v205h-60zM240 -5h60v205h-60z" fill="#286"/>')); assert.equal(twice.sides.top.length, 2); assert.match(cropText(twice), /the top \(2 places, 10-75% across\)/)
+})
+test('looks at a drawing through the window a visitor sees it in', async () => {
+  const d = await jobs.slice; assert.deepEqual([d.crop.seen.x, d.crop.seen.w, d.crop.seen.h].map(v => +v.toFixed(2)), [0.31, 0.63, 0.75]); assert.deepEqual(Object.keys(d.crop.sides), ['left'], JSON.stringify(d.crop)) // whole on its own canvas, cut by the box around it
+})
 
 // ---------- reading shaders
 const FRAG = `precision highp float;
