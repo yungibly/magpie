@@ -1,6 +1,7 @@
 // Coming back to an open page: same session, same width, held still.
 import { settle, freeze, thaw, resize } from './page.js'
 import { inPage } from './scan.js'
+import { seenBase } from './seen.js'
 import { sleep } from './util.js'
 
 /**
@@ -21,5 +22,5 @@ export async function visit(ctx, { width } = {}) {
 /** Body size, ink, face and base unit to state relationships against. Type may change with the width; the unit is the site's. */
 export async function baseFor(page, session, changed) {
   const known = session.base?.unit ? session.base : null; if (known && !changed) return known
-  const now = await inPage(page, L => L.base(L.tree(document.body))); return known ? { ...now, unit: known.unit } : now
+  const now = await seenBase(page, await inPage(page, L => L.base(L.tree(document.body)))); return known ? { ...now, unit: known.unit } : now
 }

@@ -4,13 +4,16 @@ import { sleep } from './util.js'
 import { thaw, freeze } from './page.js'
 import { hold, revealed, scrollToY, shootView, wake, withoutFloating } from './scroll.js'
 import { compare } from './image.js'
+import { blank, gridOf } from './arrive.js'
 
 const COLOURS = ['#d6246c', '#1d5fd6'], GUTTER = 36, GAP = 10, WIDE = 1600
 const tag = (text, fill, { px = 13, h = 20 } = {}) => { const w = Math.round(text.length * px * 0.62 + 10); return { w, h, svg: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" rx="4" fill="${fill}"/><text x="${w / 2}" y="${h / 2 + px * 0.36}" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="${px}" font-weight="700" fill="#fff">${text}</text></svg>`) } }
 export { tag }
 
 /**
- * @param o {scroll, sections, axis, canvas, width, height, vh}
+ * @param o {scroll, sections, axis, canvas, width, height, vh, given}
+ * given: {handle: png} for sections already photographed, because what they show leaves again when they are out of view.
+ * canvases, again: a section whose canvases (see arrive.js) came out blank is asked for once more with again(handle) -> png or null.
  * Returns {buf, scale, how, unseen:[handle]}. Pages with a fixed canvas, or that hijack scrolling, are
  * photographed by scrolling through them; the rest from one flat capture. Long scroll-driven sections are shown as moments.
  */
@@ -36,9 +39,10 @@ export async function overview(page, o) {
   const small = async buf => { const m = await sharp(buf).metadata(); return sharp(buf).resize({ width: Math.max(1, Math.round(m.width * scale)), kernel: 'lanczos3' }).flatten({ background: '#fff' }).png().toBuffer({ resolveWithObject: true }).then(r => ({ buf: r.data, w: r.info.width, h: r.info.height })) }
 
   const pieces = [] // {buf, w, h, tags, i, k?}
-  if (!byView && segs.some(s => !s.moments)) {
+  for (const [i, s] of segs.entries()) { const b = !s.moments && axis !== 'x' && s.tags.length === 1 && o.given?.[s.tags[0]]; if (b) { pieces.push({ ...(await small(b)), tags: s.tags, i, y: s.y0 }); s.done = true } }
+  if (!byView && segs.some(s => !s.moments && !s.done)) {
     // One viewport at a time, each shrunk at once, laid end to end and then cut where sections start.
-    const flat = segs.filter(s => !s.moments), parts = []
+    const flat = segs.filter(s => !s.moments && !s.done), parts = []
     const shot = async y => {
       const at = Math.round(await scrollToY(page, scroll, y, { dwell: 40 }))
       await wake(page); await hold(page)
@@ -51,12 +55,12 @@ export async function overview(page, o) {
     })
     await scrollToY(page, scroll, 0, { dwell: 60 })
     const long = await sharp({ create: { width: colW, height: Math.max(1, Math.round(H * scale)), channels: 3, background: '#fff' } }).composite(parts).raw().toBuffer({ resolveWithObject: true })
-    for (const [i, s] of segs.entries()) if (!s.moments) {
+    for (const [i, s] of segs.entries()) if (!s.moments && !s.done) {
       const top = Math.round(s.y0 * scale), h = Math.min(long.info.height, Math.round(s.y1 * scale)) - top; if (h < 1) continue
       pieces.push({ buf: await sharp(long.data, { raw: long.info }).extract({ left: 0, top, width: colW, height: h }).png().toBuffer(), w: colW, h, tags: s.tags, i, y: s.y0 })
     }
   }
-  const todo = segs.map((s, i) => ({ s, i })).filter(({ s }) => byView || s.moments)
+  const todo = segs.map((s, i) => ({ s, i })).filter(({ s }) => (byView && !s.done) || s.moments)
   if (todo.length) {
     const stops = [], take = async ({ s, i, k, n }, slow) => {
       if (Date.now() > budget) { if (!k) unseen.push(...s.tags); return }
@@ -89,6 +93,11 @@ export async function overview(page, o) {
     const slow = []; for (const stop of stops.filter(t => !t.k)) await take(stop, slow)
     for (const stop of stops.filter(t => t.k && !slow.includes(t.i)).sort((a, b) => a.k - b.k || a.i - b.i)) await take(stop, slow)
     await scrollToY(page, scroll, 0, { dwell: 400 }); await freeze(page)
+  }
+  for (const p of pieces) {
+    const s = segs[p.i], list = p.k || !p.tags.length || !o.again ? [] : p.tags.flatMap(t => o.canvases?.[t] || []); if (!list.length || Math.abs(p.h - tall(s) * scale) > 4) continue
+    const clip = { x: 0, y: s.y0, width: W, height: tall(s) }, grid = await gridOf(p.buf, clip), dull = list.find(c => blank(grid, clip, c.box, c.words)); if (!dull) continue
+    const b = await o.again(p.tags.at(-1)); if (b && p.tags.length === 1) Object.assign(p, await small(b))
   }
   pieces.sort((a, b) => a.i - b.i || a.y - b.y)
   return { buf: await sheet(pieces, segs, cols, colW), scale: Math.round(scale * 100) / 100, how: byView ? 'scrolled' : 'flat', moments: segs.some(s => s.moments), unseen }

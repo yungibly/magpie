@@ -3,6 +3,7 @@
 import { SHORT, longhands, physical, substitute } from './css.js'
 import { inPage } from './scan.js'
 import { sel } from './handles.js'
+import { look } from './seen.js'
 import { clip, round } from './util.js'
 
 /** Winning declarations with what they still decide: [{...decl, name, sets:[longhand], part:boolean}], lowest first. */
@@ -41,7 +42,11 @@ export async function reasons(page, css, handle, { base, asked = [], all = false
   const hop = (name, from, pseudo) => { if (pseudo) { const d = a.pseudo[pseudo.slice(2)]?.findLast(d => d.prop === name && d.wins.length); if (d) return d.value } for (let i = from; i < scopes.length; i++) if (scopes[i].has(name)) return scopes[i].get(name) }
   const names = [...new Set([...list.map(d => d.value), ...scopes.flatMap(m => [...m.values()])].flatMap(v => v.match(/--[\w-]+/g) || []))]
   const ask = list.map(d => ({ level: d.level, pseudo: d.pseudo, props: [d.name, ...d.sets], sel: d.selector, vars: [...new Set(d.value.match(/--[\w-]+/g) || [])] }))
-  const facts = await inPage(page, readFacts, { s: sel(handle), ask, base })
+  const facts = await inPage(page, readFacts, { s: sel(handle), ask, base }), t = facts.tint
+  if (t && (!asked.length || list.some(d => d.name === 'color'))) {
+    await look(page, [t], { sel: sel(handle) })
+    if (t.seen) { facts.seen = { ink: t.seen, authored: t.ink, why: t.why }; if (/^#\w{6}$/.test(facts.ground.hex)) facts.contrast = contrast(t.seen, facts.ground.hex) }
+  }
   const out = []
   list.forEach((d, i) => {
     const f = facts.asks[i], now = d.part && !d.inherited ? '' : f.now[d.name], sub = f.now[d.sets[0]]
@@ -53,10 +58,14 @@ export async function reasons(page, css, handle, { base, asked = [], all = false
     it.value = tidy(d.name, it.value); it.resolved = tidy(d.name, substitute(d.value, f.vars)); it.relation = relation(it, facts, base, f); if (it.relation && it.authored.includes(it.relation)) it.relation = ''
     it.reset = !asked.length && !all && isReset(it, d, facts)
     if (d.level && it.value === '') return
+    if (facts.seen && d.name === 'color' && !d.pseudo) it.seen = facts.seen
     out.push(it)
   })
-  return { handle, ...facts.self, base, ground: facts.ground, place: facts.place, above: facts.above, skin: facts.skin, core: facts.core, effects: facts.effects, decls: out.filter(d => !d.reset), hidden: out.filter(d => d.reset).length, dead: a.own.filter(d => !d.wins.length && !d.prop.startsWith('--')).length, keyframes: a.keyframes, names: names.length }
+  return { handle, ...facts.self, base, ground: facts.ground, place: facts.place, above: facts.above, skin: facts.skin, core: facts.core, effects: facts.effects, ...(facts.seen && { seen: facts.seen }), decls: out.filter(d => !d.reset), hidden: out.filter(d => d.reset).length, dead: a.own.filter(d => !d.wins.length && !d.prop.startsWith('--')).length, keyframes: a.keyframes, names: names.length }
 }
+
+/** WCAG contrast of two plain colours. */
+const contrast = (a, b) => { const y = h => { const f = i => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(1) + 0.7152 * f(3) + 0.0722 * f(5) + 0.05 }, [p, q] = [y(a), y(b)]; return round(Math.max(p, q) / Math.min(p, q), 1) }
 
 /** Do its own words show here, or are they left to elements further in? */
 const wordy = (L, s) => { const e = document.querySelector(s); if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)) return true; return [...e.childNodes].some(n => n.nodeType === 3 && L.clean(n.data)) || (!!L.clean(e.innerText) && ![...e.querySelectorAll('*')].some(k => !/inline|contents|none/.test(getComputedStyle(k).display) && L.clean(k.innerText))) }
@@ -96,7 +105,7 @@ function relation(d, facts, base, f) {
   if (d.prop === 'font-size') out.push(n === base.body ? 'body size' : `${times(n, base.body)}x body`)
   else if (d.prop === 'line-height') { if (px) out.push(`${times(n, size)} x size`) } else if (d.prop === 'letter-spacing') { if (px && n) out.push(`${round(n / size, 3)}em`) }
   else if (/^(padding|margin|gap|row-gap|column-gap|inset|top|right|bottom|left)/.test(d.prop)) { const v = inU(d.sides || [d.value]); if (v) out.push(v) }
-  else if (d.prop === 'color' && facts.contrast) out.push(`${facts.contrast}:1 on ${facts.ground.hex}`)
+  else if (d.prop === 'color' && !d.pseudo) { if (facts.contrast) out.push(`${facts.contrast}:1 on ${facts.ground.hex}`) }
   else if (/^(max-|min-)?width$/.test(d.prop) && px) { const p = S.parentW; if (d.prop === 'max-width' && S.w < n - 1) out.push(`not reached, is ${S.w}`); else if (S.measure && facts.wordy && d.prop !== 'min-width') out.push(`~${S.measure} characters a line`); else if (p && n < p - 1) out.push(`${Math.round(n / p * 100)}% of parent`); else if (p && Math.abs(n - p) < 1) out.push('all of parent') }
   else if (/^(max-|min-)?height$/.test(d.prop) && px) { const v = inU([d.value]); if (Math.abs(n - facts.vh) < 2) out.push('the whole screen'); else if (v) out.push(v) }
   else if (/radius$/.test(d.prop) && !d.pseudo) { const r = parseFloat(d.value); if (r) { if (r >= Math.min(S.w, S.h) / 2 - 1) out.push(S.w - S.h < 2 && S.h - S.w < 2 ? 'circle' : 'pill'); else if (facts.nest) { const { r: R, gap, handle } = facts.nest; out.push(Math.abs(R - gap - r) < 1.5 ? `concentric with ${handle}: ${R} - ${gap} inset` : `inside ${handle} with ${R}, ${gap} inset`) } } }
@@ -157,11 +166,12 @@ function readFacts(L, { s, ask, base }) {
   // A box that paints nothing may get its looks from a layer stretched over it.
   const paints = k => { const c = getComputedStyle(k); return rgba(c.backgroundColor)[3] > 0.02 || c.backgroundImage !== 'none' || c.boxShadow !== 'none' || (parseFloat(c.borderTopWidth) > 0 && rgba(c.borderTopColor)[3] > 0.02) }
   let skin = ''; if (!paints(e) && r.width > 24 && r.height > 24) for (let l = [...e.children], i = 0; l.length && i < 5 && !skin; i++) { const m = l.filter(k => { const b = k.getBoundingClientRect(); return Math.abs(b.width - r.width) < r.width * 0.04 && Math.abs(b.height - r.height) < r.height * 0.06 }), h = m.find(paints); if (h) skin = tag(h); l = m.flatMap(k => [...k.children]) }
+  const says = k => [...k.childNodes].some(n => n.nodeType === 3 && n.data.trim()), speaker = text && [e, ...e.querySelectorAll('*')].find(k => says(k) && getComputedStyle(k).color === cs.color && k.getClientRects().length)
   const range = document.createRange(); range.selectNodeContents(e); const lh = parseFloat(cs.lineHeight) || px(cs.fontSize) * 1.2, lines = text ? Math.round(range.getBoundingClientRect().height / lh) : 0
   const deepBlocks = [...e.querySelectorAll('*')].some(k => !/inline|contents|none/.test(getComputedStyle(k).display) && L.clean(k.innerText))
   const deep = !L.clean([...e.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join('')) && text ? [...e.querySelectorAll('*')].find(k => [...k.childNodes].some(n => n.nodeType === 3 && n.data.trim()) && getComputedStyle(k).display !== 'none') : null
   return {
-    asks, up: ups.map(p => ({ name: name(p), n: ups.indexOf(p) + 1 })), ground: { hex: ground.hex, by: ground.by }, contrast, effects: [...new Set(effects)].slice(0, 4), nest, skin, core, wordy: !deepBlocks, vh: innerHeight, place, above, pseudo: Object.fromEntries(['before', 'after'].map(p => ['::' + p, getComputedStyle(e, '::' + p).content])),
+    asks, tint: speaker ? L.tint(speaker) : null, up: ups.map(p => ({ name: name(p), n: ups.indexOf(p) + 1 })), ground: { hex: ground.hex, by: ground.by }, contrast, effects: [...new Set(effects)].slice(0, 4), nest, skin, core, wordy: !deepBlocks, vh: innerHeight, place, above, pseudo: Object.fromEntries(['before', 'after'].map(p => ['::' + p, getComputedStyle(e, '::' + p).content])),
     self: { tag: e.tagName.toLowerCase(), text: text.slice(0, 80), w: Math.round(r.width), h: Math.round(r.height), size: px(cs.fontSize), parentW: pr ? Math.round(pr.width - px(pc.paddingLeft) - px(pc.paddingRight)) : 0, position: cs.position, measure: lines > 1 && text.length > 60 ? Math.round(text.length / (lines - 0.4)) : 0, border: Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].map(k => [k.toLowerCase(), parseFloat(cs[`border${k}Width`]) > 0 && cs[`border${k}Style`] !== 'none' && rgba(cs[`border${k}Color`])[3] > 0.01])), outline: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0, moves: cs.transitionDuration.split(',').some(t => parseFloat(t) > 0), animation: cs.animationName, inner: deep && L.clean(deep.innerText).length > text.length * 0.5 && getComputedStyle(deep).cssText !== cs.cssText && ['fontSize', 'fontWeight', 'color', 'fontFamily'].some(k => getComputedStyle(deep)[k] !== cs[k]) ? tag(deep) : '' },
   }
 }

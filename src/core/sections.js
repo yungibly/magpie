@@ -2,6 +2,7 @@
 // and background changes between them. Tag names are only a hint, because real sites nest and split freely.
 import { ATTR } from './handles.js'
 import { inPage } from './scan.js'
+import { seenBase } from './seen.js'
 import { clip } from './util.js'
 
 /**
@@ -12,11 +13,11 @@ import { clip } from './util.js'
  */
 export async function findSections(page) {
   const r = await inPage(page, detect, { ATTR })
-  return { ...r, sections: r.sections.map(s => ({ ...s, label: label(s), note: note(s) })).map(({ facts, ...s }) => s) }
+  return { ...r, base: await seenBase(page, r.base), sections: r.sections.map(s => ({ ...s, label: label(s), note: note(s) })).map(({ facts, ...s }) => s) }
 }
 
 const NAMES = { nav: 'nav', banner: 'announcement', hero: 'hero', logos: 'logos', footer: 'footer', faq: 'faq', quotes: 'quotes', stats: 'stats', pricing: 'pricing', cta: 'call to action', cards: 'cards', carousel: 'carousel', media: 'media', form: 'form', text: 'text', intro: 'intro', canvas: 'canvas', panel: 'panel', band: 'band' }
-const label = s => NAMES[s.kind] + (s.facts.title && !/nav|banner|logos|footer/.test(s.kind) ? ` "${clip(s.facts.title, 44)}"` : '')
+const label = s => NAMES[s.kind] + (s.facts.title && !/nav|banner|footer/.test(s.kind) ? ` "${clip(s.facts.title, 44)}"` : '')
 function note({ kind, facts: f, moments, also }) {
   const out = []
   if (f.titleSize && !/nav|banner|logos|footer/.test(kind)) out.push(`${f.align ? f.align + ' ' : ''}${f.titleSize}px heading`)
@@ -50,10 +51,12 @@ function detect(L, { ATTR }) {
   })
 
   // The menu often floats over the hero, so take it out before cutting the page into bands.
+  // A fixed one stays where the window is, wherever the page has been scrolled to.
+  const pinned = n => { for (let p = n; p; p = p.up) if (p.cs.position === 'fixed') return true; return false }, topOf = n => n.box.y + (pinned(n) ? L.origin.y : 0)
   const menus = []
   walk(root, n => {
     if (menus.length) return false
-    if (n.box.y > 160) return
+    if (topOf(n) > 160) return
     const small = n.box.h >= 24 && n.box.h <= 200 && n.box.w >= vw * 0.3
     const said = /^(HEADER|NAV)$/.test(n.tag) || /navigation|banner/.test(n.e.getAttribute('role') || '') || !!n.e.querySelector('nav')
     if (small && n.links + n.buttons >= 2 && (said || /fixed|sticky|absolute/.test(n.cs.position)) && (n.big?.size || 0) < TITLE * 1.4) { menus.push(n); out.add(n); return false }
@@ -71,8 +74,9 @@ function detect(L, { ATTR }) {
   const isLogos = n => n.imgs >= 4 && n.box.h <= 280 && (n.big?.size || 0) < TITLE && n.chars < 260 && n.buttons < 5 && !/FOOTER/.test(n.tag) && n.area / n.imgs < 30000
   /** Opens with a short line of its own above something bigger, so it does not hang from the heading before it. */
   const labelled = (n, d = 0) => {
-    const ks = kidsOf(n).filter(k => !abs(k)).sort((a, b) => a.ink?.y - b.ink?.y); if (ks.length === 1 && d < 8) return labelled(ks[0], d + 1)
-    const [a, b] = ks; return !!(b && a.ink && b.ink && a.chars > 2 && a.chars < 40 && !a.area && a.ink.h < 60 && a.ink.y + a.ink.h <= b.ink.y && b.ink.h > a.ink.h * 4)
+    // What waits for a scroll reveal has no ink yet, but it has its place.
+    const at = k => k.ink || k.box, ks = parts(n).filter(k => !out.has(k) && !abs(k) && (k.ink || (k.box.h >= 120 && k.kids.length))).sort((a, b) => at(a).y - at(b).y); if (ks.length === 1 && d < 8) return labelled(ks[0], d + 1)
+    const [a, b] = ks; return !!(b && a.ink && a.chars > 2 && a.chars < 40 && !a.area && a.ink.h < 60 && a.ink.y + a.ink.h <= at(b).y + 1 && at(b).h > a.ink.h * 4)
   }
   const inset = n => (n.bg || n.border || n.shadow) && n.box.w < vw * 0.94 && parseFloat(n.cs.borderRadius) > 0
 
@@ -120,6 +124,7 @@ function detect(L, { ATTR }) {
         else if (r.kids.length > 1 && r.kids.length === p.kids.length && Math.abs(r.h - p.h) < r.h * 0.12 && Math.abs(r.main.box.w - p.main.box.w) < 8) start = false // the next row of the same grid
         else if (r.card && p.card && Math.abs(r.h - p.h) < r.h * 0.25) start = false
         else if (bgNew && r.h >= 120) start = !headingOnly || !!r.title
+        else if (r.sem && p.sem && !r.title && gap >= 96 && r.h >= vh * 0.4 && r.size >= base.body * 1.3 && r.size >= g.title * 0.8) start = true // a small heading, but as large as the one before it
         else if (r.title && !g.title) start = g.h >= vh * 0.3 || gap >= 72
         else if (r.title >= g.title * 0.7 && r.title) start = gap >= 88 || (r.sem && gap >= 40) || (!headingOnly && gap >= 56 && r.h >= vh * 0.4)
         else if (r.title) start = !headingOnly && gap >= 88 && (r.sem || r.h >= vh * 0.35)
@@ -191,8 +196,8 @@ function detect(L, { ATTR }) {
   }
   // Nothing in the DOM at all: the page is one drawing.
   if (!bands.some(b => b.els.some(n => n.ink))) { let c = null; walk(root, n => { if (/canvas|video/.test(n.media || '') && !(c && c.area >= n.area)) c = n }); if (c && c.area > vw * vh * 0.4) bands = [{ main: c, els: [c], y: c.box.y, b: c.box.y + c.box.h, canvas: true, drawn: true }] }
-  for (const m of menus) bands.unshift({ main: m, els: [m], y: m.box.y, b: m.box.y + m.box.h, nav: true })
-  bands = bands.filter(b => b.drawn || b.b - b.y >= 20 && b.els.some(n => n.ink || solid(n) && far(n.bg, pageBg) > 14) && b.els.some(n => n.chars > 1 || n.area > 2000 || n.input))
+  for (const m of menus) bands.unshift({ main: m, els: [m], y: topOf(m), b: topOf(m) + m.box.h, nav: true })
+  bands = bands.filter(b => b.drawn || b.nav || b.b - b.y >= 20 && b.els.some(n => n.ink || solid(n) && far(n.bg, pageBg) > 14) && b.els.some(n => n.chars > 1 || n.area > 2000 || n.input))
   if (axis === 'y') bands.sort((a, b) => a.y - b.y || !!b.nav - !!a.nav)
   // A thin leftover belongs to the band above it.
   bands = bands.filter((b, i) => { const p = bands[i - 1]; const thin = b.b - b.y < 90 && !b.nav && i > 1 && p && !p.nav && !b.els.some(n => n.tag === 'FOOTER' || isLogos(n)) && b.els.reduce((a, n) => a + n.chars, 0) < 80; if (thin) { p.els.push(...b.els); p.b = Math.max(p.b, b.b) } return !thin })
@@ -220,6 +225,8 @@ function detect(L, { ATTR }) {
     return best
   }
   const nextSize = i => Math.max(0, ...(bands[i + 1]?.els || []).map(n => n.big?.size || 0)) * 0.9
+  /** Prices side by side, set alike. */
+  const plans = l => { const p = l.filter(n => /^[$€£]\s?\d[\d.,]*/.test(L.clean(n.e.innerText)) && n.big.size >= TITLE * 0.9); return p.some((a, i) => p.some((b, j) => j > i && a.big.size === b.big.size && Math.abs(a.textBox.y - b.textBox.y) < 10 && Math.abs(a.textBox.x - b.textBox.x) > 120)) }
   const describe = (b, i) => {
     const els = b.els, text = els.map(n => n.e.innerText || '').join(' '), chars = els.reduce((a, n) => a + n.chars, 0), h = b.b - b.y
     const links = els.reduce((a, n) => a + n.links, 0), buttons = els.reduce((a, n) => a + n.buttons, 0)
@@ -254,9 +261,10 @@ function detect(L, { ATTR }) {
       : i === lead && (max >= base.body * 1.8 || canvas + video + mediaBox > vw * vh * 0.4) ? 'hero'
       : els.some(isLogos) && !title ? 'logos'
       : /\bfaqs?\b|frequently asked/i.test(title) || q('details') >= 3 || (q('[aria-expanded]') >= 3 && (text.match(/\?/g) || []).length >= 3) ? 'faq'
-      : /^(pricing|plans)\b/i.test(title) || cand.filter(n => /^[$€£]\s?\d[\d.,]*/.test(L.clean(n.e.innerText)) && n.big.size >= TITLE * 0.9).length >= 2 ? 'pricing'
+      : /^(pricing|plans)\b/i.test(title) || plans(cand) && /(\/|\bper )\s?(mo|month|yr|year|annum|user|seat|member|editor)\b|billed (monthly|annually|yearly)/i.test(text) ? 'pricing'
       : numbers >= 3 ? 'stats'
       : q('blockquote') || (text.match(/[“”]/g) || []).length >= 4 || (text.match(/(^|\s)@\w{3,}/g) || []).length >= 4 || /testimonial/i.test(els.map(n => n.e.id + n.e.className).join()) ? 'quotes'
+      : /^(trusted|used|chosen|backed|powering)\b.{0,30}\bby\b|\b(our|selected) (clients|customers|partners)\b/i.test(title) && chars < 260 && h < vh * 1.2 ? 'logos'
       : q('input:not([type=hidden]),textarea') >= 3 ? 'form'
       : rep && rep.off >= 1 && rep.n >= 3 && rep.across > 2 ? 'carousel'
       : title && h < 200 && links + buttons < 3 && Math.round(max) >= nextSize(i) && mediaBox + canvas + video < 5000 && i < bands.length - 1 ? 'intro'
@@ -266,7 +274,7 @@ function detect(L, { ATTR }) {
     const bg = b.canvas ? null : bgOf(els.length === 1 ? els[0] : b.main), solidBg = bg && over(bg, pageBg)
     const cols = !rep && (() => { let r = null; for (const e of els) walk(e, n => { if (r) return false; const ks = parts(n).filter(k => k.ink && !abs(k) && k.box.w >= vw * 0.15 && k.box.h >= 80); if (ks.length === 2 && Math.abs(ks[0].box.y - ks[1].box.y) < ks[0].box.h * 0.5 && ks[0].box.x + ks[0].box.w <= ks[1].box.x + 4) r = `two columns ${Math.round(ks[0].box.w / (ks[0].box.w + ks[1].box.w) * 100)}:${Math.round(ks[1].box.w / (ks[0].box.w + ks[1].box.w) * 100)}` }); return r })()
     const logos = els.reduce((a, n) => a + n.imgs, 0)
-    const media = kind === 'logos' ? `${logos} marks` : [canvas && `${b.canvas && b.main === canvasLayer ? 'fixed ' : ''}canvas`, video && 'video', pics && pics <= 3 && !rep?.media && `${pics} image${pics > 1 ? 's' : ''}`].filter(Boolean).join(' + ')
+    const media = kind === 'logos' ? (logos ? `${logos} marks` : '') : [canvas && `${b.canvas && b.main === canvasLayer ? 'fixed ' : ''}canvas`, video && 'video', pics && pics <= 3 && !rep?.media && `${pics} image${pics > 1 ? 's' : ''}`].filter(Boolean).join(' + ')
     return { kind, facts: { title, titleSize: first ? Math.round(first.big.size) : 0, align, links, position: b.nav && /fixed|sticky/.test(b.main.cs.position) ? b.main.cs.position : '',
       repeat: rep && !/nav|footer|banner/.test(kind) ? `${rep.n} ${rep.card ? 'cards' : rep.media ? 'images' : 'items'}${rep.across > 1 && rep.across < rep.n ? `, ${rep.across} across` : rep.across === rep.n && rep.n > 1 ? ' in a row' : rep.across === 1 ? ' stacked' : ''}${rep.off ? ' (runs off screen)' : ''}` : '',
       columns: cols, media, bg: solidBg && far(solidBg, pageBg) > 6 ? hex(solidBg) : '' }, moments }

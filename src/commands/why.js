@@ -14,6 +14,7 @@ magpie why <handle> --width 390      as it is at another viewport width
 magpie why <handle> --all            include resets and defaults
 
 Reads as  property: as written => value (relationship) @ condition [selector].
+"#41658c on screen (#81b81a, hard-light)" is the colour you see, then the one written and what changed it.
 A line without [selector] comes from the same rule as the line above it. "u" is the page's base
 unit. "from e12" marks a value inherited from that ancestor.`,
   flags: { bool: ['all'], alias: { w: 'width' } },
@@ -41,14 +42,17 @@ function line(d, { where = true } = {}) {
   const same = squash(d.resolved) === squash(d.value), a = clip(d.authored, 110), plain = squash(d.authored) === squash(d.value) || (/^#|^rgb|^[a-z]+$/i.test(d.authored) && same && !/var\(/.test(d.authored) && /^#/.test(d.value))
   const chain = d.tokens.length > 1 ? `${a} -> ${d.tokens.slice(1).join(' -> ')}` : a
   const value = !d.value || plain ? '' : ` => ${clip(d.value, 110)}`
-  return `${plain && d.value ? clip(d.value, 110) : chain}${value}${d.relation ? ` (${d.relation})` : ''}${d.important ? ' !important' : ''}${d.conditions.length ? ` @ ${d.conditions.join(', ')}` : ''}${where ? `  [${source(d)}]` : ''}`
+  // What is seen comes first, so that nobody copies the colour a blend mode starts from.
+  const says = `${plain && d.value ? clip(d.value, 110) : chain}${value}`
+  return `${d.seen ? `${d.seen.ink} on screen (${says}, ${d.seen.why}${d.relation ? `; ${d.relation}` : ''})` : `${says}${d.relation ? ` (${d.relation})` : ''}`}${d.important ? ' !important' : ''}${d.conditions.length ? ` @ ${d.conditions.join(', ')}` : ''}${where ? `  [${source(d)}]` : ''}`
 }
-const squash = v => String(v ?? '').toLowerCase().replace(/\s+/g, '').replace(/["']/g, '').replace(/\b0(px|%|s)\b/g, '0').replace(/\b0\./g, '.')
+const squash = v => String(v ?? '').toLowerCase().replace(/#([\da-f])([\da-f])([\da-f])(?![\da-f])/g, '#$1$1$2$2$3$3').replace(/\s+/g, '').replace(/["']/g, '').replace(/\b0(px|%|s)\b/g, '0').replace(/\b0\./g, '.')
 const source = d => `${d.origin === 'inline' ? 'inline style, usually set by script' : clip(d.selector, 56)}${d.from ? `, from ${d.from.name}, ${d.from.n} up` : ''}`
 const label = d => (d.sets && !d.from && d.sets.length < 4 && d.sets.length ? `${d.prop} (${d.sets.map(s => s.replace(/^(margin|padding|border|background|font|grid|flex)-/, '').replace(/-(radius)$/, '')).join(', ')})` : d.prop)
 
 function one(r, W, asked) {
   const out = [`${r.handle} <${r.tag}>${r.text ? ` "${clip(r.text, 56)}"` : ''}  ${r.w}x${r.h}, at ${W} wide`]
+  if (r.seen && !r.decls.some(d => d.seen)) out.push(`its text is ${r.seen.ink} on screen (${r.seen.authored}, ${r.seen.why})`)
   if (!asked.length) { out.push(...placed(r)); if (r.ground.by) out.push(`stands on ${r.ground.hex}, painted by ${r.ground.by}`); for (const e of r.effects) out.push(e); if (r.core && !r.decls.some(d => /space|surface|layout/.test(d.facet))) out.push(`a bare wrapper; the box that fills it is ${r.core}: magpie why ${r.core}`); else if (r.skin) out.push(`paints nothing itself; its surface is ${r.skin}, a layer inside of the same size: magpie why ${r.skin}`) }
   for (const p of ['', '::before', '::after', '::marker', '::placeholder', '::first-letter', '::first-line']) {
     const list = r.decls.filter(d => d.pseudo === p); if (!list.length) continue

@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>What the eye gets</title>
+<style>
+  * { margin: 0; box-sizing: border-box } body { font: 16px/1.5 Arial, sans-serif; color: #222; background: #fff } a { color: inherit }
+  .hero { position: relative; padding: 80px 100px 60px } .hero h1 { font-size: 48px; line-height: 1.1; width: 800px; color: #81b81a }
+  .hero h1 + h1 { position: absolute; top: 80px; left: 100px; color: rgb(0 14 255 / .5); mix-blend-mode: hard-light }
+  .body { padding: 60px 100px } .body h2 { font-size: 32px } .body p { width: 640px; margin-top: 20px }
+  .faded { opacity: .5; color: #000 } .thin { font-size: 13px; font-weight: 300; opacity: .6; color: #0b1f3a } .plain { color: #c00000 }
+  .veil { position: relative; width: 640px; color: #c00000 } .veil i { position: absolute; inset: 0; background: rgb(255 255 255 / .5) }
+  .flip { margin-top: 900px; background: #0b1f3a; padding: 60px 100px } .flip p { color: #fff; mix-blend-mode: difference; font-size: 20px }
+  .held { opacity: 0 } .same { filter: brightness(1) }
+</style>
+<div class="hero"><h1>Words laid twice over one another</h1><h1 aria-hidden="true">Words laid twice over one another</h1></div>
+<div class="body"><h2>Five ways to change a colour</h2>
+  <p class="plain">Nothing comes between this sentence and the reader, so it keeps the red it was given.</p>
+  <p class="faded">This sentence is black in the stylesheet, and a middle grey to everybody who reads the page.</p>
+  <p class="thin">Small light lettering never reaches its full colour at normal size, so it has to be enlarged first.</p>
+  <div class="veil"><p>A pale layer lies over this sentence and washes the red out of it.</p><i></i></div>
+  <p class="same">A filter that does nothing is not worth a word, and this sentence has one of those on it.</p>
+  <p class="held">This sentence is waiting for a scroll reveal, which is not a decision about its colour.</p></div>
+<div class="flip"><p>White that is subtracted from the navy behind it, which leaves a pale yellow.</p></div>

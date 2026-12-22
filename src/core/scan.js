@@ -80,14 +80,16 @@ function lib() {
         }
         if ((tag === 'INPUT' && e.type !== 'hidden') || tag === 'TEXTAREA' || tag === 'SELECT') { n.input = true; n.ink = shown }
       }
+      let laid = null
       const sr = window.__mp?.shadow ? window.__mp.shadow(e) : e.shadowRoot
       for (const c of sr ? sr.children : tag === 'SLOT' ? (e.assignedElements().length ? e.assignedElements() : e.children) : e.children) {
         const k = visit(c, inside, n); if (!k) continue
         n.kids.push(k)
         n.chars += k.chars; n.count += k.count; n.area += k.area; n.links += k.links; n.buttons += k.buttons; n.imgs += k.imgs
         if (k.big && (!n.big || k.big.size > n.big.size * 1.02)) n.big = k.big
-        if (k.ink && !(backdrop(k, n))) n.ink = join(n.ink, k.ink)
+        if (k.ink && backdrop(k, n)) { if (k.big) laid = join(laid, k.ink) } else if (k.ink) n.ink = join(n.ink, k.ink)
       }
+      n.ink ||= laid // a layer with words over nothing else is the content itself
       // A visible surface counts as content; side guides and full-bleed bands do not.
       if ((n.shadow || n.bgImage || (n.bg && n.bg[3] > 0.03) || (n.border && n.border.filter(Boolean).length > 2)) && shown.w < vw * 0.92 && shown.h > 3 && shown.w > 3 && !(up && !n.shadow && shown.h > vh * 1.2 && shown.w > vw * 0.8)) n.ink = join(n.ink, shown)
       return n
@@ -114,17 +116,43 @@ function lib() {
   const letters = raw => { const l = (raw || '').split('\n'), one = l.filter(x => x.length <= 1).length; if (l.length < 5 || one < l.length * 0.8) return raw; const c = l.map(x => x || ' '); const twice = c.length % 2 === 0 && c.filter((x, i) => i % 2 && x === c[i - 1]).length > c.length * 0.4 || c.filter(x => x !== ' ').every((x, i, a) => a[i ^ 1] === x); if (!twice) return c.join(''); let out = ''; for (let i = 0; i < c.length; i++) { out += c[i]; if (c[i] !== ' ' && c[i + 1] === c[i]) i++ } return out }
   const phraseText = e => { let b = phrase(e); if (clean(e.textContent).length < 3) for (let p = e.parentElement, z = getComputedStyle(e).fontSize; p && p !== document.body && clean(p.textContent).length < 160 && getComputedStyle(p).fontSize === z; p = p.parentElement) b = p; const t = clean(letters(b.innerText)) || clean(b.textContent), l = clean(b.getAttribute('aria-label')); return /^(\S )+\S?$/.test(t) && l ? l : /^(?:(\S)\1 ?){2,}$/.test(t) ? t.replace(/(\S)\1 ?/g, '$1') : t }
 
-  /** Main reading size, colour, typeface and page background. */
+  // What stands between the authored colour of a text and the screen, from its ancestors down. An element that is not there yet does not count.
+  const ways = new Map()
+  const through = e => {
+    if (!e || e === document.documentElement) return { o: 1, why: [] }; const known = ways.get(e); if (known) return known
+    const up = through(e.parentElement || e.getRootNode().host), c = getComputedStyle(e), why = [...up.why]
+    if (c.mixBlendMode !== 'normal') why.push(c.mixBlendMode); const f = c.filter.match(/(brightness|contrast|grayscale|hue-rotate|invert|saturate|sepia|opacity)\([^)]*\)/g); if (f) why.push(f.join(' '))
+    const v = { o: up.o * +c.opacity, why }; ways.set(e, v); return v
+  }
+  let veils = null
+  const covering = (e, r) => {
+    veils ||= [...document.querySelectorAll('body *')].map(v => {
+      const c = getComputedStyle(v), blend = c.mixBlendMode !== 'normal' && c.mixBlendMode, a = rgba(c.backgroundColor)[3]
+      if (!blend && !(/absolute/.test(c.position) && (a > 0.03 && a < 0.97 || /gradient/.test(c.backgroundImage) && c.webkitBackgroundClip !== 'text')) || c.visibility !== 'visible' || c.position === 'fixed') return null
+      const b = v.getBoundingClientRect(); return b.width * b.height > 100 && through(v).o > 0.03 ? { v, b, why: blend || 'a layer over it', blend } : null
+    }).filter(Boolean)
+    return veils.filter(({ v, b, blend }) => !v.contains(e) && !e.contains(v) && Math.min(b.right, r.right) - Math.max(b.left, r.left) > r.width * 0.6 && Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top) > r.height * 0.6 && (blend || e.compareDocumentPosition(v) & 4)).map(x => x.why)
+  }
+  /** {ink, why, on, box} when something may change the colour of the element's own text; seen.js looks at the pixels to find out. Null otherwise. */
+  const tint = e => {
+    const { o, why } = through(e); if (o < 0.05) return null
+    const line = [...e.childNodes].filter(n => n.nodeType === 3 && n.data.trim()).flatMap(n => { range.selectNodeContents(n); return [...range.getClientRects()] }).sort((a, b) => b.width - a.width)[0]; if (!line || line.width < 2) return null
+    const all = [...new Set([...(o < 0.985 ? [`opacity ${Math.round(o * 100)}%`] : []), ...why, ...covering(e, line)])]; if (!all.length) return null
+    let on = ''; for (let p = e; p && !on; p = p.parentElement) { const b = rgba(getComputedStyle(p).backgroundColor); if (b[3] > 0.5) on = hex(b) }
+    return { ink: hex(getComputedStyle(e).color), why: all.slice(0, 2).join(', '), on, box: box(line) }
+  }
+
+  /** Main reading size, colour, typeface and page background. When something changes that colour on the way to the screen, `tint` says what. */
   const base = root => {
     const steps = []; walk(root, n => { for (const p of ['paddingTop', 'paddingBottom', 'paddingLeft', 'marginTop', 'marginBottom', 'rowGap', 'columnGap']) { const v = parseFloat(n.cs[p]); if (v >= 4 && v <= 200) steps.push(v) } })
     const fits = u => steps.filter(v => Math.abs(v / u - Math.round(v / u)) * u < 0.3).length / (steps.length || 1)
-    const sizes = new Map(), inks = new Map(), faces = new Map(), feats = new Map(), add = (m, k, v) => m.set(k, (m.get(k) || 0) + v), top = m => [...m].sort((a, b) => b[1] - a[1])[0]?.[0]
-    walk(root, n => { if (!n.own) return; const s = parseFloat(n.cs.fontSize), w = n.own.length; if (s >= 13 && s <= 22 && n.own.length > 24) add(sizes, s, w); add(inks, hex(n.cs.color), w); add(faces, n.cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), w); add(feats, n.cs.fontFeatureSettings !== 'normal' ? n.cs.fontFeatureSettings : n.cs.fontVariantNumeric !== 'normal' ? n.cs.fontVariantNumeric : '', w) })
+    const sizes = new Map(), inks = new Map(), tinted = new Map(), faces = new Map(), feats = new Map(), add = (m, k, v) => m.set(k, (m.get(k) || 0) + v), top = m => [...m].sort((a, b) => b[1] - a[1])[0]?.[0]
+    walk(root, n => { if (!n.own) return; const s = parseFloat(n.cs.fontSize), w = n.own.length; if (s >= 13 && s <= 22 && n.own.length > 24) add(sizes, s, w); const t = tint(n.e), k = hex(n.cs.color) + (t ? ' ' + t.why : ''); add(inks, k, w); if (t && !(tinted.get(k)?.box.w > t.box.w)) tinted.set(k, t); add(faces, n.cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), w); add(feats, n.cs.fontFeatureSettings !== 'normal' ? n.cs.fontFeatureSettings : n.cs.fontVariantNumeric !== 'normal' ? n.cs.fontVariantNumeric : '', w) })
     let bg = [255, 255, 255, 1]
     for (const e of [document.documentElement, document.body]) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3] > 0) bg = over(c, bg) }
     // A full-bleed wrapper usually repaints the body.
     let n = root; for (let i = 0; i < 8 && n; i++) { if (n.bg && n.box.w >= vw * 0.95 && n.box.h >= root.box.h * 0.8) bg = over(n.bg, bg); n = parts(n).find(k => k.box.h >= root.box.h * 0.8 && k.box.w >= vw * 0.95) }
-    return { body: top(sizes) || 16, ink: top(inks) || '#000000', face: top(faces) || '', bg: hex(bg), features: top(feats) || '', unit: fits(8) >= 0.45 ? 8 : fits(10) >= 0.6 ? 10 : fits(6) > 0.7 && fits(4) < 0.6 ? 6 : 4 }
+    const k = top(inks); return { body: top(sizes) || 16, ink: k?.split(' ')[0] || '#000000', ...(tinted.has(k) && { tint: tinted.get(k) }), face: top(faces) || '', bg: hex(bg), features: top(feats) || '', unit: fits(8) >= 0.45 ? 8 : fits(10) >= 0.6 ? 10 : fits(6) > 0.7 && fits(4) < 0.6 ? 6 : 4 }
   }
   /** Colour actually behind a node: nearest painted ancestor or earlier full-size layer. */
   const behind = (n, page = [255, 255, 255, 1]) => {
@@ -135,5 +163,5 @@ function lib() {
     }
     return c[3] < 0.98 ? over(c, page) : c
   }
-  return { vw, vh, origin, anchor, how, rgba, hex, over, far, box, cut, join, tree, parts, walk, backdrop, clean, phrase, phraseText, base, behind }
+  return { vw, vh, origin, anchor, how, rgba, hex, over, far, box, cut, join, tree, parts, walk, backdrop, clean, phrase, phraseText, tint, base, behind }
 }
