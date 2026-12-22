@@ -22,7 +22,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm i --no-save playwright@1.63.0
-      - run: npx playwright install --with-deps chromium
+      # Without --with-deps: these machines have Chrome, so its libraries are there, and the font server is sometimes very slow.
+      - run: npx playwright install chromium
       - run: |
           fail=0
           for i in 1 2 3 4 5; do npm test > out.txt 2>&1 && echo "run $i ok" || { fail=1; echo "run $i FAILED"; grep -A25 '^not ok' out.txt; }; done
