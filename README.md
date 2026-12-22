@@ -84,6 +84,16 @@ magpie find "a menu gets lost on the panel" --sheet
 
 **Your taste matters most.** When you save something, say why you liked it (`--note "it feels like a printed ticket"`). Your reason stays with the move, helps it come up first when an agent searches, and is meant to outrank anything the tool measures.
 
+## Does it lead to better pages?
+
+Not in our tests so far.
+
+- **Twenty pages** from four briefs, ranked by six agents who did not know which was which. Pages made without any reference came out best. Moves did no better than clean code.
+- **Three homepages** from one brief, shown unlabelled to one person: from the brief alone, with screenshots of an admired site, and with those plus its type scale, spacing and colours as magpie measured them. The one from the brief alone was picked.
+- **Three animated ribbons**, compared the same way: all three looked good, and only the one from the brief alone had a convincing end to its cloth.
+
+These tests are small, and one model built everything. But they point the same way: an agent that can already design does not get better by being handed references. Use magpie to find out how a page does something, which of its styles matter and what happens without them. That is worth knowing, for you and for your agent. It is not a shortcut to a better design.
+
 ## What it will not do
 
 - **Judge beauty.** magpie measures how much a decision changes, never whether the result is better. That takes eyes, yours or your agent's.
