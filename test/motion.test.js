@@ -17,7 +17,7 @@ describe('in the browser', { concurrency: 4 }, () => {
     // A move may fall into one long frame. That has to be said, with the frame that hid it.
     const unseen = (data.load.missed || []).filter(m => m.withinMs > 100), s = unseen.find(m => m.element.includes('springy')) ? null : one('springy'); if (s && s.easing.certainty !== 'unsure') { const [, k, d] = s.easing.name.match(/stiffness ([\d.]+), damping ([\d.]+)/) || assert.fail(`the spring was read as ${s.easing.name}`); near(+k, 170, 12, 'stiffness'); near(+d, 26, 2, 'damping') }
     const canvas = n => data.undecodable.canvases.find(c => c.element.includes(n)); assert.equal(canvas('moving').moving, true, text); assert.equal(canvas('still').moving, false, text); assert.match(text, /canvas#moving 200x100  moving/); if (pointer) assert.match(text, /canvas#moving .*read what it draws with: magpie canvas e\d+/)
-    const loops = JSON.stringify(data.load.loops); assert.match(loops, /one turn every (3\.9[6-9]|4(\.0[0-4])?)s/, loops); assert.ok(data.load.loops.some(l => l.durationMs === 20000))
+    const loops = JSON.stringify(data.load.loops); assert.match(loops, /one turn every (3\.9[6-9]|4(\.0[0-4])?)s/, `${loops}\n${text}`); assert.ok(data.load.loops.some(l => l.durationMs === 20000))
     assert.ok(existsSync(data.films[0].file)); assert.ok((await size(data.films[0].file)).width <= 1600)
   }))
   test('motion waits for a loading screen to leave, and names the canvas behind the section', () => on('loader', {}, async p => {

@@ -26,5 +26,5 @@ jobs:
       - run: npx playwright install chromium
       - run: |
           fail=0
-          for i in 1 2 3 4 5; do npm test > out.txt 2>&1 && echo "run $i ok" || { fail=1; echo "run $i FAILED"; grep -A25 '^not ok' out.txt; }; done
+          for i in 1 2 3 4 5; do npm test > out.txt 2>&1 && echo "run $i ok" || { fail=1; echo "run $i FAILED"; grep -A25 -E '^ *not ok' out.txt; }; done
           exit $fail

@@ -72,3 +72,12 @@ test('frames are counted once, however often recording starts and stops between 
   const [real, counted] = await p.page.evaluate(async () => { const R = window.__mpRec; for (let i = 0; i < 5; i++) { R.start(); R.stop() } R.start(); let n = 0; await new Promise(r => { const f = () => ++n < 20 ? window.__mp.raf(f) : r(); window.__mp.raf(f) }); return [n, R.drawn()] })
   assert.ok(Math.abs(counted - real) <= 1, `${counted} counted, ${real} drawn`)
 }))
+test('a wheel recorded for less than one turn never stops, even where one frame was noted late, right before the next', () => {
+  const facts = { 0: { h: 'e1', path: 'body>i', name: 'i.box', tag: 'i', text: '', order: 0, ix: 0, sib: 1, box: [0, 0, 50, 50], inView: true } }, ticks = Array.from({ length: 85 }, (_, i) => 100 + i * 33.4)
+  const read = (value, late) => { const frames = ticks.map((t, i) => i === late ? ticks[i + 1] + 1 : t + 2); return recipe({ t0: 100, frames, ticks, anims: [], classes: [], texts: [], tweens: [], scrolls: [[100, 0]], io: [], facts, dropped: 0, vh: 900, series: [{ el: 0, p: { transform: frames.map((f, i) => [f, value(ticks[i]), 0]) } }] }) }
+  for (const late of [-1, 10, 30, 60, 75]) {
+    const wheel = read(t => `rotate(${(t * 0.09 % 360).toFixed(2)}deg)`, late); assert.deepEqual([wheel.loops.length, wheel.once.length], [1, 0], `with frame ${late} noted late`); near(wheel.loops[0].loop.period, 4000, 15, 'one turn')
+    // What is about to come to rest is still told from it.
+    const rest = read(t => `translateY(${(100 * (1 - (t - 100) / 3200) ** 4).toFixed(3)}px)`, late); assert.deepEqual([rest.loops.length, rest.once.length], [0, 1], `slowing down, with frame ${late} noted late`); assert.equal(certainty(rest.once[0]), 'unsure')
+  }
+})

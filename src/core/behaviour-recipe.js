@@ -178,7 +178,7 @@ export function recipe(dump) {
       if (rests.length > 2 && !p0.whole) { const u = p0.unit, q = v => `${tidy(v)}${v ? u : ''}`, lo = Math.min(...all), hi = Math.max(...all); scrubbed.push({ ...scrub(p0, pts, dump, F[p0.el], near), loose: true, moves: [{ prop: p0.prop, css: p0.css, from: q(lo), to: q(hi), n: [lo, hi] }] }); continue }
     }
     for (const p of list) {
-      if (p.t1 - p.t0 > Math.max(1800, span * 0.55) && p.open && !settling(p.pts) || list.length > 5) { if (!loops.some(l => l.key === `${p.el}|${p.prop}`)) loops.push({ el: p.el, els: [p.el], key: `${p.el}|${p.prop}`, moves: [], source: p.gsap ? 'script (GSAP)' : 'script', loop: describeLoop(p, onTicks), box: p.box }); continue }
+      if (p.t1 - p.t0 > Math.max(1800, span * 0.55) && p.open && !settling(onTicks(p.pts)) || list.length > 5) { if (!loops.some(l => l.key === `${p.el}|${p.prop}`)) loops.push({ el: p.el, els: [p.el], key: `${p.el}|${p.prop}`, moves: [], source: p.gsap ? 'script (GSAP)' : 'script', loop: describeLoop(p, onTicks), box: p.box }); continue }
       if (p.pts.length >= 3) parts.push(p)
       // Two values are a plain jump, unless the one frame between them took so long that a whole move fits into it.
       else if (p.t1 - p.t0 > 100) missed.push({ el: p.el, prop: p.prop, css: p.css, from: p.from, to: p.to, within: p.t1 - p.t0, bare: p.bare })
@@ -264,10 +264,14 @@ function placed(pts) {
   const reach = Math.max(...pts.map(x => x.v)) - Math.min(...pts.map(x => x.v))
   return pts.length > 3 && pts.slice(1).some(x => Math.abs(x.y - pts[0].y) < 60 && Math.abs(x.v - pts[0].v) > reach * 0.3) ? pts.slice(1) : pts
 }
-/** Going one way and by now much slower than it was: about to come to rest, however long it has taken. */
+/**
+ * Going one way and by now much slower than it was: about to come to rest, however long it has taken. Speeds are compared over equal
+ * stretches of time. From one frame to the next they say little: two frames noted close together look like a burst of speed.
+ */
 function settling(pts) {
-  const way = Math.sign(pts.at(-1).v - pts[0].v), v = pts.slice(1).map((q, i) => (q.v - pts[i].v) / Math.max(1, q.t - pts[i].t) * way), n = Math.max(1, v.length >> 3), mean = l => l.reduce((a, x) => a + x, 0) / l.length
-  return v.length > 6 && v.every(x => x >= 0) && mean(v.slice(-n)) < Math.max(...v.map((_, i) => mean(v.slice(i, i + n)))) * 0.3
+  const q = pts.slice(1), way = Math.sign(pts.at(-1).v - pts[0].v), t0 = q[0].t, step = (q.at(-1).t - t0) / 8; if (q.length < 7 || !step || q.some((x, i) => i && (x.v - q[i - 1].v) * way < 0)) return false
+  const at = t => { const i = Math.max(1, q.findIndex(x => x.t >= t - 1e-6)), a = q[i - 1], b = q[i]; return b.t > a.t ? a.v + (b.v - a.v) * Math.min(1, (t - a.t) / (b.t - a.t)) : b.v }
+  const run = Array.from({ length: 8 }, (_, i) => (at(t0 + step * (i + 1)) - at(t0 + step * i)) * way); return run[7] < Math.max(...run) * 0.3
 }
 /** Ties a value to scroll position, stated relative to the element and the viewport. */
 function scrub(p, pts, dump, f, near) {
