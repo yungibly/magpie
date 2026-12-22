@@ -1,0 +1,145 @@
+// Runs inside pages: the live one while capturing, and the draft's iframes while pruning and checking.
+// Everything lives in one function because it is sent across as source text.
+export const PROPS = `align-content align-items align-self animation-delay animation-direction animation-duration animation-iteration-count animation-name animation-timing-function appearance aspect-ratio
+backdrop-filter background-attachment background-blend-mode background-clip background-color background-image background-origin background-position-x background-position-y background-repeat background-size
+border-bottom-color border-bottom-left-radius border-bottom-right-radius border-bottom-style border-bottom-width border-collapse border-image-source border-left-color border-left-style border-left-width
+border-right-color border-right-style border-right-width border-spacing border-top-color border-top-left-radius border-top-right-radius border-top-style border-top-width bottom box-shadow box-sizing
+clear clip-path color column-count column-gap column-width container-name container-type content corner-shape direction display fill fill-opacity filter flex-basis flex-direction flex-grow flex-shrink flex-wrap float
+font-family font-feature-settings font-kerning font-optical-sizing font-size font-stretch font-style font-variant-caps font-variant-ligatures font-variant-numeric font-variation-settings font-weight
+grid-auto-columns grid-auto-flow grid-auto-rows grid-column-end grid-column-start grid-row-end grid-row-start grid-template-areas grid-template-columns grid-template-rows
+height hyphens inset isolation justify-content justify-items justify-self left letter-spacing line-height list-style-position list-style-type margin-bottom margin-left margin-right margin-top
+mask-clip mask-composite mask-image mask-position-x mask-position-y mask-repeat mask-size max-height max-width min-height min-width mix-blend-mode object-fit object-position opacity order
+outline-color outline-offset outline-style outline-width overflow-wrap overflow-x overflow-y padding-bottom padding-left padding-right padding-top perspective perspective-origin position right rotate row-gap scale
+stroke stroke-width tab-size text-align text-decoration-color text-decoration-line text-decoration-style text-decoration-thickness text-indent text-overflow text-shadow text-transform text-underline-offset text-wrap-mode text-wrap-style
+top transform transform-origin transform-style translate vertical-align visibility white-space-collapse width word-break word-spacing writing-mode z-index zoom
+-webkit-box-orient -webkit-font-smoothing -webkit-line-clamp -webkit-text-fill-color -webkit-text-stroke-color -webkit-text-stroke-width`.split(/\s+/)
+
+export const INHERITED = `border-collapse border-spacing color direction fill fill-opacity font-family font-feature-settings font-kerning font-optical-sizing font-size font-stretch font-style font-variant-caps font-variant-ligatures
+font-variant-numeric font-variation-settings font-weight hyphens letter-spacing line-height list-style-position list-style-type overflow-wrap stroke stroke-width tab-size text-align text-indent text-shadow text-transform text-wrap-mode
+text-wrap-style visibility white-space-collapse word-break word-spacing writing-mode -webkit-font-smoothing -webkit-text-fill-color -webkit-text-stroke-color -webkit-text-stroke-width cursor pointer-events text-rendering text-wrap white-space
+font font-variant list-style font-synthesis text-size-adjust quotes text-underline-position font-palette text-underline-offset`.split(/\s+/)
+
+export function pageLib(PROPS) {
+  const REPLACED = new Set(['IMG', 'VIDEO', 'CANVAS', 'IFRAME', 'INPUT', 'TEXTAREA', 'SELECT', 'OBJECT', 'EMBED', 'svg', 'PROGRESS', 'METER'])
+  const SKIP = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'TITLE', 'HEAD', 'BASE'])
+  const PSEUDO = ['::before', '::after']
+  const ids = new WeakMap(), els = []
+  const idOf = el => { let i = ids.get(el); if (i === undefined) { i = el.dataset?.n !== undefined && el.ownerDocument !== document ? (isNaN(+el.dataset.n) ? el.dataset.n : +el.dataset.n) : els.length; ids.set(el, i); els[i] = el } return i }
+  const kidsOf = el => {
+    if (REPLACED.has(el.tagName)) return []
+    const src = el.shadowRoot ? el.shadowRoot.childNodes : el.tagName === 'SLOT' && el.assignedNodes().length ? el.assignedNodes({ flatten: true }) : el.childNodes
+    return [...src].filter(k => k.nodeType === 3 || (k.nodeType === 1 && !SKIP.has(k.tagName)))
+  }
+  const parentOf = el => el.assignedSlot || el.parentElement || (el.getRootNode() instanceof ShadowRoot ? el.getRootNode().host : null)
+  const r1 = n => Math.round(n * 100) / 100
+  const textRect = (node, O) => {
+    const R = node.ownerDocument.createRange(); R.selectNodeContents(node)
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, lines = 0, last = -1e9, from, to
+    for (const r of R.getClientRects()) { if (!r.width && !r.height) continue
+      if (r.top > last + 1.5) { lines++; last = Math.max(last, r.top + r.height * 0.5) }
+      x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom); from ??= r.left; to = r.right }
+    // The box of a paragraph hides where its first line starts and its last line ends, so those are kept too.
+    return lines ? [r1(x0 - O.x), r1(y0 - O.y), r1(x1 - x0), r1(y1 - y0), lines, r1(from - O.x), r1(to - O.x)] : null
+  }
+  // Unrendered elements report 0,0 of the viewport, which would seem to move as the page scrolls.
+  const rectOf = (el, O) => { const r = el.getBoundingClientRect(); return !r.width && !r.height && !r.left && !r.top ? [0, 0, 0, 0] : [r1(r.left - O.x), r1(r.top - O.y), r1(r.width), r1(r.height)] }
+
+  /** Everything we need to know about a subtree at the current width. Strings are pooled to keep the payload small. */
+  function snap(root, { attrs = true, ancestors = false, props = PROPS } = {}) {
+    const view = root.ownerDocument.defaultView, pool = [], at = new Map()
+    const s = v => { let i = at.get(v); if (i === undefined) { i = pool.length; pool.push(v); at.set(v, i) } return i }
+    const read = c => props.map(p => s(c.getPropertyValue(p)))
+    const b = root.getBoundingClientRect(), O = { x: b.left, y: b.top }, nodes = []
+    const visit = (el, isAnc) => {
+      const id = idOf(el), cs = view.getComputedStyle(el), n = { id, tag: el.tagName, svg: el.namespaceURI === 'http://www.w3.org/2000/svg', rect: rectOf(el, O), cs: read(cs) }
+      if (attrs) { n.attrs = {}; for (const a of el.attributes) if (!/^on|^data-(mp|n$)/.test(a.name)) n.attrs[a.name] = a.value.length > 4000 && a.name !== 'style' ? '' : a.value }
+      if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') n.scroll = [el.scrollWidth, el.clientWidth, el.scrollHeight, el.clientHeight]
+      if (el.tagName === 'IMG') { n.src = el.currentSrc || el.src; n.natural = [el.naturalWidth, el.naturalHeight] }
+      if (el.tagName === 'VIDEO') { n.src = el.currentSrc; n.poster = el.poster }
+      if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') n.value = el.value
+      if (el.shadowRoot) n.shadow = true
+      const host = el.getRootNode().host; if (host) n.scope = idOf(host)
+      for (const p of PSEUDO) { const c = view.getComputedStyle(el, p); if (c.content !== 'none' && c.content !== 'normal') (n.pseudo ??= {})[p] = read(c) }
+      nodes.push(n)
+      if (isAnc) return
+      n.kids = []
+      for (const k of kidsOf(el)) {
+        if (k.nodeType === 1) { n.kids.push(idOf(k)); visit(k) }
+        else { const v = k.nodeValue; if (/[^ \t\n\r\f]/.test(v)) n.kids.push({ text: v, r: textRect(k, O) }); else if (v) n.kids.push({ text: v, r: null }) }
+      }
+    }
+    visit(root)
+    const up = []
+    if (ancestors) for (let e = parentOf(root); e; e = parentOf(e)) { up.push(idOf(e)); visit(e, true) }
+    return { width: view.innerWidth, vh: view.innerHeight, root: idOf(root), up, size: [r1(b.width), r1(b.height)], left: r1(b.left), pool, nodes }
+  }
+
+  /** A quick fingerprint of the layout and look, to tell whether two moments show the same thing. */
+  function measure(root) {
+    const b = root.getBoundingClientRect(), O = { x: b.left, y: b.top }, out = []
+    const visit = e => { const c = getComputedStyle(e); out.push([idOf(e), ...rectOf(e, O), [c.opacity, c.color, c.backgroundColor, c.transform, c.visibility].join()]); for (const k of kidsOf(e)) if (k.nodeType === 1) visit(k) }
+    visit(root); return out
+  }
+
+  /** Which of our elements each selector hits. Unknown selectors are skipped, as the browser would. */
+  function match(root, selectors, up = []) {
+    const out = [], anc = up.map(i => els[i]), scopes = [root.getRootNode()]
+    const seek = e => { if (e.shadowRoot) scopes.push(e.shadowRoot); for (const k of e.querySelectorAll('*')) if (k.shadowRoot) seek(k), k.shadowRoot.querySelectorAll('*').forEach(x => x.shadowRoot && seek(x)) }; seek(root)
+    const known = e => ids.has(e)
+    selectors.forEach((q, i) => { try {
+      const hit = []
+      for (const sc of scopes) for (const e of sc === scopes[0] ? root.querySelectorAll(q) : sc.querySelectorAll(q)) if (known(e)) hit.push(ids.get(e))
+      for (const e of [root, ...anc]) if (e.matches(q)) hit.push(ids.get(e))
+      if (hit.length) out.push([i, hit])
+    } catch {} })
+    return out
+  }
+
+  /** Values of custom properties per element, only where they differ from the parent. */
+  function vars(list, names) {
+    const out = [], seen = new Map()
+    for (const id of list) { const c = getComputedStyle(els[id]), p = seen.get(parentOf(els[id])), mine = {}, diff = {}
+      for (const n of names) { const v = c.getPropertyValue(n).trim(); mine[n] = v; if (!p || p[n] !== v) diff[n] = v }
+      seen.set(els[id], mine); if (Object.keys(diff).length) out.push([id, diff]) }
+    return out
+  }
+
+  /** Puts running motion into a repeatable state: endless loops at their first frame, everything else at its end. */
+  function rest(doc) {
+    for (const a of doc.getAnimations()) try {
+      const t = a.effect?.getComputedTiming()
+      if (t && t.iterations === Infinity) { a.pause(); a.currentTime = 0 } else a.finish()
+    } catch {}
+  }
+
+  /** A standalone copy of an inline svg: styles that came from the page's CSS are written onto the shapes. */
+  function svgSource(svg) {
+    const copy = svg.cloneNode(true), A = [svg, ...svg.querySelectorAll('*')], B = [copy, ...copy.querySelectorAll('*')], defs = []
+    const P = { fill: 'rgb(0, 0, 0)', stroke: 'none', 'stroke-width': '1px', 'stroke-linecap': 'butt', 'stroke-linejoin': 'miter', 'stroke-dasharray': 'none', 'stroke-dashoffset': '0px', opacity: '1', 'fill-opacity': '1', 'stroke-opacity': '1', 'fill-rule': 'nonzero', 'clip-rule': 'nonzero', 'stop-color': 'rgb(0, 0, 0)', 'stop-opacity': '1', transform: 'none', 'mix-blend-mode': 'normal', filter: 'none', mask: 'none', 'clip-path': 'none', display: 'inline', visibility: 'visible', 'font-size': '', 'font-family': '', 'font-weight': '', 'text-anchor': 'start' }
+    const INH = new Set(['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'fill-opacity', 'stroke-opacity', 'fill-rule', 'clip-rule', 'visibility', 'font-size', 'font-family', 'font-weight', 'text-anchor'])
+    A.forEach((e, i) => {
+      const c = getComputedStyle(e), t = B[i], up = i ? getComputedStyle(e.parentElement || svg) : null
+      for (const a of [...t.attributes]) if (/^(class|style|data-|on|aria-|role|tabindex|focusable|xmlns:xlink|xml:space|version)/.test(a.name)) t.removeAttribute(a.name); else if (/var\(/.test(a.value) && a.name in P) t.setAttribute(a.name, c.getPropertyValue(a.name))
+      if (!i) return
+      if (c.display === 'none' && !e.closest('defs,symbol,clipPath,mask,linearGradient,radialGradient,pattern,filter')) { t.setAttribute('display', 'none'); return }
+      for (const p in P) {
+        if (/^font|^text-anchor/.test(p) && !e.closest('text')) continue
+        if (/^stop-/.test(p) && e.tagName !== 'stop') continue
+        if (e.tagName === 'stop' && !/^stop-/.test(p)) continue
+        const v = c.getPropertyValue(p), base = INH.has(p) ? up.getPropertyValue(p) : P[p]
+        const own = e.getAttribute(p)
+        if (own !== null) { const probe = own.trim(); if (/^url|currentcolor|inherit|var\(/i.test(probe) || !/^(fill|stroke|stop-color|opacity)$/.test(p)) continue }
+        else if (v === base || p === 'display') continue
+        // currentColor must stay live, or icons stop following their text colour.
+        t.setAttribute(p, /^(fill|stroke)$/.test(p) && v === c.color && e.matches('*') && !own ? 'currentColor' : v)
+      }
+      if (e.tagName === 'use') { const h = e.getAttribute('href') || e.getAttribute('xlink:href') || ''; if (h[0] === '#') { const d = document.getElementById(h.slice(1)); if (d && !svg.contains(d)) defs.push(d.outerHTML) } else if (h) defs.push('external ' + h) }
+    })
+    // References such as fill="url(#g)" that live elsewhere in the document.
+    for (const m of copy.outerHTML.matchAll(/url\(["']?#([^"')]+)/g)) { const d = document.getElementById(m[1]); if (d && !svg.contains(d) && !defs.includes(d.outerHTML)) defs.push(d.outerHTML) }
+    const rootStyle = getComputedStyle(svg)
+    return { html: copy.outerHTML, defs, animated: !!svg.querySelector('animate,animateTransform,animateMotion') || (svg.getAnimations?.({ subtree: true }).length > 0), color: rootStyle.color }
+  }
+  return { els, ids, idOf, snap, measure, match, vars, rest, svgSource, parentOf, kidsOf, textRect, rectOf, REPLACED }
+}
+export const LIB_SOURCE = `(${pageLib})(${JSON.stringify(PROPS)})`

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>A section that never stops moving</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { font: 16px/1.5 sans-serif; background: #fff }
+  section { padding: 60px; height: 500px }
+  h2 { font-size: 60px; font-weight: 300 }
+  #drift { width: 300px; height: 160px; background: #123; margin-top: 20px }
+</style>
+<section data-ref-root>
+  <h2>Nothing here stands still</h2>
+  <div id="drift"></div>
+</section>
+<script>
+  let n = 0
+  ;(function tick() { document.getElementById('drift').style.marginLeft = (n++ * 37) % 700 + 'px'; requestAnimationFrame(tick) })()
+</script>
+</html>
