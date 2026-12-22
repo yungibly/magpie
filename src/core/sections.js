@@ -189,6 +189,8 @@ function detect(L, { ATTR }) {
     let main = null; walk(root, n => { if (main || out.has(n)) return false; if (n.box.y >= y - vh * 0.6 && n.box.y + n.box.h <= end + vh * 0.6 && n.box.h >= (end - y) * 0.7) { main = n; return false } })
     if (main) bands.splice(bands.indexOf(b) + 1, 0, { main, els: [main], y, b: end, canvas: true, drawn: true })
   }
+  // Nothing in the DOM at all: the page is one drawing.
+  if (!bands.some(b => b.els.some(n => n.ink))) { let c = null; walk(root, n => { if (/canvas|video/.test(n.media || '') && !(c && c.area >= n.area)) c = n }); if (c && c.area > vw * vh * 0.4) bands = [{ main: c, els: [c], y: c.box.y, b: c.box.y + c.box.h, canvas: true, drawn: true }] }
   for (const m of menus) bands.unshift({ main: m, els: [m], y: m.box.y, b: m.box.y + m.box.h, nav: true })
   bands = bands.filter(b => b.drawn || b.b - b.y >= 20 && b.els.some(n => n.ink || solid(n) && far(n.bg, pageBg) > 14) && b.els.some(n => n.chars > 1 || n.area > 2000 || n.input))
   if (axis === 'y') bands.sort((a, b) => a.y - b.y || !!b.nav - !!a.nav)
@@ -247,7 +249,7 @@ function detect(L, { ATTR }) {
     const footerish = i > bands.length * 0.6 && !bands.some(z => z.els.some(n => n.tag === 'FOOTER')) && els.some(n => /(^|[-_ ])(?<!pre[-_ ]?)footer/i.test(`${n.e.id} ${n.e.getAttribute('class') || ''}`))
     const kind = b.nav ? 'nav' : axis === 'x' ? (canvas && share(canvas) > 0.5 && chars < 60 ? 'canvas' : 'panel')
       : b.foot || footerish || els.some(n => n.tag === 'FOOTER') || (last && links >= 8 && h < vh * 1.6 && bands.length > 2) || els.length === 1 && els[0].kids.some(k => k.tag === 'FOOTER' && k.box.h > h * 0.7) ? 'footer'
-      : b.canvas ? (i <= lead ? 'hero' : 'canvas')
+      : b.canvas ? (i <= lead && bands.length > 1 ? 'hero' : 'canvas')
       : h < 90 && i < lead ? 'banner'
       : i === lead && (max >= base.body * 1.8 || canvas + video + mediaBox > vw * vh * 0.4) ? 'hero'
       : els.some(isLogos) && !title ? 'logos'
@@ -264,18 +266,20 @@ function detect(L, { ATTR }) {
     const bg = b.canvas ? null : bgOf(els.length === 1 ? els[0] : b.main), solidBg = bg && over(bg, pageBg)
     const cols = !rep && (() => { let r = null; for (const e of els) walk(e, n => { if (r) return false; const ks = parts(n).filter(k => k.ink && !abs(k) && k.box.w >= vw * 0.15 && k.box.h >= 80); if (ks.length === 2 && Math.abs(ks[0].box.y - ks[1].box.y) < ks[0].box.h * 0.5 && ks[0].box.x + ks[0].box.w <= ks[1].box.x + 4) r = `two columns ${Math.round(ks[0].box.w / (ks[0].box.w + ks[1].box.w) * 100)}:${Math.round(ks[1].box.w / (ks[0].box.w + ks[1].box.w) * 100)}` }); return r })()
     const logos = els.reduce((a, n) => a + n.imgs, 0)
-    const media = kind === 'logos' ? `${logos} marks` : [canvas && `${b.canvas ? 'fixed ' : ''}canvas`, video && 'video', pics && pics <= 3 && !rep?.media && `${pics} image${pics > 1 ? 's' : ''}`].filter(Boolean).join(' + ')
+    const media = kind === 'logos' ? `${logos} marks` : [canvas && `${b.canvas && b.main === canvasLayer ? 'fixed ' : ''}canvas`, video && 'video', pics && pics <= 3 && !rep?.media && `${pics} image${pics > 1 ? 's' : ''}`].filter(Boolean).join(' + ')
     return { kind, facts: { title, titleSize: first ? Math.round(first.big.size) : 0, align, links, position: b.nav && /fixed|sticky/.test(b.main.cs.position) ? b.main.cs.position : '',
       repeat: rep && !/nav|footer|banner/.test(kind) ? `${rep.n} ${rep.card ? 'cards' : rep.media ? 'images' : 'items'}${rep.across > 1 && rep.across < rep.n ? `, ${rep.across} across` : rep.across === rep.n && rep.n > 1 ? ' in a row' : rep.across === 1 ? ' stacked' : ''}${rep.off ? ' (runs off screen)' : ''}` : '',
       columns: cols, media, bg: solidBg && far(solidBg, pageBg) > 6 ? hex(solidBg) : '' }, moments }
   }
+  // Handles must be reachable from the document: for something inside a shadow root, its host, or the first box around it with a size.
+  const host = e => { while (e.getRootNode() !== document) { e = e.getRootNode().host; while (e.getBoundingClientRect().height < 20 && e.parentElement && e.parentElement !== document.body) e = e.parentElement } return e }
   const sections = bands.slice(0, 60).map((b, i) => {
-    const handle = 's' + (i + 1); b.main.e.setAttribute(ATTR, handle)
+    const handle = 's' + (i + 1); host(b.main.e).setAttribute(ATTR, handle)
     const d = describe(b, i)
     return { handle, y: Math.round(b.y), height: Math.round(b.b - b.y), ...(b.x !== undefined && { x: Math.round(b.x), width: Math.round(b.main.full.w) }), kind: d.kind, facts: d.facts, ...(d.moments && { moments: d.moments }), alsoEls: b.els.filter(n => n !== b.main) }
   })
   let n = Math.max(window.__mpN || 0, 0, ...[...document.querySelectorAll(`[${ATTR}^="e"]`)].map(x => +x.getAttribute(ATTR).slice(1) || 0))
-  for (const s of sections) { s.also = s.alsoEls.filter(k => k.box.h >= s.height * 0.12 || k.big?.size >= TITLE).map(k => { if (!k.e.hasAttribute(ATTR)) k.e.setAttribute(ATTR, 'e' + ++n); return k.e.getAttribute(ATTR) }); delete s.alsoEls; if (!s.also.length) delete s.also }
+  for (const s of sections) { s.also = s.alsoEls.filter(k => k.box.h >= s.height * 0.12 || k.big?.size >= TITLE).map(k => { const e = host(k.e); if (!e.hasAttribute(ATTR)) e.setAttribute(ATTR, 'e' + ++n); return e.getAttribute(ATTR) }); delete s.alsoEls; if (!s.also.length) delete s.also }
   window.__mpN = n
 
   // How much of what is seen has no CSS behind it.

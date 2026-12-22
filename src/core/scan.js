@@ -80,7 +80,8 @@ function lib() {
         }
         if ((tag === 'INPUT' && e.type !== 'hidden') || tag === 'TEXTAREA' || tag === 'SELECT') { n.input = true; n.ink = shown }
       }
-      for (const c of e.shadowRoot ? e.shadowRoot.children : tag === 'SLOT' ? (e.assignedElements().length ? e.assignedElements() : e.children) : e.children) {
+      const sr = window.__mp?.shadow ? window.__mp.shadow(e) : e.shadowRoot
+      for (const c of sr ? sr.children : tag === 'SLOT' ? (e.assignedElements().length ? e.assignedElements() : e.children) : e.children) {
         const k = visit(c, inside, n); if (!k) continue
         n.kids.push(k)
         n.chars += k.chars; n.count += k.count; n.area += k.area; n.links += k.links; n.buttons += k.buttons; n.imgs += k.imgs

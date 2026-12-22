@@ -175,7 +175,7 @@ export async function wake(page) {
   // Until all have arrived, or nothing has moved for a while: then the rest were never going to.
   await live(page, async () => {
     let last = '', same = 0
-    for (const t0 = Date.now(); Date.now() - t0 < 5000 && same < 4;) { await calm(page); const now = await page.evaluate(() => window.__mpKnown.waiting.map(e => +(+getComputedStyle(e).opacity).toFixed(2)).join()); if (now.split(',').every(v => +v > 0.99)) break; same = now === last ? same + 1 : 0; last = now }
+    for (const t0 = Date.now(); Date.now() - t0 < 5000 && same < 4;) { await calm(page, { limit: 600 }); const now = await page.evaluate(() => window.__mpKnown.waiting.map(e => +(+getComputedStyle(e).opacity).toFixed(2)).join()); if (now.split(',').every(v => +v > 0.99)) break; same = now === last ? same + 1 : 0; last = now }
   })
   await page.evaluate(() => {
     const k = window.__mpKnown
@@ -210,7 +210,7 @@ export async function shootBox(page, scroll, box, { dwell = 60, wake: rouse = fa
   const go = y => scrollToY(page, scroll, height <= vh ? Y - (vh - height) / 2 : Y + y, { dwell })
   const shoot = async () => {
     // Let everything arrive first, then photograph it all in one held state, so colours that follow the scroll cannot change mid-picture.
-    if (rouse) { let woke = 0; for (let y = 0; y < height; y += vh) { await go(y); woke += await wake(page) } if (woke) { await go(Math.max(0, (height - vh) / 2)); await live(page, () => calm(page, { atLeast: 300 })) } }
+    if (rouse) { let woke = 0; for (let y = 0; y < height; y += vh) { await go(y); woke += await wake(page) } if (woke) { await go(Math.max(0, (height - vh) / 2)); await live(page, () => calm(page, { atLeast: 300, limit: 2000 })) } }
     for (let y = 0; y < height;) {
       const at = Math.round(await go(y)); await hold(page)
       const top = Y + y - at, h = Math.min(vh - top, height - y); if (top < 0 || h < 1) break

@@ -39,15 +39,16 @@ export async function warm(page, { step = 0.7, max = 40, dwell = 180 } = {}) {
  *             'keep': as a visitor would see it, including a menu crossing it (repeated in every piece of a tall one).
  *   wake      true (default): if parts are still waiting for a scroll reveal, let the page run until they have arrived.
  *             false: photograph the page exactly as it is held now.
+ *   also      selectors of siblings to include, for a section that has no wrapper of its own (session.sections[].also).
  */
-export async function shootElement(page, selector, { pad = 0, maxHeight = 4000, floating = 'hide', wake = true } = {}) {
+export async function shootElement(page, selector, { pad = 0, maxHeight = 4000, floating = 'hide', wake = true, also = [] } = {}) {
   const scroll = await scrollerOf(page), back = await position(page)
   const shoot = async () => {
-    const box = await inPage(page, (L, [s, pad, mh]) => {
+    const box = await inPage(page, (L, [s, pad, mh, also]) => {
       const e = document.querySelector(s); if (!e) return null
-      const r = L.box(e.getBoundingClientRect()), x = Math.max(0, r.x - pad), y = Math.max(0, r.y - pad)
+      const r = also.map(k => document.querySelector(k)).filter(Boolean).reduce((a, k) => L.join(a, L.box(k.getBoundingClientRect())), L.box(e.getBoundingClientRect())), x = Math.max(0, r.x - pad), y = Math.max(0, r.y - pad)
       return { x, y, w: Math.min(document.documentElement.clientWidth - x, r.w + pad * 2), h: Math.min(mh, r.h + pad * 2) }
-    }, [selector, pad, maxHeight])
+    }, [selector, pad, maxHeight, also])
     return !box || box.w < 1 || box.h < 1 ? null : shootBox(page, scroll, box, { wake })
   }
   try { return await (floating === 'hide' ? withoutFloating(page, selector, shoot) : shoot()) } finally { await scrollToY(page, scroll, back, { dwell: 60 }) }
