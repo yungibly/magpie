@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>Wheel</title><style>*{margin:0;box-sizing:border-box}html,body{height:100%;overflow:hidden}#c{position:fixed;inset:0;z-index:-1}#track{position:absolute;inset:0 0 auto;will-change:transform}#track>div{height:100vh;padding:200px 80px;font:64px/1.1 Arial}</style>
+<canvas id="c"></canvas><div id="track"><div>Opening shot</div><div>Middle shot</div><div style="height:300vh"></div><div>Closing shot</div></div>
+<script>
+// Scrolling as scripted sites do it: each wheel event is clamped, and the content eases after a target.
+let to=0,at=0;const t=document.getElementById('track');addEventListener('wheel',e=>{e.preventDefault();to=Math.max(0,Math.min(t.offsetHeight-innerHeight,to+Math.max(-120,Math.min(120,e.deltaY))))},{passive:false})
+const tick=()=>{at+=(to-at)*.08;t.style.transform=`translate3d(0,${-at}px,0)`;requestAnimationFrame(tick)};tick()
+const c=document.getElementById('c');c.width=innerWidth;c.height=innerHeight;const x=c.getContext('2d');x.fillStyle='#e9eefc';x.fillRect(0,0,c.width,c.height)
+</script>

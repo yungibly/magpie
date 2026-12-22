@@ -59,3 +59,11 @@ export async function compare(a, b, { threshold = 0.04, heat = false } = {}) {
   return { changed: changed / n, distance: sum / n, structure: blocks ? ss / blocks : 1, box: x1 < 0 ? null : { x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 },
     ...(map && { heat: await sharp(map, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer() }) }
 }
+
+/** The one flat colour along the left and right edges, as hex, or null when they are not mostly one colour. */
+export async function edgeColour(buf, { strip = 6, share = 0.6 } = {}) {
+  const { width, height } = await size(buf); if (width < strip * 4) return null
+  const side = left => sharp(buf).extract({ left, top: 0, width: strip, height }).removeAlpha().raw().toBuffer(), px = Buffer.concat([await side(0), await side(width - strip)]), n = new Map()
+  for (let i = 0; i < px.length; i += 3) { const k = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2]; n.set(k, (n.get(k) || 0) + 1) }
+  const [k, c] = [...n].sort((a, b) => b[1] - a[1])[0]; return c / (px.length / 3) >= share ? '#' + k.toString(16).padStart(6, '0') : null
+}

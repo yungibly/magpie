@@ -2,14 +2,15 @@
 // requestAnimationFrame (GSAP, WebGL) and timers (carousels), which CSS-only pausing misses.
 export const PAGE_RUNTIME = `(() => {
   if (window.__mp) return
-  const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window)
-  const si = window.setInterval.bind(window)
-  let frozen = false, held = new Map(), n = 1e9
-  window.requestAnimationFrame = cb => {
-    if (frozen) { const id = ++n; held.set(id, cb); return id }
-    return raf(t => { if (frozen) held.set(++n, cb); else cb(t) })
-  }
-  window.cancelAnimationFrame = id => { held.delete(id); caf(id) }
+  const raf = window.requestAnimationFrame.bind(window), si = window.setInterval.bind(window)
+  // Every frame callback waits in our own queue, so it can be held back while frozen and run early by skip().
+  let frozen = false, queue = new Map(), due = null, asked = false, n = 1e9, ahead = 0
+  const run = t => { due = queue; queue = new Map(); for (const [id, cb] of due) { due.delete(id); try { cb(t + ahead) } catch (e) { window.reportError ? reportError(e) : console.error(e) } } due = null }
+  const ask = () => { if (!asked && !frozen) { asked = true; raf(t => { asked = false; if (!frozen) run(t) }) } }
+  window.requestAnimationFrame = cb => { if (typeof cb !== 'function') return raf(cb); queue.set(++n, cb); ask(); return n }
+  window.cancelAnimationFrame = id => { queue.delete(id); due?.delete(id) }
+  const clock = performance.now.bind(performance), date = Date.now.bind(Date)
+  performance.now = () => clock() + ahead; Date.now = () => Math.round(date() + ahead)
   window.setInterval = (fn, ms, ...a) => si((...x) => { if (!frozen) typeof fn === 'function' ? fn(...x) : (0, eval)(fn) }, ms, ...a)
   // A frozen page must not answer to anything but its own clock being let go: timer chains started earlier, scroll
   // handlers and intersection observers all wait for thaw. Timers set while frozen still run, so our own waits work.
@@ -35,10 +36,18 @@ export const PAGE_RUNTIME = `(() => {
       for (const [c, s] of sized) Object.assign(c, s); sized.clear()
       for (const a of paused) try { a.play() } catch {} ; paused.clear()
       for (const v of document.querySelectorAll('video')) if (v.__mpPaused) { v.play().catch(() => {}); delete v.__mpPaused }
-      const h = [...held.values()]; held.clear(); for (const cb of h) window.requestAnimationFrame(cb)
+      if (queue.size) ask()
       // Frozen again before its turn came (a busy page, a short thaw): wait for the next thaw instead of slipping through.
       const later = (key, go) => st(() => { if (frozen) late.set(key, go); else go() }, 0)
-      const due = [...late, ...seen.splice(0).map(go => [Symbol(), go])]; late.clear(); for (const [key, go] of due) later(key, go)
+      const back = [...late, ...seen.splice(0).map(go => [Symbol(), go])]; late.clear(); for (const [key, go] of back) later(key, go)
       window.dispatchEvent(new Event('scroll')) },
+    // Fast-forward: runs the page's frame loop for that much of its own time without drawing, so that a heavy
+    // WebGL page that manages three frames a second here still finishes its easing. Returns how far it got.
+    skip(ms, cap = 1200) {
+      if (frozen || !queue.size) return 0
+      const t0 = clock(), was = [], none = () => {}
+      for (const p of [window.WebGLRenderingContext, window.WebGL2RenderingContext].map(c => c?.prototype).filter(Boolean)) for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements', 'clear']) if (Object.hasOwn(p, k)) { was.push([p, k, p[k]]); p[k] = none }
+      let far = 0; try { while (far < ms && queue.size && clock() - t0 < cap) { ahead += 50 / 3; far += 50 / 3; run(clock()) } } finally { for (const [p, k, f] of was) p[k] = f }
+      return far },
   } })
 })()`

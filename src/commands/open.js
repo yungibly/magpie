@@ -1,0 +1,100 @@
+import { writeFileSync, rmSync, existsSync, statSync } from 'node:fs'
+import path from 'node:path'
+import { settle, freeze, resize } from '../core/page.js'
+import { targetId } from '../core/browser.js'
+import { clearOverlays, waitForLoader } from '../core/overlays.js'
+import { findScroller, warmThrough } from '../core/scroll.js'
+import { findSections } from '../core/sections.js'
+import { overview } from '../core/overview.js'
+import { size } from '../core/image.js'
+import { UserError, clip, slug, table } from '../core/util.js'
+
+export default {
+  name: 'open', group: 'explore', summary: 'Open a page, find its sections, and photograph the whole of it on one sheet',
+  usage: `magpie open <url> [--as name] [--width 1440] [--height 900]
+magpie open                 list open sessions
+magpie open <name>          make that session the current one
+
+Sections get handles s1..sn that every other command accepts. The page stays open between commands.
+Opening the same address or name again reloads it in place.`,
+  flags: {},
+  async run(ctx) {
+    const [target] = ctx.args, { store } = ctx
+    if (!target) return list(ctx)
+    const known = store.list('sessions')
+    if (known.includes(target) && !ctx.flags.width && !ctx.flags.as) {
+      const s = store.session(target); const page = await (await ctx.browser()).page(s).catch(() => null)
+      if (page) { store.saveSession(s); return report(ctx, s, `now current: ${s.name}`) }
+      return visitUrl(ctx, s.url, s.name, s.viewport)
+    }
+    return visitUrl(ctx, address(target), ctx.flags.as && slug(ctx.flags.as))
+  },
+}
+
+function address(t) {
+  const u = /^(https?|file|data|about):/i.test(t) ? t : /^(localhost|127\.|\[::1\])/.test(t) ? 'http://' + t : existsSync(t) && statSync(t).isFile() ? 'file://' + path.resolve(t) : 'https://' + t
+  try { return new URL(u).href } catch { throw new UserError(`"${t}" is not an address I can open. Try: magpie open https://example.com`) }
+}
+const nameFor = url => { const u = new URL(url); return u.protocol === 'file:' ? slug(path.basename(u.pathname).replace(/\.\w+$/, '')) : slug(u.hostname.replace(/^www\./, '').replace(/\.(com|org|net|co|io|app|dev|studio|me|inc)$/, '') + (u.pathname.length > 1 ? '-' + u.pathname : '')) || 'page' }
+
+async function list(ctx) {
+  const { store } = ctx, names = store.list('sessions').filter(n => store.read('sessions', n, 'session.json'))
+  if (!names.length) return ctx.print('Nothing is open. Start with: magpie open <url>', { sessions: [] })
+  const current = store.read('current.json')?.session, up = store.read('browser.json')
+  let ids = new Set(); if (up) { const b = await ctx.browser(); for (const p of b.context.pages()) ids.add(await targetId(p)) }
+  const rows = names.map(n => { const s = store.read('sessions', n, 'session.json'); return { name: n, url: s.url, title: s.title, width: s.viewport.width, sections: s.sections.length, live: ids.has(s.targetId), current: n === current } })
+  ctx.print(table([['', 'session', 'width', 'sections', 'address'], ...rows.map(r => [r.current ? '*' : '', r.name, r.width, r.sections, r.url + (r.live ? '' : '  (page closed; open it again to reload)')])], ' ') + '\n* current. Switch with: magpie open <session>', { sessions: rows })
+}
+
+async function visitUrl(ctx, url, name, view = {}) {
+  const { store, flags } = ctx, width = +(flags.width || view.width || 1440), height = +(flags.height || view.height || 900)
+  if (!(width >= 240 && width <= 3000) || !(height >= 300 && height <= 3000)) throw new UserError('--width takes 240 to 3000, --height 300 to 3000.')
+  name ||= nameFor(url)
+  const t0 = Date.now(), tick = what => process.env.MAGPIE_TIME && ctx.note(`${((Date.now() - t0) / 1000).toFixed(1)}s ${what}`)
+  const browser = await ctx.browser(), old = store.read('sessions', name, 'session.json')
+  const reused = old && await browser.page(old).catch(() => null), page = reused || await browser.newPage()
+  const fail = async msg => { if (!reused) await page.close().catch(() => {}); throw new UserError(msg) }
+  page.on('dialog', d => d.dismiss().catch(() => {}))
+  await resize(page, { width, height })
+  let res
+  try { res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 }) } catch (e) {
+    const m = e.message, host = new URL(url).hostname
+    await fail(/ERR_NAME_NOT_RESOLVED/.test(m) ? `No site answers at ${host}. Check the address.` : /Timeout/.test(m) ? `${host} did not answer within 30 seconds.` : /ERR_ABORTED/.test(m) ? `${url} is a download, not a page.` : `${host} could not be opened: ${m.split('\n')[0].replace(/^page\.goto: /, '')}`)
+  }
+  await settle(page, { quiet: 500, limit: 7000 })
+  tick('settled')
+  const status = res?.status() || 200, title = clip(await page.title(), 90)
+  const wall = await page.evaluate(() => /just a moment|attention required|access denied|verify you are human|are you a robot|unusual traffic|enable javascript and cookies/i.test(document.title + ' ' + document.body.innerText.slice(0, 600)) && document.body.innerText.length < 1500)
+  if (wall || status === 403 || status === 429) await fail(`${new URL(url).hostname} refuses automated visits (${wall ? 'it shows a verification page' : 'HTTP ' + status}). magpie does not work around that; pick another reference.`)
+
+  const loader = await waitForLoader(page), cleared = await clearOverlays(page)
+  tick('overlays'); const scroll = await findScroller(page); tick('scroller')
+  await warmThrough(page, scroll); cleared.push(...await clearOverlays(page))
+  await settle(page, { quiet: 300, limit: 2500 }); if (scroll.kind === 'document') scroll.height = await page.evaluate(() => document.documentElement.scrollHeight)
+  await freeze(page); tick('warm')
+  const found = await findSections(page)
+  rmSync(store.dir('sessions', name, 'shots'), { recursive: true, force: true })
+  const file = path.join(store.dir('sessions', name, 'shots'), 'overview.png')
+  const sheet = await overview(page, { scroll, sections: found.sections, axis: found.axis, canvas: found.canvas, width, height: scroll.height, vh: height })
+  tick('photographed'); writeFileSync(file, sheet.buf)
+  const s = store.saveSession({ name, url: page.url(), title, targetId: await targetId(page), viewport: { width, height }, openedAt: new Date().toISOString(),
+    height: scroll.height, scroll, axis: found.axis, base: found.base, canvas: found.canvas, sections: found.sections, overview: { file, ...(await size(sheet.buf)), scale: sheet.scale, moments: sheet.moments, unseen: sheet.unseen },
+    notes: [status >= 400 && `The server answered ${status}.`, loader === 'stuck' && 'A loading screen was still showing after 40 seconds, so what you see may be incomplete.', ...cleared.map(c => `Cleared a ${c.what}${c.said ? ` ("${c.said}…")` : ''}: ${c.how}.`)].filter(Boolean) })
+  return report(ctx, s, reused ? 'reloaded' : '')
+}
+
+export function report(ctx, s, lead) {
+  const x = s.axis === 'x', b = s.base || {}
+  const out = [`${s.name}: ${s.title || 'untitled'}  ${s.url}${lead ? `  (${lead})` : ''}`, `${s.viewport.width} wide, ${s.height} tall. Body text ${b.body}px ${b.face} in ${b.ink} on ${b.bg}.`]
+  const c = s.canvas
+  if (c?.share > 0.6 && c.chars < 200) out.push(`This page is almost entirely drawn on a canvas (${Math.round(c.share * 100)}% of the first screen, ${c.chars} characters of real text). CSS will not explain it; use the pictures.`)
+  else if (c?.share > 0.6) out.push(`A${c.fixed ? ' fixed' : ''} canvas fills ${Math.round(c.share * 100)}% of the first screen. What it draws has no CSS behind it.`)
+  if (s.scroll.kind === 'virtual') out.push('Scrolling is scripted (the wheel moves content by transform), so page y is a position in that content, not window scroll.')
+  if (s.scroll.kind === 'element') out.push('An inner container scrolls, not the document. Page y counts from its top.')
+  if (x) out.push('The page travels sideways: vertical scroll moves panels horizontally.')
+  out.push('', table([['', x ? 'x' : 'y', x ? 'width' : 'height', 'section', ''], ...s.sections.map(q => [q.handle, x ? q.x : q.y, x ? q.width : q.height, q.label, q.note])]))
+  const o = s.overview; out.push('', `overview  ${o.file}  (${o.width}x${o.height}, at ${o.scale} scale${o.moments ? '; grey 1/4 tags are moments of a scroll-driven section' : ''})`)
+  if (o.unseen?.length) out.push(`Not photographed, too slow to scroll to: ${o.unseen.join(' ')}. Use "magpie look <handle>".`)
+  out.push(...(s.notes || []), 'next: magpie look <handle>   |   magpie look <handle> --facts   |   magpie why <handle>')
+  ctx.print(out.join('\n'), s)
+}

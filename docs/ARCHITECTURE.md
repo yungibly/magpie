@@ -29,9 +29,11 @@ captured code shows the cause without the effect. magpie joins them three ways:
 ## Core (src/core, shared; ask before changing a signature)
 - `browser.js`  `connect(store)` -> {context, newPage(), page(session), disconnect()}. One detached Chromium per home; pages persist between commands. `privateBrowser()` for rendering local files.
   Viewport changes made by a command revert when it exits (emulation is per-connection), so set the width you need inside the command. Default is 1440x900 @1x.
-- `page.js`     settle, warm (scroll once for lazy content), freeze/thaw (CSS animations, rAF, timers, video, scroll and intersection callbacks), frames, shootElement(page, selector).
+- `page.js`     settle, warm (scroll once for lazy content), freeze/thaw (CSS animations, rAF, timers, video, scroll and intersection callbacks), frames, resize, shootElement(page, selector).
   **Rule: never pass `fullPage`, or a clip that reaches past the viewport, on a live page.** Chromium resizes the page to 1x1 and back for it, so the picture shows a different layout from the one you measured.
   Use `shootElement` for an element, or `shootBox(page, await scrollerOf(page), {x,y,w,h})` from `scroll.js` for any page box: both scroll one viewport at a time and join the pieces.
+  **Rule: emulated sizes end with the connection.** `setViewportSize` alone is undone when a command disconnects, and a frozen page then lays itself out again. `resize(page, size)` makes a size last; for another width during one command use `visit` and its `leave()`.
+- `visit.js`     visit(ctx, {width}) -> {session, page, width, height, changed, leave}: the session's page at the right size, frozen. Corrects a window that a killed command left at another size. Call `leave()` in a finally.
 - `handles.js`  resolve(page, handleOrSelector) -> handle; sel(handle); tagAll(page, rootSel).
 - `css.js`      openCss(page) -> {nodeId, nodeIds, authored, authoredAll, force, close, cdp}; cascade(); resolveVars(); substitute().
 - `image.js`    compare(a,b,{heat}) -> {changed, distance, structure, box, heat}; sheet(items); crop; fit; size; labelSvg.
