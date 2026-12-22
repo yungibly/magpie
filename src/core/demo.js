@@ -2,7 +2,7 @@
 import sharp from 'sharp'
 import { compare, sheet, size } from './image.js'
 import { legible } from './legible.js'
-import { UserError, clip, round } from './util.js'
+import { UserError, clip, round, steady } from './util.js'
 
 const BLOCK = /<style\b[^>]*\bdata-move\b[^>]*>([\s\S]*?)<\/style>\s*/gi
 const dedent = s => { const n = Math.min(...s.split('\n').filter(l => l.trim()).map(l => /^ */.exec(l)[0].length)); return s.replace(new RegExp(`^ {${n}}`, 'gm'), '') }
@@ -36,7 +36,7 @@ export async function proveDemo(browser, html, { motion = false, only } = {}) {
         if (!ends[0]) out.problems.push('nothing moves with the block present. Motion demos need a CSS animation or transition (put data-move-hover on the element to hover).')
         const times = FRAMES.map(f => Math.round(end * f / 10) * 10)
         for (const [k, p] of [['with', pw], ['without', po]]) {
-          const list = []; for (const t of times) { await p.evaluate(SEEK, t); list.push({ buf: await p.screenshot({ clip: await clipOf(p, width), fullPage: true, scale: 'css' }), label: `${k}, ${t} ms` }) }
+          const list = []; for (const t of times) { await p.evaluate(SEEK, t); list.push({ buf: await steady(async () => p.screenshot({ clip: await clipOf(p, width), fullPage: true, scale: 'css' })), label: `${k}, ${t} ms` }) }
           (frames[width] ??= {})[k] = list
           out.shots[k][width] = await sheet(list, { cols: width > 600 ? 3 : 6 })
         }
@@ -86,7 +86,7 @@ export async function loadDemo(ctx, html, requests = new Set()) {
   const hover = await page.$('[data-move-hover]'); if (hover) await hover.hover()
   return page
 }
-export const photograph = async (p, width) => p.screenshot({ clip: await clipOf(p, width), fullPage: true, animations: 'disabled', scale: 'css' })
+export const photograph = async (p, width) => steady(async () => p.screenshot({ clip: await clipOf(p, width), fullPage: true, animations: 'disabled', scale: 'css' }))
 
 export async function join(bufs, bg = '#d4d4d8') {
   const s = await Promise.all(bufs.map(size)), height = Math.max(...s.map(b => b.height)); let x = 0

@@ -4,7 +4,7 @@ import { ATTR, sel } from './handles.js'
 import { shootBox, scrollToY, position, live } from './scroll.js'
 import { sideways } from './overview.js'
 import { lab, survey, read, decide } from './decisions.js'
-import { UserError } from './util.js'
+import { UserError, steady } from './util.js'
 
 const MAX_HEIGHT = 2600, SIGNALS = ['SIGINT', 'SIGTERM']
 const disturbed = () => { throw new UserError('Something else changed this page while it was being measured. Run one command at a time on a session, then try again.') }
@@ -106,7 +106,7 @@ export async function stage(page, handle, { width = 1440, height = 900, scroll =
   const take = async () => {
     const { clip, top, vh, sx } = last, h = Math.min(MAX_HEIGHT, Math.max(1, Math.round(clip.height))), w = Math.max(1, Math.round(clip.width))
     const png = top >= -1 && top + h <= vh + 1
-      ? Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, captureBeyondViewport: false, clip: { x: Math.round(clip.x + sx), y: Math.round(clip.y), width: w, height: h, scale: 1 } })).data, 'base64')
+      ? Buffer.from((await steady(() => cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, captureBeyondViewport: false, clip: { x: Math.round(clip.x + sx), y: Math.round(clip.y), width: w, height: h, scale: 1 } }))).data, 'base64')
       : await shootBox(page, scroll, { x: clip.x, y: await position(page) + top, w, h }) || disturbed()
     const { data: px, info } = await sharp(png).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true })
     return { png, px, width: info.width, height: info.height, rects: last.rects }

@@ -1,6 +1,7 @@
 // Can the words be read? Judged on what is painted, not on what the CSS says: the page is photographed with its text and again
 // with the text made transparent, so blends, gradients, artwork and covering layers all count.
 import sharp from 'sharp'
+import { steady } from './util.js'
 
 const HIDE = `*,*::before,*::after{-webkit-text-fill-color:transparent!important;-webkit-text-stroke-color:transparent!important;text-shadow:none!important;text-decoration-color:transparent!important;transition:none!important}[data-mp-clip-text]{background-image:none!important}svg text,svg tspan{fill:transparent!important;stroke:transparent!important}`
 const lum = c => { const f = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]) }
@@ -16,7 +17,7 @@ const far = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Mat
 export async function legible(page) {
   const runs = await page.evaluate(WORDS); if (!runs.length) return []
   const cdp = await page.context().newCDPSession(page), { width, height } = page.viewportSize()
-  const shoot = async () => { const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true }); return sharp(Buffer.from(data, 'base64')).removeAlpha().raw().toBuffer({ resolveWithObject: true }) }
+  const shoot = async () => { const { data } = await steady(() => cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true })); return sharp(Buffer.from(data, 'base64')).removeAlpha().raw().toBuffer({ resolveWithObject: true }) }
   const seen = await shoot(); await page.evaluate(css => { const s = document.createElement('style'); s.dataset.mpHide = ''; s.textContent = css; document.documentElement.append(s) }, HIDE)
   const bare = await shoot(); await page.evaluate(() => { document.querySelector('style[data-mp-hide]').remove(); for (const e of document.querySelectorAll('[data-mp-clip-text]')) e.removeAttribute('data-mp-clip-text') }); await cdp.detach().catch(() => {})
   const W = seen.info.width, H = seen.info.height, k = W / width, at = (img, i) => [img.data[i], img.data[i + 1], img.data[i + 2]]

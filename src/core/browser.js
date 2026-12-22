@@ -33,7 +33,7 @@ export async function connect(store) {
     async newPage() { const p = await context.newPage(); await p.addInitScript(PAGE_RUNTIME); return p },
     /** The open page behind a session, matched by DevTools target id. */
     async page(session) {
-      for (const p of context.pages()) if (await targetId(p) === session.targetId) { await p.addInitScript(PAGE_RUNTIME); return p } // init scripts end with the connection that added them
+      for (const p of context.pages()) if (await targetId(p).catch(() => null) === session.targetId) { await p.addInitScript(PAGE_RUNTIME); return p } // a tab may close while we look; init scripts end with the connection that added them
       throw new UserError(`The page for "${session.name}" is gone. Reopen it with: magpie open ${session.url} --as ${session.name}`)
     },
     async disconnect() { try { await b.close() } catch {} }, // closes the connection, not the browser

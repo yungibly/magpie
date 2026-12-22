@@ -1,6 +1,6 @@
 // The whole page on one sheet: columns of the page in reading order, with section handles in the gutter.
 import sharp from 'sharp'
-import { sleep } from './util.js'
+import { sleep, steady } from './util.js'
 import { thaw, freeze } from './page.js'
 import { hold, revealed, scrollToY, shootView, wake, withoutFloating } from './scroll.js'
 import { compare } from './image.js'
@@ -47,7 +47,7 @@ export async function overview(page, o) {
       const at = Math.round(await scrollToY(page, scroll, y, { dwell: 40 }))
       await wake(page); await hold(page)
       const top = Math.round(at * scale), full = Math.round((at + vh) * scale) - top, h = Math.max(1, Math.min(full, Math.round(H * scale) - top))
-      parts.push({ input: await sharp(await page.screenshot({ type: 'jpeg', quality: 92, animations: 'allow', caret: 'hide' })).resize({ width: colW, height: full, fit: 'fill' }).extract({ left: 0, top: 0, width: colW, height: h }).png().toBuffer(), left: 0, top })
+      parts.push({ input: await sharp(await steady(() => page.screenshot({ type: 'jpeg', quality: 92, animations: 'allow', caret: 'hide' }))).resize({ width: colW, height: full, fit: 'fill' }).extract({ left: 0, top: 0, width: colW, height: h }).png().toBuffer(), left: 0, top })
     }
     await revealed(page, async () => {
       await shot(0)

@@ -43,7 +43,7 @@ async function list(ctx) {
   const { store } = ctx, names = store.list('sessions').filter(n => store.read('sessions', n, 'session.json'))
   if (!names.length) return ctx.print('Nothing is open. Start with: magpie open <url>', { sessions: [] })
   const current = store.read('current.json')?.session, up = store.read('browser.json')
-  let ids = new Set(); if (up) { const b = await ctx.browser(); for (const p of b.context.pages()) ids.add(await targetId(p)) }
+  let ids = new Set(); if (up) { const b = await ctx.browser(); for (const p of b.context.pages()) ids.add(await targetId(p).catch(() => null)) }
   const rows = names.map(n => { const s = store.read('sessions', n, 'session.json'); return { name: n, url: s.url, title: s.title, width: s.viewport.width, sections: s.sections.length, live: ids.has(s.targetId), current: n === current } })
   ctx.print(table([['', 'session', 'width', 'sections', 'address'], ...rows.map(r => [r.current ? '*' : '', r.name, r.width, r.sections, r.url + (r.live ? '' : '  (page closed; open it again to reload)')])], ' ') + '\n* current. Switch with: magpie open <session>', { sessions: rows })
 }
