@@ -35,7 +35,8 @@ jobs:
       - run: npm ci
       # Playwright is an optional peer: users bring their own, CI installs one.
       - run: npm i --no-save playwright@1.63.0
-      - run: npx playwright install --with-deps chromium
+      # Without --with-deps: these machines have Chrome, so its libraries are there, and the font server is sometimes very slow.
+      - run: npx playwright install chromium
       - run: node bin/magpie.js
       - run: node --test ${{ matrix.file }}
   # One name to look at, whatever the number of files.
