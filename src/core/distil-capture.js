@@ -45,6 +45,7 @@ export async function capture(page, handle, { widths, note = () => {}, session, 
       const arrived = await arrive(page, handle, { session, store }); await thaw(page); T('arrive')
       // Seen where a visitor meets it: some headlines fade out as one scrolls on.
       const home = arrived?.at ?? startOf(await pageBox(page, root), viewportFor()); await reveal(page, root, scroll, home, arrived && !arrived.timedOut); T('reveal')
+      const lies = await pageBox(page, root); if (beside(lies, w)) throw new UserError(besideText(handle, lies, widths, i))
       if (arrived?.moves.some(v => v.what !== 'states')) moves = true
       // Which values move, so that they can be put back at the other widths. A still section needs only a glance, a tall one several places.
       const watch = o => page.evaluate(([s, o]) => window.__mpPhase.watch(s, o), [root, o]), box = await pageBox(page, root), stops = !i && moves ? Math.min(4, Math.ceil(box.h / viewportFor() - 0.3)) : 1
@@ -105,6 +106,9 @@ const GOES = 4
 const fewer = (widths, i, say) => widths.length > 1 ? `${say}, e.g. --widths ${(i ? widths.slice(0, i) : widths.slice(1)).join(',')}` : 'Try another width with --widths'
 const vanished = (widths, i) => `The section disappeared at ${widths[i]}px: the site renders different markup there. ${fewer(widths, i, 'Try fewer widths')}, or take its parent.`
 const swappedAway = (widths, i) => `The site put something else in place of the section while it was photographed at ${widths[i]}px, so it could not be read to the end. Take its parent, or take it once more: it may be back then.`
+/** Less than half of what a window could show of it is in the window. The rest cannot be photographed, and a strip is no reference. */
+export const beside = (b, w) => b.w >= 1 && Math.min(w, b.x + b.w) - Math.max(0, b.x) < Math.min(w, b.w) / 2
+const besideText = (handle, b, widths, i) => `${handle} lies beside the window at ${widths[i]}px: it starts at x ${Math.round(b.x)} and is ${Math.round(b.w)}px wide. take does not follow a page that moves sideways, so the shots would show a strip of it at most. ${i ? fewer(widths, i, 'Leave that width out') : 'Take the panel that is in view when the page opens'}.`
 const release = page => page.evaluate(() => window.__mpPhase?.release()), unlay = page => page.evaluate(() => window.__mpLib?.unlay())
 
 /** Waits for the section itself: a carousel elsewhere on the page must not hold us up. */

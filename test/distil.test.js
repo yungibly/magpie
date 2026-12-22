@@ -13,7 +13,7 @@ import { simplifyCalc, plain } from '../src/core/distil-emit.js'
 import { parseClass } from '../src/core/distil-names.js'
 import { channels, explain, gather, rolling } from '../src/core/distil-facts.js'
 import { codeSize, fontNames, withFonts } from '../src/core/distil-check.js'
-import { capture, unmatte } from '../src/core/distil-capture.js'
+import { beside, capture, unmatte } from '../src/core/distil-capture.js'
 import { KEEP_SOURCE, regain } from '../src/core/distil-keep.js'
 import { PHASE_SOURCE } from '../src/core/distil-phase.js'
 import { fetcher } from '../src/core/distil-assets.js'
@@ -357,6 +357,13 @@ test('a small mark counts as gone only if nothing like it is there', () => {
   assert.equal(lost(page({ ends: true }), page({ ends: true, ink: [120, 120, 120] }), { items: [box], pairs: [] }).lost.length, 1); assert.equal(lost(page({ ends: true }), page({ ends: true }), { items: [box], pairs: [] }).lost.length, 0)
   // A dot that goes round is somewhere else at another moment. In a draft, which was taken at the same one, it is not.
   assert.deepEqual(at({ dot: 180 }, area), { lost: [], apart: 1 }); assert.equal(at({ dot: 180 }, { ...area, same: true }).lost[0].moving, true); assert.equal(at({ dot: 900 }, { ...area, same: true }).lost[0].kind, 'small mark')
+})
+
+test('a panel beside the window is refused by name, not photographed as a strip', async () => {
+  await slide.catch(() => {}); await note.catch(() => {}); const at = `http://127.0.0.1:${server.address().port}/side.html`
+  await assert.rejects(runIn(slideHome, 'take', at, '--select', '#attic', '--as', 'attic', '--widths', '1200,600'), /lies beside the window at 1200px: it starts at x 900 and is 900px wide/)
+  // A row wider than the window, a part cut off a little and one that is not wide at all are in it.
+  for (const [x, w, off] of [[0, 1800, false], [-1200, 3000, false], [500, 900, false], [900, 900, true], [-800, 900, true], [1300, 200, true], [0, 0, false]]) assert.equal(beside({ x, w }, 1200), off, `${x}, ${w}`)
 })
 
 test('check leaves the moving parts out, finds what shows, and forgives what only is built otherwise', async () => {
