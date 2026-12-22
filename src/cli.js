@@ -50,6 +50,21 @@ export function parseArgs(argv, spec = {}) {
   return { args, flags }
 }
 
+/** Words within two edits of each other, for "did you mean". */
+export function nearest(word, options) {
+  const far = (a, b) => { let row = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] !== b[j - 1])); row = next } return row[b.length] }
+  return options.map(o => [far(word, o), o]).filter(([d, o]) => d <= Math.min(2, o.length - 1)).sort((a, b) => a[0] - b[0])[0]?.[1]
+}
+
+/** The help text is the list of valid options, so an option that works is always one you can read about. */
+export function unknownFlag(flags, cmd) {
+  const known = new Set(['json', 'help', 'home', 'session', ...(cmd.flags?.bool || []), ...(cmd.flags?.multi || []), ...[...(cmd.usage || '').matchAll(/--([a-z][\w-]*)/g)].map(m => m[1])])
+  const bad = Object.keys(flags).find(f => !known.has(f))
+  if (!bad) return null
+  const near = nearest(bad, [...known])
+  return `"${cmd.name}" has no option --${bad}.${near ? ` Did you mean --${near}?` : ''} See: magpie ${cmd.name} --help`
+}
+
 function help(cmds) {
   const out = ['magpie: study how a site is designed, and keep the decisions rather than the page.', '']
   for (const g of GROUPS) {
@@ -68,11 +83,12 @@ export async function main(argv) {
   const name = argv[0]
   if (!name || name === 'help' || name === '--help' || name === '-h') { console.log(help(cmds)); return }
   const cmd = cmds[name]
-  if (!cmd) { console.error(`Unknown command "${name}".\n\n${help(cmds)}`); process.exit(2) }
+  if (!cmd) { const near = nearest(name, Object.keys(cmds)); console.error(`There is no command "${name}".${near ? ` Did you mean "${near}"?` : ''}\nCommands: ${Object.keys(cmds).join(', ')}`); process.exit(2) }
   let browser
   try {
     const { args, flags } = parseArgs(argv.slice(1), cmd.flags)
     if (flags.help) { console.log(`${cmd.summary}\n\n${cmd.usage || ''}`.trim()); return }
+    const wrong = unknownFlag(flags, cmd); if (wrong) throw new UserError(wrong)
     const store = new Store(flags.home)
     const ctx = {
       args, flags, store,
