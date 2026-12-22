@@ -1,28 +1,18 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
-import { loadCommands, parseArgs } from '../src/cli.js'
+import { workbench, fixture } from './fixtures/explore/workbench.js'
 import { connect, privateBrowser } from '../src/core/browser.js'
-import { Store } from '../src/core/store.js'
 import { visit } from '../src/core/visit.js'
 import { PAGE_RUNTIME } from '../src/core/runtime.js'
 import { freeze, resize, shootElement } from '../src/core/page.js'
 import { compare, size } from '../src/core/image.js'
 import { sleep } from '../src/core/util.js'
 
-const fixture = n => 'file://' + fileURLToPath(new URL(`./fixtures/explore/${n}.html`, import.meta.url))
-const home = mkdtempSync(path.join(tmpdir(), 'magpie-explore-')), store = new Store(home), commands = await loadCommands()
+const { store, cli, onPage, close } = await workbench()
 let browser
 before(async () => { browser = await privateBrowser() })
-after(async () => {
-  await browser?.close(); const pid = store.read('browser.json')?.pid; await cli('close')
-  for (let i = 0; pid && i < 50; i++) { try { process.kill(pid, 0) } catch { break } await sleep(100) } // its profile is written until the end
-  rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-})
+after(async () => { await browser?.close(); await close() })
 async function open(name, viewport = { width: 1440, height: 900 }, slow = 1) {
   const page = await browser.newPage({ viewport }); await page.addInitScript(PAGE_RUNTIME)
   if (slow > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slow })
@@ -67,14 +57,6 @@ test('floating things can be kept on request', async () => {
 })
 
 // ---- the commands, against a browser that outlives each of them -----------------------------------
-/** Runs a command the way the CLI does, with its own connection. Returns {text, data}. */
-async function cli(name, ...argv) {
-  let link, out = {}; const { args, flags } = parseArgs(argv, commands[name].flags)
-  const ctx = { args, flags, store, note() {}, async browser() { return (link ??= await connect(store)) }, print(text, data) { out = { text, data } } }
-  try { await commands[name].run(ctx) } finally { await link?.disconnect() } return out
-}
-const onPage = async (session, fn) => { const b = await connect(store); try { return await (await b.page(store.session(session))).evaluate(fn) } finally { await b.disconnect() } }
-
 test('open finds the bands a designer would name, whatever the wrappers', async () => {
   const { data, text } = await cli('open', fixture('site'))
   assert.deepEqual(data.sections.map(s => s.kind), ['nav', 'hero', 'logos', 'cards', 'band', 'footer'], text)

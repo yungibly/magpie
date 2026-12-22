@@ -1,0 +1,70 @@
+import { writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { freeze, shootElement } from '../core/page.js'
+import { resolve, sel } from '../core/handles.js'
+import { baseFor, visit } from '../core/visit.js'
+import { outline, outlineText, layoutFacts, units } from '../core/facts.js'
+import { proportions, proportionsText } from '../core/proportions.js'
+import { marked } from '../core/marks.js'
+import { inPage } from '../core/scan.js'
+import { edgeColour, size } from '../core/image.js'
+import { UserError, clip } from '../core/util.js'
+import { report } from './open.js'
+
+export default {
+  name: 'look', group: 'explore', summary: 'See a section or element with its parts marked, next to what each part is',
+  usage: `magpie look                        the page overview again
+magpie look <handle|selector>      marked picture + outline: role, text, the facts that matter
+magpie look <handle> --depth 1     only the outermost parts (2, 3 … to open more)
+magpie look <handle> --width 390   the same at another viewport width
+magpie look [handle] --facts       proportions in use: type scale, colour share, spacing, radii, alignment
+
+The handle in the picture, the line in the outline and "magpie why <handle>" are the same element.
+In the outline "+24" is the space above an item, ">16" the space beside it, "8u" eight base units.`,
+  flags: { bool: ['facts'], alias: { d: 'depth', w: 'width', f: 'facts' } },
+  async run(ctx) {
+    const { args, flags, store } = ctx, width = flags.width && +flags.width, depth = flags.depth ? +flags.depth : 0
+    if (flags.width && !(width >= 240 && width <= 3000)) throw new UserError('--width takes a number of pixels from 240 to 3000.')
+    if (flags.depth && !(depth >= 1 && depth <= 12)) throw new UserError('--depth takes a number from 1 to 12.')
+    if (!args[0] && !flags.facts) { if (width) throw new UserError('To see the whole page at another width, open it again: magpie open <url> --width ' + width); const s = store.session(flags.session); return report(ctx, s, '') }
+    const v = await visit(ctx, { width })
+    try { await freeze(v.page); return await look(ctx, v, depth) } finally { await v.leave() }
+  },
+}
+async function look(ctx, { session, page, width: W, changed }, depth) {
+  const { args, flags, store } = ctx
+  const base = await baseFor(page, session, changed)
+  if (flags.facts) {
+    const h = args[0] ? await resolve(page, args[0]) : null
+    const f = await proportions(page, h && sel(h), base, session), name = h ? `${h} ${labelOf(session, h)}` : `${session.name}, whole page`
+    return ctx.print(`${name}  at ${W} wide\n${proportionsText(f)}`, { handle: h, width: W, ...f })
+  }
+  const handle = await resolve(page, args[0]), s = sel(handle), also = (session.sections.find(x => x.handle === handle)?.also || []).map(sel)
+  const box = await inPage(page, (L, s) => L.box(document.querySelector(s).getBoundingClientRect()), s)
+  if (box.w < 2 || box.h < 2) throw new UserError(`${handle} has no visible size at ${W} wide. It may be collapsed, closed or hidden at this width.`)
+  const pad = /^s/.test(handle) ? 0 : 24, shot = await shootElement(page, s, { pad, maxHeight: 6000, also })
+  if (!shot) throw new UserError(`${handle} could not be photographed. Try the section around it.`)
+  const o = await outline(page, s, { base, depth, also })
+  const seen = await edgeColour(shot); if (seen && !pad && !o.fill && o.content.x - o.box.x > 8 && o.box.x + o.box.w - o.content.x - o.content.w > 8) o.bg = seen // what is on screen wins over what the DOM claims
+  const flat = [], walk = l => { for (const i of l) { flat.push(i, ...(i.like || []).map(k => ({ ...k, role: i.role }))); walk(i.kids) } }; walk(o.items)
+  const at = { x: Math.max(0, o.box.x - pad), y: Math.max(0, o.box.y - pad) }, m = await marked(shot, flat.filter(i => i.role !== 'backdrop'), at)
+  const dir = store.dir('sessions', session.name, 'shots'), stem = handle + (W === session.viewport.width ? '' : `-${W}`), files = { marked: path.join(dir, `${stem}-marked.png`), plain: path.join(dir, `${stem}.png`) }
+  writeFileSync(files.marked, m.buf); writeFileSync(files.plain, shot)
+  const z = await size(m.buf), text = [head(o, session, W), outlineText(o)]
+  if (o.items.every(i => i.media?.kind === 'canvas')) text.push(await emptyReason(page, s))
+  text.push('', `marked  ${files.marked}  (${z.width}x${z.height}${m.scale < 0.99 ? `, at ${Math.round(m.scale * 100) / 100} scale` : ''})`, `plain   ${files.plain}`)
+  if (box.h > 6000) text.push(`Only the first 6000px of ${Math.round(box.h)} were photographed.`)
+  const more = o.items.some(function deep(i) { return i.inside || i.kids.some(deep) }); if (more) text.push('[+n inside] can be opened with: magpie look <that handle>')
+  ctx.print(text.join('\n'), { ...o, width: W, files, scale: m.scale })
+}
+const labelOf = (s, h) => s.sections.find(x => x.handle === h)?.label || ''
+
+function head(o, session, W) {
+  const b = o.base, u = b.unit, { box, content: c } = o, l = labelOf(session, o.handle), inset = c.x - box.x, right = box.x + box.w - c.x - c.w
+  const parts = [`${box.w}x${box.h}`, `on ${o.bg}${o.fill ? ` with ${o.fill}` : ''}`]
+  if (c.w < box.w - 4) parts.push(Math.abs(inset - right) < 8 ? `content ${c.w} wide, ${units(inset, u)} each side` : `content ${c.w} wide, ${units(inset, u)} left, ${units(right, u)} right`)
+  if (o.items.length) parts.push(`${units(Math.max(0, c.y - box.y), u)} above, ${units(Math.max(0, box.y + box.h - c.y - c.h), u)} below`)
+  if (o.layout && o.layout.widths.filter(w => w > box.w * 0.12).length > 1) parts.push(layoutFacts(o.layout, u))
+  return `${o.handle} ${clip(l, 60)}${l ? '  ' : ''}${parts.join(', ')}\nat ${W} wide. Body ${b.body}px ${b.face}, ink ${b.ink}, u = ${b.unit}px. Type reads size/leading weight tracking; colour and face are given only where they differ.\n`
+}
+const emptyReason = (page, s) => page.evaluate(s => { const e = document.querySelector(s), c = e.matches('canvas') || [e, ...e.querySelectorAll('*')].some(k => k.matches('canvas') || window.__mp?.shadow?.(k)?.querySelector('canvas')), f = e.matches('iframe') ? e : e.querySelector('iframe'); return c ? '  Drawn on a canvas: nothing inside has CSS. Use the picture.' : f ? `  An embedded page (${new URL(f.src || 'about:blank', location.href).host}): its inside cannot be read from here.` : '  Nothing inside worth marking. Try "magpie why" on it, or look at its parent.' }, s)

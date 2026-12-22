@@ -21,6 +21,9 @@ export const PAGE_RUNTIME = `(() => {
     constructor(cb, o) { super((entries, me) => { if (frozen) seen.push(() => cb.call(me, entries, me)); else cb.call(me, entries, me) }, o) } }
   window.addEventListener('scroll', e => { if (frozen) e.stopImmediatePropagation() }, true)
   const paused = new Set()
+  // Remember closed shadow roots, so that what they draw can at least be seen and counted.
+  const shut = new WeakMap(), attach = Element.prototype.attachShadow
+  Element.prototype.attachShadow = function (o) { const r = attach.call(this, o); if (o?.mode === 'closed') shut.set(this, r); return r }
   // Resizing a canvas clears it, and while frozen nothing would redraw it. Hold the new size until thaw.
   const sized = new Map()
   for (const k of ['width', 'height']) { const d = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, k)
@@ -29,6 +32,7 @@ export const PAGE_RUNTIME = `(() => {
     raf,
     get frozen() { return frozen },
     paused,
+    shadow: e => e.shadowRoot || shut.get(e) || null,
     freeze() { frozen = true
       for (const a of document.getAnimations()) if (a.playState === 'running' && !(window.ScrollTimeline && a.timeline instanceof ScrollTimeline)) { try { a.pause(); paused.add(a) } catch {} }
       for (const v of document.querySelectorAll('video')) if (!v.paused) { v.pause(); v.__mpPaused = true } },
