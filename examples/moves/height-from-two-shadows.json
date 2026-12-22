@@ -1,0 +1,23 @@
+{
+  "name": "Height from two shadows",
+  "facet": "surface",
+  "claim": "Deriving a tight contact shadow and a wide faint one from a single height value makes stacked layers read in order, because real objects cast both and the wide one spreads as they rise; one mid-size shadow on everything puts it all at the same height.",
+  "effect": "The menu floats over the sheet and the message floats over both; the borders can go.",
+  "fails": "The ground is dark (shadows vanish there, so lighten the raised surface instead), or most things on the page are raised and height stops meaning anything.",
+  "knobs": [
+    {
+      "name": "shade",
+      "note": "Shadow colour as hue, saturation, lightness. Take the hue from the ground; pure black looks like dirt."
+    },
+    {
+      "name": "contact",
+      "note": "Strength of the tight shadow that pins the edge."
+    },
+    {
+      "name": "ambient",
+      "note": "Strength of the wide shadow that gives distance."
+    }
+  ],
+  "basis": "general design knowledge",
+  "demo": "height-from-two-shadows.html"
+}

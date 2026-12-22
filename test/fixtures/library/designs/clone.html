@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orchard</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { font: 17px/1.47 "Halden Grotesk", Georgia, serif; color: #0b2a33; background: #f3efe4 }
+  .hero { padding: 118px 54px 94px }
+  .split { max-width: 1266px; margin: 0 auto; display: grid; grid-template-columns: 7fr 4fr; gap: 62px; align-items: end }
+  .eyebrow { font-size: 13.5px; letter-spacing: 0.041em; color: #1f7a72 }
+  h1 { font-size: 83px; line-height: 0.97; letter-spacing: -0.043em; font-weight: 460; margin: 17px 0 29px }
+  .lead { font-size: 21.5px; line-height: 1.37; letter-spacing: -0.008em; max-width: 517px; color: #33525a }
+  .actions { display: flex; gap: 11px; margin-top: 37px }
+  .btn { padding: 13px 23px 14px; border-radius: 7px; font-size: 15.5px; font-weight: 560; background: #ff6b4a; color: #0b2a33; text-decoration: none; box-shadow: 0 1.5px 0 #0b2a33, 0 13px 27px -9px rgb(255 107 74 / .55) }
+  .quiet { background: transparent; box-shadow: inset 0 0 0 1.5px #0b2a33 }
+  .panel { background: #0b2a33; color: #f3efe4; border-radius: 19px; padding: 33px 35px 41px }
+  .panel dt { font-size: 13.5px; letter-spacing: 0.041em; color: #7fc4bb }
+  .panel dd { margin: 0 0 27px; font-size: 45px; line-height: 1.07; letter-spacing: -0.031em; font-weight: 460 }
+  .cols { max-width: 1266px; margin: 94px auto 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 38px }
+  .cols li { padding-top: 19px; border-top: 1.5px solid #0b2a33 }
+  .cols h2 { font-size: 23px; line-height: 1.17; letter-spacing: -0.019em; font-weight: 560; margin-bottom: 9px }
+  .cols p { color: #33525a }
+  @media (max-width: 800px) { .hero { padding: 54px 22px } .split, .cols { grid-template-columns: 1fr } h1 { font-size: 46px } }
+</style>
+<body>
+<section class="hero">
+  <div class="split">
+    <div>
+      <div class="eyebrow">Made for growers and their pickers</div>
+      <h1>Each tree looked after until the last apple drops</h1>
+      <p class="lead">Orchard watches blossom, frost and soil at once, and gives the pickers a plan that holds up through the season.</p>
+      <div class="actions"><a class="btn" href="#a">Plan a harvest</a><a class="btn quiet" href="#b">See a year of picking</a></div>
+    </div>
+    <dl class="panel">
+      <dt>Trees checked since Monday</dt><dd>3,067</dd>
+      <dt>Usual time per row</dt><dd>9 min</dd>
+      <dt>Crates filled by midday</dt><dd>58</dd>
+    </dl>
+  </div>
+  <ul class="cols">
+    <li><svg viewBox="0 0 96 40" width="96" height="40" fill="#1f7a72"><circle cx="20" cy="20" r="18"/><rect x="44" y="4" width="48" height="32"/></svg><h2>Rows, in order</h2><p>Early kinds go first, before birds find them.</p></li>
+    <li><svg viewBox="0 0 96 40" width="96" height="40" fill="#1f7a72"><circle cx="20" cy="20" r="18"/><rect x="44" y="4" width="48" height="32"/></svg><h2>Frost on the calendar</h2><p>Cold nights show up next to the work they stop.</p></li>
+    <li><svg viewBox="0 0 96 40" width="96" height="40" fill="#1f7a72"><circle cx="20" cy="20" r="18"/><rect x="44" y="4" width="48" height="32"/></svg><h2>Trees with a history</h2><p>Every graft and pruning is kept with its date.</p></li>
+    <li><svg viewBox="0 0 96 40" width="96" height="40" fill="#1f7a72"><circle cx="20" cy="20" r="18"/><rect x="44" y="4" width="48" height="32"/></svg><h2>A calm last week</h2><p>Nobody counts the same crate a second time.</p></li>
+  </ul>
+</section>
+</body>
+</html>

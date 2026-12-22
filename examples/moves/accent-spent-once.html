@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spend the accent once</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { font: 16px/1.5 Inter, "Helvetica Neue", Arial, sans-serif; color: #222; background: #f5f7fb }
+  main { max-width: 1120px; margin: 0 auto; padding: 56px 32px 64px }
+  header { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 28px }
+  h1 { font-size: 36px; line-height: 1.15; letter-spacing: -0.02em; font-weight: 650; color: #2563eb }
+  header a { color: #2563eb; font-weight: 500 }
+  .day { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none }
+  .slot { display: grid; grid-template-columns: 56px 1fr auto auto; gap: 24px; align-items: center; padding: 20px 24px; border-radius: 14px; background: #fff; border: 1px solid #dbe4f7 }
+  .mark { width: 56px; height: 56px; padding: 15px; border-radius: 12px; background: #2563eb; color: #fff }
+  .slot h2 { font-size: 19px; line-height: 1.3; font-weight: 600; color: #2563eb }
+  .slot p { color: #555 }
+  .left { padding: 4px 12px; border-radius: 99px; font-size: 14px; background: #dbe7ff; color: #1d4ed8 }
+  button { font: inherit; font-weight: 600; padding: 11px 20px; border: 0; border-radius: 10px; background: #2563eb; color: #fff }
+  @media (max-width: 640px) {
+    main { padding: 36px 16px } h1 { font-size: 28px } header { display: block } header a { display: inline-block; margin-top: 8px }
+    .slot { grid-template-columns: 1fr auto; gap: 12px } .mark { display: none } .slot div { grid-column: 1 / -1 } .left { justify-self: start }
+  }
+</style>
+<style data-move>
+  :root {
+    --accent: #2563eb;
+    --ink-hue: 262;
+    --ink-chroma: 0.006;
+    --ink: oklch(0.26 var(--ink-chroma) var(--ink-hue));
+    --ink-soft: oklch(0.50 var(--ink-chroma) var(--ink-hue));
+    --line: oklch(0.90 var(--ink-chroma) var(--ink-hue));
+    --ground: oklch(0.975 var(--ink-chroma) var(--ink-hue));
+  }
+  body { color: var(--ink); background: var(--ground) }
+  h1, .slot h2 { color: var(--ink) }
+  header a, .slot p { color: var(--ink-soft) }
+  .slot { border-color: var(--line) }
+  .mark { background: var(--ground); color: var(--ink) }
+  .left { padding: 0; background: none; color: var(--ink-soft) }
+  button { background: var(--ground); color: var(--ink) }
+  .slot.next button { background: var(--accent); color: white }
+</style>
+<body>
+<main>
+  <header>
+    <h1>Benches free on Thursday</h1>
+    <a href="#week">See the whole week</a>
+  </header>
+  <ul class="day">
+    <li class="slot next">
+      <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 9h18M6 9v11M18 9v11M8 5h8"/></svg>
+      <div><h2>Joinery bench</h2><p>10:00 to 12:30, with clamps and a shooting board</p></div>
+      <span class="left">2 places left</span>
+      <button>Reserve</button>
+    </li>
+    <li class="slot">
+      <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 12l4-3"/></svg>
+      <div><h2>Turning lathe</h2><p>13:00 to 15:00, face shield provided</p></div>
+      <span class="left">1 place left</span>
+      <button>Reserve</button>
+    </li>
+    <li class="slot">
+      <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 19L19 5M5 12l7-7M12 19l7-7"/></svg>
+      <div><h2>Weaving loom</h2><p>15:30 to 18:00, bring your own yarn</p></div>
+      <span class="left">4 places left</span>
+      <button>Reserve</button>
+    </li>
+    <li class="slot">
+      <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 4h10l2 7H5zM12 11v9M8 20h8"/></svg>
+      <div><h2>Finishing room</h2><p>18:30 to 20:00, oils and waxes only</p></div>
+      <span class="left">3 places left</span>
+      <button>Reserve</button>
+    </li>
+  </ul>
+</main>
+</body>
+</html>

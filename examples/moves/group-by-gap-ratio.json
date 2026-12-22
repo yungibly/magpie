@@ -1,0 +1,23 @@
+{
+  "name": "Group by gap ratio",
+  "facet": "space",
+  "claim": "When the gap around a group is several times the gap inside it, people see the groups without a box or a rule, because nearness is read before any line is; equal gaps make them work out what belongs to what.",
+  "effect": "Four separate steps at a glance, each one reading as a single thing, with no borders doing the work.",
+  "fails": "The groups are dense or interactive enough to need a visible edge (cards you drag or select), or the screen is too short to afford the outer gap.",
+  "knobs": [
+    {
+      "name": "within",
+      "note": "Gap between lines of one group. Close to a third of the line height."
+    },
+    {
+      "name": "ratio",
+      "note": "Outer gap as a multiple of the inner one. Below 4 the groups start to merge."
+    },
+    {
+      "name": "measure",
+      "note": "Longest line in a group."
+    }
+  ],
+  "basis": "general design knowledge",
+  "demo": "group-by-gap-ratio.html"
+}

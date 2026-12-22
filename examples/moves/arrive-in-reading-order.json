@@ -1,0 +1,27 @@
+{
+  "name": "Arrive in reading order",
+  "facet": "motion",
+  "claim": "Starting each item a few hundredths of a second after the one before it, in reading order, makes the entrance lead the eye instead of delaying it, because the heading can be read while the rest is still on its way; when all of it fades in at once, nothing can be read until the end.",
+  "effect": "The heading is legible by about 140 ms, then the sentence, the action and the figures follow it down the page.",
+  "fails": "People see the screen many times a day, there are more than about ten items (the last ones keep them waiting), or the content was already on screen.",
+  "knobs": [
+    {
+      "name": "step",
+      "note": "Delay between neighbours. Over 90ms it feels like queueing."
+    },
+    {
+      "name": "travel",
+      "note": "Distance covered. Short, so that text is readable while it moves."
+    },
+    {
+      "name": "arrive",
+      "note": "Time each item takes."
+    },
+    {
+      "name": "ease",
+      "note": "Fast start, long settle: most of the distance is gone in the first third."
+    }
+  ],
+  "basis": "general design knowledge",
+  "demo": "arrive-in-reading-order.html"
+}

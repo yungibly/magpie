@@ -1,0 +1,23 @@
+{
+  "name": "One size, two tones",
+  "facet": "type",
+  "claim": "Setting the explanation at the heading's size and separating them only by tone gets the explanation read, because a drop in size is the cue that tells people they may stop.",
+  "effect": "One continuous statement: the first sentence lands dark, and the eye runs straight on into the grey instead of leaving at the title.",
+  "fails": "The explanation runs past about 30 words, sits on a photograph where the quiet tone loses contrast, or every section does it and nothing leads any more.",
+  "knobs": [
+    {
+      "name": "statement-size",
+      "note": "Both sentences share it. Big enough that four lines fill the measure."
+    },
+    {
+      "name": "statement-tracking",
+      "note": "Tighter as the size goes up; back to 0 near 24px."
+    },
+    {
+      "name": "quiet-tone",
+      "note": "Share of ink in the second sentence. Under 42% on white it drops below 3:1."
+    }
+  ],
+  "basis": "general design knowledge",
+  "demo": "one-size-two-tones.html"
+}

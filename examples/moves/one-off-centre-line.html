@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hang everything from one off-centre line</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { font: 17px/1.5 Inter, "Helvetica Neue", Arial, sans-serif; color: #17201b; background: #f3f4ef }
+  main { max-width: 1240px; margin: 0 auto; padding: 72px 32px }
+  .intro { text-align: center; margin-bottom: 48px }
+  .kicker { font-size: 15px; color: #5d6861 }
+  h1 { margin: 10px auto 14px; max-width: 16em; font-size: 48px; line-height: 1.08; letter-spacing: -0.025em; font-weight: 600 }
+  .intro p { margin: 0 auto; max-width: 34em; color: #48534c }
+  .nights { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 0; margin: 0; list-style: none }
+  .night { padding: 24px; text-align: center; background: #fff; border-radius: 10px }
+  .night time { color: #5d6861 }
+  .night h2 { font-size: 21px; line-height: 1.3; font-weight: 600 }
+  .night p { color: #48534c }
+  @media (max-width: 640px) { main { padding: 40px 20px } h1 { font-size: 34px } .nights { grid-template-columns: 1fr; gap: 12px } }
+</style>
+<style data-move>
+  :root {
+    --line: 34%;
+    --rule: color-mix(in oklab, currentColor 18%, transparent);
+  }
+  .intro, .night { display: grid; grid-template-columns: var(--line) 1fr; text-align: left }
+  .intro :is(h1, p), .night :is(h2, p) { grid-column: 2; margin-inline: 0 }
+  .intro h1 { margin-top: 0 }
+  .kicker, .night time { grid-column: 1; grid-row: 1 / span 2; padding-right: 12px }
+  .kicker { padding-top: 0.6em }
+  .nights { display: block }
+  .night { padding: 14px 0 16px; background: none; border-radius: 0; border-top: 1px solid var(--rule) }
+  @media (max-width: 640px) { .intro { display: block } .kicker { padding: 0 0 8px } }
+</style>
+<body>
+<main>
+  <div class="intro">
+    <div class="kicker">Autumn evenings</div>
+    <h1>Five nights on mending what you already own</h1>
+    <p>Bring the thing itself. We work on it together, and you leave knowing how it comes apart.</p>
+  </div>
+  <ul class="nights">
+    <li class="night"><time>4 October</time><h2>Chairs that wobble</h2><p>Glue, clamps and patience</p></li>
+    <li class="night"><time>11 October</time><h2>Knitwear with holes</h2><p>Visible and invisible darning</p></li>
+    <li class="night"><time>18 October</time><h2>Lamps that flicker</h2><p>Plugs, switches and what not to touch</p></li>
+    <li class="night"><time>25 October</time><h2>Knives gone blunt</h2><p>Three stones and one steady angle</p></li>
+    <li class="night"><time>1 November</time><h2>Books losing pages</h2><p>Paste, linen tape and a night under weights</p></li>
+  </ul>
+</main>
+</body>
+</html>

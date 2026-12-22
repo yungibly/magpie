@@ -1,0 +1,15 @@
+{
+  "name": "tidewater", "url": "https://www.tidewater.example/", "title": "Tidewater", "handle": "s1", "takenAt": "2026-12-01T09:00:00.000Z",
+  "widths": [1440, 390], "shots": {}, "palette": [], "type": [], "omitted": [], "draft": "draft.html", "clean": null, "check": null,
+  "decisions": [
+    { "id": "d1", "facet": "type", "title": "Headline set tight and light, not bold", "selector": "h1", "count": 1,
+      "props": [{ "prop": "letter-spacing", "from": "-0.043em", "to": "normal" }, { "prop": "font-weight", "from": "460", "to": "700" }],
+      "code": null, "reach": { "changed": 0.12, "distance": 0.04, "structure": 0.9 }, "lift": null, "pair": { "with": "", "without": "", "heat": "" },
+      "verdict": { "pick": "with", "strength": 3, "why": "the headline reads as one shape", "at": "2026-12-01T09:10:00.000Z" } },
+    { "id": "d2", "facet": "surface", "title": "Hard line under the button", "selector": ".deck-button", "count": 1,
+      "props": [{ "prop": "box-shadow", "from": "0 1.5px 0 #0b2a33", "to": "none" }],
+      "code": null, "reach": { "changed": 0.002, "distance": 0.001, "structure": 0.99 }, "lift": null, "pair": { "with": "", "without": "", "heat": "" },
+      "verdict": { "pick": "same", "strength": 1, "why": "cannot tell them apart", "at": "2026-12-01T09:12:00.000Z" } }
+  ],
+  "behaviour": {}
+}

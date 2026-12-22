@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tidewater</title>
+<style>
+  @font-face { font-family: "Halden Grotesk"; src: url(data:font/woff2;base64,d09GMgABAAAAAA) }
+  :root { --tw8-ground-ink: #0b2a33; --harbour-glow: #ff6b4a; --deck-gutter: 38px }
+  * { box-sizing: border-box; margin: 0 }
+  body { font: 17px/1.47 "Halden Grotesk", Georgia, serif; color: #0b2a33; background: #f3efe4 }
+  .tidewater-stage { padding: 118px 54px 94px }
+  .tidewater-stage__inner { max-width: 1266px; margin: 0 auto; display: grid; grid-template-columns: 7fr 4fr; gap: 62px; align-items: end }
+  .tidewater-stage__kicker { font-size: 13.5px; letter-spacing: 0.041em; color: #1f7a72 }
+  h1 { font-size: 83px; line-height: 0.97; letter-spacing: -0.043em; font-weight: 460; margin: 17px 0 29px }
+  .tidewater-stage__lede { font-size: 21.5px; line-height: 1.37; letter-spacing: -0.008em; max-width: 517px; color: #33525a }
+  .deck-actions { display: flex; gap: 11px; margin-top: 37px }
+  .deck-button { padding: 13px 23px 14px; border-radius: 7px; font-size: 15.5px; font-weight: 560; background: #ff6b4a; color: #0b2a33; text-decoration: none; box-shadow: 0 1.5px 0 #0b2a33, 0 13px 27px -9px rgb(255 107 74 / .55) }
+  .deck-button--ghost { background: transparent; box-shadow: inset 0 0 0 1.5px #0b2a33 }
+  .ledger-panel { background: #0b2a33; color: #f3efe4; border-radius: 19px; padding: 33px 35px 41px }
+  .ledger-panel dt { font-size: 13.5px; letter-spacing: 0.041em; color: #7fc4bb }
+  .ledger-panel dd { margin: 0 0 27px; font-size: 45px; line-height: 1.07; letter-spacing: -0.031em; font-weight: 460 }
+  .berth-list { max-width: 1266px; margin: 94px auto 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 38px }
+  .berth-list li { padding-top: 19px; border-top: 1.5px solid #0b2a33 }
+  .berth-list h2 { font-size: 23px; line-height: 1.17; letter-spacing: -0.019em; font-weight: 560; margin-bottom: 9px }
+  .berth-list p { color: #33525a }
+  @media (max-width: 800px) { .tidewater-stage { padding: 54px 22px } .tidewater-stage__inner, .berth-list { grid-template-columns: 1fr } h1 { font-size: 46px } }
+</style>
+<body>
+<section class="tidewater-stage" data-ref-root>
+  <div class="tidewater-stage__inner">
+    <div>
+      <div class="tidewater-stage__kicker">For harbour masters and their crews</div>
+      <h1>Every berth accounted for before the tide turns</h1>
+      <p class="tidewater-stage__lede">Tidewater reads arrivals, draughts and weather together, then hands your crew one list they can trust at dawn.</p>
+      <div class="deck-actions"><a class="deck-button" href="#a">Book a crossing</a><a class="deck-button deck-button--ghost" href="#b">Watch the harbour film</a></div>
+    </div>
+    <dl class="ledger-panel">
+      <dt>Vessels guided in last night</dt><dd>1,284</dd>
+      <dt>Average wait at the bar</dt><dd>6 min</dd>
+      <dt>Berths freed by first light</dt><dd>97</dd>
+    </dl>
+  </div>
+  <ul class="berth-list">
+    <li><svg viewBox="0 0 96 40" width="96" height="40" fill="#1f7a72"><path d="M2 30c8-14 18-22 30-22 14 0 17 12 30 12 11 0 18-7 30-16v26c-9 7-18 9-28 9-14 0-18-9-31-9-11 0-19 3-31 9zM12 12a5 5 0 1 0 .1 0z"/></svg><h2>Arrivals, ranked</h2><p>Deep keels first while there is water under them.</p></li>
+    <li><svg viewBox="0 0 96 40" width="96" height="40" fill="#1f7a72"><path d="M4 36l22-30 12 17 9-11 23 24zM70 10a7 7 0 1 0 .1 0zM78 36c4-8 9-8 14 0z"/></svg><h2>Weather in the margin</h2><p>Gusts sit beside the plan, never in another tab.</p></li>
+    <li><svg viewBox="0 0 96 40" width="96" height="40" fill="#1f7a72"><path d="M6 6h20v28H6zM32 14h20v20H32zM58 2h12v32H58zM76 20h14v14H76zM10 10h4v4h-4zM18 10h4v4h-4z"/></svg><h2>Moorings that remember</h2><p>Each one knows who tied up last and for how long.</p></li>
+    <li><svg viewBox="0 0 96 40" width="96" height="40" fill="#1f7a72"><path d="M4 20c12-22 34-22 44 0s32 22 44 0c-6 20-34 30-46 8S14 10 4 20zM46 4a3 3 0 1 0 .1 0z"/></svg><h2>Handover at dawn</h2><p>The night shift writes nothing down twice.</p></li>
+  </ul>
+</section>
+</body>
+</html>

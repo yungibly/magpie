@@ -9,9 +9,23 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  test:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      files: ${{ steps.find.outputs.files }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        run: echo "files=$(ls test/*.test.js | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+  # Each test file gets its own machine, so the slowest file sets the pace.
+  file:
+    needs: list
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        file: ${{ fromJSON(needs.list.outputs.files) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,4 +37,11 @@ jobs:
       - run: npm i --no-save playwright@1.63.0
       - run: npx playwright install --with-deps chromium
       - run: node bin/magpie.js
-      - run: npm test
+      - run: node --test ${{ matrix.file }}
+  # One name to look at, whatever the number of files.
+  test:
+    needs: file
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.file.result }}" = success
