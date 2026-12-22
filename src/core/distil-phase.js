@@ -46,12 +46,13 @@ function phaseLib() {
   /** Elements in the same role: the same tags all the way up, the same classes. What one of them does, the others do in their turn. */
   const role = e => { const c = x => (x.getAttribute?.('class') || '').split(/\s+/).filter(w => w && !TURN.test(w)).sort().join('.'); return path(e).replace(/\d+(?=<|$)/g, '') + '|' + c(e) + '|' + c(e.parentElement || e) }
   function brothers() { const by = new Map(); for (const [e, keys] of moving) if (e.isConnected) { const r = role(e), s = by.get(r) ?? by.set(r, new Set()).get(r); for (const k of keys.keys()) s.add(k) } return e => by.get(role(e)) || new Set() }
+  /** What was seen of one element goes over to the one in its place. */
+  const inherit = (old, e) => { for (const m of [first, moving, beat, reach]) if (m.has(old)) { m.set(e, m.get(old)); m.delete(old) } if (sure.has(old)) sure.add(e) }
   /** Some pages build parts anew for every width. The new element in the same place is the old one as far as we are concerned: it takes over its number and its memory. */
   function adopt() {
     const gone = new Map(); for (const [e, was] of first) if (!e.isConnected && was.path && !gone.has(was.path)) gone.set(was.path, e)
     if (gone.size) for (const e of all()) { if (first.has(e)) continue; const p = path(e), old = gone.get(p); if (!old || kind(first.get(old).attrs) !== kind(attrsOf(e))) continue
-      gone.delete(p); first.set(e, first.get(old)); first.delete(old); const id = L.ids.get(old); if (id !== undefined) { L.ids.set(e, id); L.els[id] = e }
-      for (const m of [moving, beat, reach]) if (m.has(old)) { m.set(e, m.get(old)); m.delete(old) } if (sure.has(old)) sure.add(e) }
+      gone.delete(p); inherit(old, e); const id = L.ids.get(old); if (id !== undefined) { L.ids.set(e, id); L.els[id] = e } }
   }
 
   /** On a frozen page: what was seen moving goes back to where it was the first time we stood still. The rest is remembered for the next width. */
@@ -109,6 +110,6 @@ function phaseLib() {
       const box = (() => { for (let x = known; x && x !== root; x = L.parentOf(x)) { const b = x.getBoundingClientRect(); if (b.width >= 64 && b.height >= 64) return x } return known })()
       return { id: L.idOf(known), inSvg: known !== e, rect: r.map(Math.round), reach: [r[0] - p[0], r[1] - p[1], r[2] + p[2], r[3] + p[3]].map(Math.round), props: [...new Set(keys.map(k => k === '#kids' ? 'content' : k.replace(/^[@~#]/, '').replace(/^%.*/, 'a CSS loop')))].filter(k => !/^(transform-origin|will-change|style)$/.test(k)), box: L.idOf(box), boxRect: place(box).map(Math.round), name: String(a?.attrs.class ?? '') || String(box.className?.baseVal ?? box.className ?? '') } }).filter(Boolean)
   }
-  return { watch, hold, release, report }
+  return { watch, hold, release, report, inherit, kind }
 }
 export const PHASE_SOURCE = `(${phaseLib})()`

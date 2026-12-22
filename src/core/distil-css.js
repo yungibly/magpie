@@ -18,7 +18,7 @@ export function split(text, sep = ' ') {
   if (cur.trim()) out.push(cur.trim())
   return out
 }
-const absUrls = (v, base) => /url\(/i.test(v) ? v.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"']*))\s*\)/gi, (m, a, b, c) => { const u = (a ?? b ?? c ?? '').trim(); if (!u || u[0] === '#' || /^data:/i.test(u)) return m; try { return `url("${new URL(u, base).href}")` } catch { return m } }) : v
+export const absUrls = (v, base) => /url\(/i.test(v) ? v.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"']*))\s*\)/gi, (m, a, b, c) => { const u = (a ?? b ?? c ?? '').trim(); if (!u || u[0] === '#' || /^data:/i.test(u)) return m; try { return `url("${new URL(u, base).href}")` } catch { return m } }) : v
 
 const PSEUDO_EL = /::?(before|after)$/i, OTHER_PSEUDO_EL = /::[\w-]+(\([^)]*\))?$|:(first-line|first-letter)$/i
 
@@ -257,3 +257,9 @@ background background-color background-image background-position background-size
 opacity mix-blend-mode filter backdrop-filter mask mask-image clip-path transform transform-origin translate rotate scale perspective transition animation`.split(/\s+/)
 const RANK = new Map(ORDER.map((p, i) => [p, i]))
 export const order = pairs => pairs.map((p, i) => [p, p[0].startsWith('--') ? -1 : RANK.get(p[0]) ?? 60.5, i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(x => x[0])
+
+/**
+ * Minified styles leave out the space where one value ends by itself: color-mix(in oklab, var(--ink)10%, transparent). As soon as something shorter
+ * stands in for the var() or the rgb(), the two run into each other (#00010%), and the browser throws the line away. So the space comes back first.
+ */
+export const spaced = v => /[)%][\w#.-]/.test(v) ? v.replace(/url\((?:"[^"]*"|'[^']*'|[^)"']*)\)|"[^"]*"|'[^']*'|[)%](?=[\w#.-])/g, m => m.length === 1 ? m + ' ' : m) : v

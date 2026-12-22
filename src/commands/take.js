@@ -5,6 +5,7 @@ import { privateBrowser } from '../core/browser.js'
 import { resolve } from '../core/handles.js'
 import { settle, freeze, thaw, resize } from '../core/page.js'
 import { capture, inlineDecls } from '../core/distil-capture.js'
+import { here, regain } from '../core/distil-keep.js'
 import { fetcher } from '../core/distil-assets.js'
 import { distil } from '../core/distil.js'
 import { emit } from '../core/distil-emit.js'
@@ -43,9 +44,11 @@ compares that element), and run: magpie check <name>`,
     const session = store.session(flags.session), page = await (await ctx.browser()).page(session), handle = await resolve(page, url ? flags.select : target)
     const label = await page.evaluate(h => { const e = document.querySelector(`[data-mp="${h}"]`); return (e.querySelector('h1,h2,h3')?.innerText || e.getAttribute('aria-label') || e.innerText || '').trim() }, handle)
     // The page outlives this command, so it goes back to the session's size (not whatever size we found it at), settled and held still.
-    let away = true; const home = async () => { if (!away) return; away = false; await thaw(page); await resize(page, session.viewport); await settle(page, { quiet: 250, limit: 2500 }); await freeze(page) }
+    let away = true; const home = async () => { if (!away) return; away = false; await thaw(page); await resize(page, session.viewport)
+      // On the way back the site may draw the section anew once more. It keeps the handle the agent knows.
+      for (let go = 0; go < 3; go++) { await settle(page, { quiet: 250, limit: 2500 }); if (await here(page, handle) === false) await regain(page, handle); await freeze(page); if (await here(page, handle) !== false) break; await thaw(page) } await freeze(page) }
     note(`photographing ${handle} at ${widths.join(', ')}`)
-    let m; try { m = await capture(page, handle, { widths, note, session, store }) } catch (e) { await home().catch(() => {}); throw e }
+    let m; try { m = await capture(page, handle, { widths, note, session, store }) } catch (e) { await home().catch(() => {}); throw await stayedAway(page, handle, session, e) }
     const count = m.snaps[0].nodes.length; if (count > LARGE) note(`${count} elements is a lot for one draft: this takes a minute or two, and one card or row of it would come out better`)
 
     const dir = store.dir('refs', name), old = store.read('refs', name, 'ref.json')
@@ -58,7 +61,7 @@ compares that element), and run: magpie check <name>`,
       const r = await distil(m, { dir, get: await fetcher(page, m.cdp), browser }), file = path.join(dir, 'draft.html')
       const { html, room, sticks } = await makeRoom(browser, file, emit(r, { name, m, dir, putAsset: (b, h, e) => r.assets.put(b, h, e) }).html, { widths, above: m.snaps.map(s => s.above), layer: v => r.doc.layer('margin-top', v) }); writeFileSync(file, html)
       if (room) for (const o of r.omitted) if (/^scrolling: /.test(o.what)) o.why += '; for that it has some empty room above it, which is not part of the section'
-      const known = { source: sourceSize(m), sticks, widths: allFacts(m) }
+      const known = { painted: true, source: sourceSize(m), sticks, widths: allFacts(m) }
       store.write(known, 'refs', name, 'facts.json')
       await m.cdp.detach().catch(() => {}); await home()
 
@@ -90,6 +93,12 @@ function readWidths(v) {
   const l = [...new Set(String(v).split(',').map(Number))].sort((a, b) => b - a)
   if (!l.length || l.length > 6 || l.some(w => !(w >= 280 && w <= 2560))) throw new UserError('--widths takes up to six numbers from 280 to 2560, for example --widths 1440,768,390')
   return l
+}
+/** Another layout goes when the width goes. A section that is still missing at the size it was found at was lost to something else, such as the site's own error page. */
+async function stayedAway(page, handle, { viewport, name }, e) {
+  if (!/^The (section disappeared|site put something else)/.test(e.message) || await here(page, handle).catch(() => null) !== false) return e
+  const says = await page.evaluate(() => (document.querySelector('main') || document.body).innerText.replace(/\s+/g, ' ').trim()).catch(() => '')
+  return new UserError(`${e.message.match(/^[^:,]*?(?: at \d+px)?(?=[:,])/)[0]}, and it did not come back at ${viewport.width}px: the page itself has changed.${says ? ` It now begins with "${clip(says, 90)}".` : ''} Open it again and take the section once more: magpie open '${page.url().replace(/'/g, '%27')}' --as ${name}`)
 }
 const failed = l => l.length ? [{ what: `${l.length} file${l.length > 1 ? 's' : ''} (${l.slice(0, 2).map(u => clip(u.split('?')[0].split('/').pop(), 40)).join(', ')}${l.length > 2 ? ', …' : ''})`, why: 'could not be downloaded' }] : []
 

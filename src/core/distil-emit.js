@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseClass, role, modifier, namer, GENERIC, STATE } from './distil-names.js'
 import { varsIn, reset } from './distil.js'
+import { clip } from './util.js'
 
 const esc = s => s.replace(/&/g, '&amp;').replace(/\u00a0/g, '&nbsp;').replace(/\u200b/g, '&#8203;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), attr = s => esc(s).replace(/"/g, '&quot;')
 const isEl = k => k.id !== undefined
@@ -133,6 +134,9 @@ export function emit({ doc, res, sp, ft, rename, tags }, { name, m, dir, putAsse
   const usedTags = new Set(nodes.map(n => n.retag || n.tag))
   if (bodyStyle?.get('')) css.push(block('body', bodyStyle.get('')))
   const rules = sheet.map(s => [...s.style].map(([p, c]) => block(`.${s.name}${p}`, c, s.of && sheet.find(b => b.name === s.of).style.get(p))).join('\n')).filter(Boolean)
+  // Whoever reads the draft should know that this line is not the section's own.
+  if (doc.turn) { const at = rules.findIndex(r => root.cl?.names.some(c => r.startsWith(`.${c} `)) && r.includes('transform: ')), say = `/* ${doc.turn.says ? `Something around the section draws it at a share of its size: ${doc.turn.says}. tan(atan2(a, b)) is a / b.` : `Something around the section draws it like this${new Set(doc.turn.texts).size > 1 ? ' at the widths taken; between them it may differ' : ''}.`} */`
+    if (at >= 0) rules[at] = /\n  transform: /.test(rules[at]) ? rules[at].replace('\n  transform: ', () => `\n  ${say}\n  transform: `) : `${say}\n${rules[at]}` }
   const anims = new Set(); for (const s of all) for (const c of s.values()) for (const d of c.values()) for (const [k, v] of d) if (/^animation(-name)?$/.test(k)) for (const n of m.css.keyframes.keys()) if (new RegExp(`(^|[\\s,])${n.replace(/[^\w-]/g, '\\$&')}([\\s,]|$)`).test(v)) anims.add(n)
   const frames = [...anims].map(n => keyframesText(n, doc, m))
 
@@ -197,7 +201,8 @@ export function emit({ doc, res, sp, ft, rename, tags }, { name, m, dir, putAsse
   const syms = [...symbols.values()].filter(s => s.id), svgs = nodes.filter(n => (n.retag || n.tag) === 'svg'), files = svgs.filter(n => n.asImg).length
   if (files && files === svgs.length && !syms.length) usedTags.delete('svg')
   const base = reset(usedTags).join('\n').replace(/^svg \{ display/m, files ? 'svg, img { display' : 'svg { display') + (files && !usedTags.has('svg') && !usedTags.has('IMG') ? '\nimg { display: block }' : '')
-  const out = [`<!doctype html>`, `<html lang="${attr(m.lang || 'en')}">`, `<meta charset="utf-8">`, `<meta name="viewport" content="width=device-width, initial-scale=1">`, `<title>${esc(name)}: study draft</title>`,
+  const src = sec.at.map(a => a.get(sec.root)).find(Boolean), from = `<${src.tag.toLowerCase()}${['id', 'class'].map(k => src.attrs?.[k]?.trim() && ` ${k}="${clip(src.attrs[k].trim().replace(/\s+/g, ' '), 140)}"`).filter(Boolean).join('')}>`.replace(/-->|--!>/g, '')
+  const out = [`<!doctype html>`, `<html lang="${attr(m.lang || 'en')}">`, `<meta charset="utf-8">`, `<meta name="viewport" content="width=device-width, initial-scale=1">`, `<title>${esc(name)}: study draft</title>`, `<!-- Made from ${from} on ${m.url.split(/[?#]/)[0].replace(/^\w+:\/\/|--+>|\/$/g, '')}. The class names below are the draft's own. -->`,
     `<style>`, css.join('\n'), '', '/* baseline */', base, '', rules.join('\n\n'), frames.length ? '\n' + frames.join('\n') : null, `</style>`,
     ft.css.length ? `<!-- The source's fonts, for comparing only. Swap for your own; the stacks above already name fallbacks. -->\n<style data-ref-fonts>\n${ft.css.join('\n')}\n</style>` : null,
     '', ...(bodyStyle ? ['<body>'] : ['<body>']), ...body, syms.length ? `\n<!-- shapes -->\n<svg style="position: absolute; width: 0; height: 0" aria-hidden="true">\n${syms.map(s => s.text).join('\n')}\n</svg>` : null, '</body>', '</html>', ''].filter(x => x !== null).join('\n')

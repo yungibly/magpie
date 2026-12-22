@@ -9,29 +9,34 @@ const hex = c => { const w = !rgba(c) && channels(c), v = rgba(c) || (w && [...w
 const px = v => parseFloat(v) || 0
 const MEDIA = /^(IMG|VIDEO|CANVAS|IFRAME|svg|INPUT|TEXTAREA|SELECT|OBJECT|EMBED)$/
 
-/** Facts of one width, from a snapshot made by the page library. frozen: ids of things only a running page can draw. */
-export function facts(snap, { frozen = [], blank = [] } = {}) {
+/**
+ * Facts of one width, from a snapshot made by the page library. frozen: ids of things only a running page can draw.
+ * raw: sizes as the styles say them, not as painted. References from before that was measured hold only those.
+ */
+export function facts(snap, { frozen = [], blank = [], raw = false } = {}) {
   const P = (cs, p) => snap.pool[cs[AT[p]]], by = new Map(snap.nodes.map(n => [n.id, n])), items = [], [W, H] = snap.size, soft = new Set(frozen.map(Number))
   const inside = r => r[2] > 0.4 && r[3] > 0.4 && r[0] < W + 1 && r[0] + r[2] > -1 && r[1] < H + 1 && r[1] + r[3] > -1
-  const skin = cs => {
-    const s = {}, bg = P(cs, 'background-color'), img = P(cs, 'background-image'), side = ['top', 'right', 'bottom', 'left'].map(k => px(P(cs, `border-${k}-width`)) && !/none|hidden/.test(P(cs, `border-${k}-style`)) && rgba(P(cs, `border-${k}-color`))?.[3] !== 0 ? `${px(P(cs, `border-${k}-width`))}px ${hex(P(cs, `border-${k}-color`))}` : '')
+  // Sizes are given as they are painted: something around the element may draw it larger or smaller than its own styles say.
+  const scaled = (v, k) => k === 1 ? v : v.replace(/(-?[\d.]+)px/g, (_, n) => `${r1(n * k)}px`)
+  const skin = (cs, size = 1) => {
+    const s = {}, bg = P(cs, 'background-color'), img = P(cs, 'background-image'), side = ['top', 'right', 'bottom', 'left'].map(k => px(P(cs, `border-${k}-width`)) && !/none|hidden/.test(P(cs, `border-${k}-style`)) && rgba(P(cs, `border-${k}-color`))?.[3] !== 0 ? `${r1(px(P(cs, `border-${k}-width`)) * size)}px ${hex(P(cs, `border-${k}-color`))}` : '')
     if (rgba(bg)?.[3] !== 0 && !/^text\b/.test(P(cs, 'background-clip'))) s.background = hex(bg)
     if (img !== 'none' && !/^text\b/.test(P(cs, 'background-clip'))) s.image = /gradient/.test(img) ? 'a gradient' : 'an image'
     if (side.some(Boolean)) { s.border = new Set(side).size === 1 ? side[0] : ['top', 'right', 'bottom', 'left'].map((k, i) => side[i] && `${k} ${side[i]}`).filter(Boolean).join(', ') }
-    if (P(cs, 'box-shadow') !== 'none') s.shadow = P(cs, 'box-shadow')
-    if (Object.keys(s).length || P(cs, 'overflow-x') !== 'visible') { const r = ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map(k => P(cs, `border-${k}-radius`)); if (r.some(x => px(x))) s.radius = new Set(r).size === 1 ? r[0] : r.join(' ') }
+    if (P(cs, 'box-shadow') !== 'none') s.shadow = scaled(P(cs, 'box-shadow'), size)
+    if (Object.keys(s).length || P(cs, 'overflow-x') !== 'visible') { const r = ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map(k => P(cs, `border-${k}-radius`)); if (r.some(x => px(x))) s.radius = scaled(new Set(r).size === 1 ? r[0] : r.join(' '), size) }
     return s
   }
   // Where a picture ends up counts, not which box holds the space around it.
-  const content = (cs, r) => { const e = k => px(P(cs, `padding-${k}`)) + px(P(cs, `border-${k}-width`)), [t, x, b, l] = ['top', 'right', 'bottom', 'left'].map(e); return r[2] > l + x && r[3] > t + b ? [r[0] + l, r[1] + t, r[2] - l - x, r[3] - t - b] : r }
+  const content = (cs, r, size = 1) => { const e = k => (px(P(cs, `padding-${k}`)) + px(P(cs, `border-${k}-width`))) * size, [t, x, b, l] = ['top', 'right', 'bottom', 'left'].map(e); return r[2] > l + x && r[3] > t + b ? [r[0] + l, r[1] + t, r[2] - l - x, r[3] - t - b] : r }
   const wide = (...l) => l.find(c => /^color\((?!srgb)/.test(c)), turning = new Set((snap.moving || []).filter(m => !m.inSvg).map(m => m.id))
   const what = n => n.attrs?.alt || n.attrs?.['aria-label'] || (n.attrs?.src || '').split(/[?#]/)[0].split('/').pop().slice(0, 40)
   // adrift: placed by position, not by what stands above it in its box. turns: it, or something around it, moves by itself.
   const go = (id, dim, clips, adrift = false, line = '', turns = false) => {
     const n = by.get(id); if (!n) return
     const cs = n.cs, o = dim * parseFloat(P(cs, 'opacity')); if (P(cs, 'display') === 'none' || o < 0.02) return
-    const seen = P(cs, 'visibility') === 'visible', cls = (n.attrs?.class || '').trim(), was = items.length; turns ||= turning.has(id); adrift ||= id !== snap.root && /absolute|fixed/.test(P(cs, 'position'))
-    const put = x => items.push({ ...x, ...(adrift && { adrift }), ...(turns && { moving: true }), id, tag: n.tag.toLowerCase(), cls: clip(cls, 90), ...(o < 0.98 && { opacity: r1(o * 10) / 10 }) })
+    const k1 = raw ? 1 : n.scale ?? 1, seen = P(cs, 'visibility') === 'visible', cls = (n.attrs?.class || '').trim(), was = items.length; turns ||= turning.has(id); adrift ||= id !== snap.root && /absolute|fixed/.test(P(cs, 'position'))
+    const put = x => items.push({ ...x, ...(adrift && { adrift }), ...(turns && { moving: true }), id, tag: n.tag.toLowerCase(), cls: clip(cls, 90), ...(o < 0.98 && { opacity: r1(o * 10) / 10 }), ...(k1 !== 1 && { scale: k1 }) })
     // Underlines are not inherited: they are drawn through everything inside, but not through what is laid out on its own.
     const own = P(cs, 'text-decoration-line'), box0 = /^inline-/.test(P(cs, 'display')) || /absolute|fixed/.test(P(cs, 'position')); if (box0) line = ''
     if (own !== 'none' && rgba(P(cs, 'text-decoration-color'))?.[3] !== 0) line = own
@@ -39,10 +44,10 @@ export function facts(snap, { frozen = [], blank = [] } = {}) {
     const at = P(cs, 'position'), clipBox = clips[at === 'absolute' ? 1 : at === 'fixed' ? 2 : 0]
     const cut = r => { const x0 = Math.max(r[0], clipBox[0]), y0 = Math.max(r[1], clipBox[1]), x1 = Math.min(r[0] + r[2], clipBox[2]), y1 = Math.min(r[1] + r[3], clipBox[3]); return x1 - x0 > 0.4 && y1 - y0 > 0.4 }
     if (seen && inside(n.rect) && cut(n.rect)) {
-      if (MEDIA.test(n.tag)) blank.includes(id) || put({ k: 'media', r: content(cs, n.rect).map(r1), s: skin(cs), ...(what(n) && { of: what(n) }), ...(soft.has(id) && { soft: true }), ...(n.tag === 'IMG' && snap.file?.(n) && { file: snap.file(n) }) })
-      else { const s = skin(cs); if (Object.keys(s).length && (Object.keys(s).length > 1 || !s.radius)) { const p3 = s.background && wide(P(cs, 'background-color')); put({ k: 'box', r: n.rect.map(r1), s, ...(p3 && { p3 }) }) } }
+      if (MEDIA.test(n.tag)) blank.includes(id) || put({ k: 'media', r: content(cs, n.rect, k1).map(r1), s: skin(cs, k1), ...(what(n) && { of: what(n) }), ...(soft.has(id) && { soft: true }), ...(n.tag === 'IMG' && snap.file?.(n) && { file: snap.file(n) }) })
+      else { const s = skin(cs, k1); if (Object.keys(s).length && (Object.keys(s).length > 1 || !s.radius)) { const p3 = s.background && wide(P(cs, 'background-color')); put({ k: 'box', r: n.rect.map(r1), s, ...(p3 && { p3 }) }) } }
     }
-    for (const [p, c] of Object.entries(n.pseudo || {})) { const s = skin(c); if (Object.keys(s).length > (s.radius ? 1 : 0)) items.push({ k: 'pseudo', p, r: n.rect.map(r1), s, tag: n.tag.toLowerCase(), cls: clip(cls, 90) }) }
+    for (const [p, c] of Object.entries(n.pseudo || {})) { const s = skin(c, k1), own = n.drawn?.[p]; if (Object.keys(s).length > (s.radius ? 1 : 0)) items.push({ k: 'pseudo', p, r: (own || n.rect).map(r1), ...(own && { host: n.rect.map(r1) }), s, tag: n.tag.toLowerCase(), cls: clip(cls, 90) }) }
     const hide = P(cs, 'overflow-x') !== 'visible' || P(cs, 'overflow-y') !== 'visible', box = hide ? [Math.max(clipBox[0], n.rect[0]), Math.max(clipBox[1], n.rect[1]), Math.min(clipBox[2], n.rect[0] + n.rect[2]), Math.min(clipBox[3], n.rect[1] + n.rect[3])] : clipBox
     const turned = ['transform', 'translate', 'rotate', 'scale', 'filter', 'backdrop-filter', 'perspective'].some(p => AT[p] !== undefined && P(cs, p) !== 'none'), within = [box, turned || at !== 'static' ? box : clips[1], turned ? box : clips[2]]
     const boxed = items.slice(was).some(i => i.k === 'box')
@@ -50,9 +55,9 @@ export function facts(snap, { frozen = [], blank = [] } = {}) {
       if (typeof k !== 'object') { go(k, o, within, adrift && !boxed, line, turns); continue }
       if (!k.r || !seen || !inside(k.r) || !cut(k.r)) continue
       const t = k.text.replace(/\s+/g, ' ').trim(); if (!t) continue
-      const fill = P(cs, '-webkit-text-fill-color') || P(cs, 'color'), size = px(P(cs, 'font-size')), track = P(cs, 'letter-spacing')
-      const p3 = wide(fill); put({ k: 'text', t, ...(p3 && { p3 }), r: k.r.slice(0, 4).map(r1), lines: k.r[4] || 1, font: { family: P(cs, 'font-family').split(',')[0].replace(/["']/g, '').trim(), size: r1(size), weight: P(cs, 'font-weight'), style: P(cs, 'font-style'), leading: P(cs, 'line-height') === 'normal' ? 'normal' : r1(px(P(cs, 'line-height'))),
-        tracking: track === 'normal' ? 0 : Math.round(px(track) * 100) / 100, colour: /^text\b/.test(P(cs, 'background-clip')) && rgba(fill)?.[3] === 0 ? 'a gradient' : hex(fill), case: P(cs, 'text-transform'), ...(line && { line }) } })
+      const fill = P(cs, '-webkit-text-fill-color') || P(cs, 'color'), size = px(P(cs, 'font-size')) * k1, track = P(cs, 'letter-spacing')
+      const p3 = wide(fill); put({ k: 'text', t, ...(p3 && { p3 }), r: k.r.slice(0, 4).map(r1), lines: k.r[4] || 1, font: { family: P(cs, 'font-family').split(',')[0].replace(/["']/g, '').trim(), size: r1(size), weight: P(cs, 'font-weight'), style: P(cs, 'font-style'), leading: P(cs, 'line-height') === 'normal' ? 'normal' : r1(px(P(cs, 'line-height')) * k1),
+        tracking: track === 'normal' ? 0 : Math.round(px(track) * k1 * 100) / 100, colour: /^text\b/.test(P(cs, 'background-clip')) && rgba(fill)?.[3] === 0 ? 'a gradient' : hex(fill), case: P(cs, 'text-transform'), ...(line && { line }) } })
     }
   }
   go(snap.root, 1, [0, 0, 0].map(() => [-1e5, -1e5, 1e5, 1e5]))
@@ -70,13 +75,17 @@ function regions(parts, W, H) {
 /** Facts for every width of a capture, keyed by width. Texts that read differently from width to width (tickers, clocks) are marked as live. */
 export function allFacts(m) {
   const blank = Object.keys(m.svgs).filter(i => !/<(path|rect|circle|ellipse|line|poly|text|image|use|foreignObject)/i.test(m.svgs[i].html.replace(/<defs[\s\S]*?<\/defs>/g, ''))).map(Number)
-  const out = Object.fromEntries(m.snaps.map(s => [s.width, { top: s.top || 0, ...facts(s, { frozen: Object.keys(m.frozen[s.width] || {}), blank }) }])), said = new Map()
+  const out = Object.fromEntries(m.snaps.map(s => [s.width, { top: s.top || 0, ...(s.turn && { left: s.from }), ...facts(s, { frozen: Object.keys(m.frozen[s.width] || {}), blank }) }])), said = new Map()
   for (const f of Object.values(out)) { const n = new Map(); for (const i of f.items) if (i.k === 'text') { const k = `${i.id}.${n.get(i.id) || 0}`; n.set(i.id, (n.get(i.id) || 0) + 1); i.key = k; (said.get(k) ?? said.set(k, new Set()).get(k)).add(i.t) } }
   for (const f of Object.values(out)) for (const i of f.items) { if (i.key && said.get(i.key).size > 1) i.live = true; delete i.key; delete i.id }
-  // In a rolling counter some digits happen to stand still; they belong to it all the same.
-  for (const f of Object.values(out)) for (let again = true; again;) { again = false
-    for (const i of f.items) if (i.k === 'text' && !i.live && i.t.length < 4 && f.items.some(l => l.live && Math.abs(l.r[0] + l.r[2] / 2 - i.r[0] - i.r[2] / 2) < 1.2 * (l.r[3] + i.r[3]) / 2 && Math.abs(l.r[1] - i.r[1]) < 1.6 * l.r[3])) i.live = again = true }
+  for (const f of Object.values(out)) rolling(f.items)
   return out
+}
+
+/** In a rolling counter some digits happen to stand still while we watch; they belong to it all the same. Marks them like the digits beside them. */
+export function rolling(items) {
+  const short = items.filter(i => i.k === 'text' && i.t.length < 4), beside = (i, l) => l !== i && Math.abs(l.r[0] + l.r[2] / 2 - i.r[0] - i.r[2] / 2) < 1.2 * (l.r[3] + i.r[3]) / 2 && Math.abs(l.r[1] - i.r[1]) < 1.6 * l.r[3]
+  for (const [mark, by] of [['live', items], ['moving', short]]) for (let again = true; again;) { again = false; for (const i of short) if (!i.live && !i[mark] && by.some(l => l[mark] && beside(i, l))) i[mark] = again = true }
 }
 
 /** The colours and type styles of a section, most used first. */
@@ -110,13 +119,16 @@ function pair(A, B) {
   const place = new Map(A.map((a, i) => [a, i])), words = pairs.filter(p => p[2] !== 'part').map(([a, b]) => [place.get(a), b.r[0] - a.r[0], b.r[1] - a.r[1], a]).sort((x, y) => x[0] - y[0])
   const shift = new Map(), drift = a => { if (!shift.has(a)) { const i = place.get(a), w = words.length ? words.reduce((x, y) => Math.abs(y[0] - i) + Math.hypot(y[3].r[0] - a.r[0], y[3].r[1] - a.r[1]) / 40 < Math.abs(x[0] - i) + Math.hypot(x[3].r[0] - a.r[0], x[3].r[1] - a.r[1]) / 40 ? y : x) : [0, 0, 0]; shift.set(a, [w[1], w[2]]) } return shift.get(a) }
   const sides = i => (i.s.border || '').replace(/[\d.]+px [^,]*/g, 'x')
-  const close = (a, b) => { const [sx, sy] = drift(a), dw = Math.abs(a.r[2] - b.r[2]) / Math.max(a.r[2], b.r[2], 1), dh = Math.abs(a.r[3] - b.r[3]) / Math.max(a.r[3], b.r[3], 1), far0 = Math.hypot(a.r[0] + a.r[2] / 2 - b.r[0] - b.r[2] / 2, a.r[1] + a.r[3] / 2 - b.r[1] - b.r[3] / 2), d = Math.min(far0, 4 + Math.hypot(a.r[0] + sx + a.r[2] / 2 - b.r[0] - b.r[2] / 2, a.r[1] + sy + a.r[3] / 2 - b.r[1] - b.r[3] / 2))
+  // References taken before this was measured say of a ::before only which element it belongs to; then the same is asked of the other side.
+  const as = (a, b) => a.k === 'pseudo' && !a.host && b.host ? { ...b, r: b.host } : b
+  const close = (a, c) => { const b = as(a, c), [sx, sy] = drift(a), dw = Math.abs(a.r[2] - b.r[2]) / Math.max(a.r[2], b.r[2], 1), dh = Math.abs(a.r[3] - b.r[3]) / Math.max(a.r[3], b.r[3], 1), far0 = Math.hypot(a.r[0] + a.r[2] / 2 - b.r[0] - b.r[2] / 2, a.r[1] + a.r[3] / 2 - b.r[1] - b.r[3] / 2), d = Math.min(far0, 4 + Math.hypot(a.r[0] + sx + a.r[2] / 2 - b.r[0] - b.r[2] / 2, a.r[1] + sy + a.r[3] / 2 - b.r[1] - b.r[3] / 2))
     return dw + dh + d / 160 + (a.s.background !== b.s.background ? 0.25 : 0) + (!!a.s.image !== !!b.s.image ? 0.25 : 0) + (a.s.radius !== b.s.radius ? 0.1 : 0) + (sides(a) !== sides(b) ? 0.3 : 0) }
-  for (const kinds of [['media'], ['box'], ['pseudo', 'box']]) {
-    const as = A.filter(a => kinds[0] === a.k && !pairs.some(p => p[0] === a)), bs = B.filter(b => kinds.includes(b.k) && !usedB.has(B.indexOf(b))), cand = []
-    for (const a of as) for (const b of bs) { const c = close(a, b); if (c < (kinds[0] === 'media' ? 1.6 : 1.1)) cand.push([c, a, b]) }
+  // A shape is the same shape whether it is an element of its own or a ::before.
+  for (const kinds of [['media'], ['box'], ['pseudo', 'box', 'pseudo'], ['box', 'pseudo']]) {
+    const late = kinds[1] === 'pseudo', mine = A.filter(a => kinds[0] === a.k && !pairs.some(p => p[0] === a)), bs = B.filter(b => (late ? b.k === 'pseudo' && b.host : kinds.includes(b.k)) && !usedB.has(B.indexOf(b))), cand = []
+    for (const a of mine) for (const b of bs) { const c = close(a, b); if (c < (kinds[0] === 'media' ? 1.6 : 1.1)) cand.push([c, a, b]) }
     const da = new Set(), db = new Set(); for (const [, a, b] of cand.sort((x, y) => x[0] - y[0])) if (!da.has(a) && !db.has(b)) { da.add(a); db.add(b); usedB.add(B.indexOf(b)); pairs.push([a, b]) }
-    missing.push(...as.filter(a => !da.has(a) && a.k !== 'pseudo'))
+    if (kinds[0] !== 'pseudo' && !(kinds[0] === 'box' && !late)) missing.push(...mine.filter(a => !da.has(a)))
   }
   extra.push(...B.filter((b, i) => b.k !== 'text' && b.k !== 'pseudo' && !usedB.has(i)))
   return { pairs, missing, extra }
@@ -144,9 +156,18 @@ export const rewording = widths => widths.filter(w => w.reworded.length).map(w =
 const over = (a, b, i) => Math.min(a[i] + a[i + 2], b[i] + b[i + 2]) - Math.max(a[i], b[i]) // shared length along x (0) or y (1)
 const holds = (a, b) => a !== b && a[0] <= b[0] + 1 && a[1] <= b[1] + 1 && a[0] + a[2] >= b[0] + b[2] - 1 && a[1] + a[3] >= b[1] + b[3] - 1 && a[2] * a[3] > b[2] * b[3] * 1.02
 const n1 = v => String(r1(v))
+/** lab(), lch(), oklab() and oklch() as a browser gives them back, as [r, g, b, alpha%]. */
+function perceived(c) {
+  const [, ok, kind, l, a0, b0, alpha] = c.match(/(?:^|\s)(ok)?l(ab|ch)\(([\d.e-]+)%? ([\d.e-]+) ([\d.e-]+|none)(?: ?\/ ?([\d.]+))?\)/) || []; if (!l) return null
+  const L = +l, turn = (parseFloat(b0) || 0) * Math.PI / 180, [a, b] = kind === 'ch' ? [a0 * Math.cos(turn), a0 * Math.sin(turn)] : [+a0, +b0], mul = (m, v) => m.map(r => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]); let rgb
+  if (ok) rgb = mul([[4.0767417, -3.3077116, 0.2309699], [-1.268438, 2.6097574, -0.3413194], [-0.0041961, -0.7034186, 1.7076147]], [L + 0.3963378 * a + 0.2158038 * b, L - 0.1055613 * a - 0.0638542 * b, L - 0.0894842 * a - 1.2914855 * b].map(v => v ** 3))
+  else { const y = (L + 16) / 116, back = v => v ** 3 > 0.008856 ? v ** 3 : (116 * v - 16) / 903.3; rgb = mul([[3.1338561, -1.6168667, -0.4906146], [-0.9787684, 1.9161415, 0.033454], [0.0719453, -0.2289914, 1.4052427]], [0.96422 * back(y + a / 500), back(y), 0.82521 * back(y - b / 200)]) }
+  return rgb.map(x => Math.round(Math.max(0, Math.min(1, x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055)) * 255)).concat(Math.round((alpha ?? 1) * 100))
+}
 /** Any computed colour as [r, g, b, alpha%] in sRGB. Browsers leave wide-gamut and mixed colours as color(<space> r g b). */
 export function channels(c) {
   let m = String(c).match(/#(..)(..)(..)(?: at (\d+)%)?/); if (m) return [1, 2, 3].map(i => parseInt(m[i], 16)).concat(+(m[4] ?? 100))
+  if (/(^|\s)(ok)?l(ab|ch)\(/.test(c)) return perceived(c)
   m = String(c).match(/color\((srgb|display-p3) ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: ?\/ ?([\d.]+))?\)/); if (!m) return null
   let v = m.slice(2, 5).map(Number); const line = x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4, curve = x => x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055
   if (m[1] === 'display-p3') { const [r, g, b] = v.map(line); v = [1.2249 * r - 0.2249 * g, -0.0421 * r + 1.0421 * g, -0.0196 * r - 0.0786 * g + 1.0983 * b].map(x => curve(Math.max(0, x))) }
@@ -154,8 +175,15 @@ export function channels(c) {
 }
 const far = (a, b) => { if (a === b) return 0; const x = channels(a), y = channels(b); return x && y ? Math.max(...x.map((v, i) => Math.abs(v - y[i]))) : 99 }
 
+/** One border told two ways: the same sides, the same width give or take `room`, the same colour. */
+const alike = (s, t, room) => { if (!s || !t) return false; const w = v => (v.match(/[\d.]+(?=px )/g) || []).map(Number), bare = v => v.replace(/[\d.]+px [^,]*/g, 'x'), x = w(s), y = w(t); return bare(s) === bare(t) && x.length === y.length && x.every((v, i) => Math.abs(v - y[i]) < room) && s.split(', ').every((l, i) => far(l, t.split(', ')[i]) <= 5) }
+/** A corner in px, also where it is given as a share of the box. */
+const bend = (v, r) => /^[\d.]+%/.test(v || '') ? parseFloat(v) / 100 * Math.min(r[2], r[3]) : px(v)
+/** What to write in a file that is itself drawn larger or smaller, where the painted size is not the one in the styles. */
+const painted = (i, size) => i.scale ? ` as painted, so ${r1(parseFloat(size) / i.scale)}px in the styles, which are drawn at ${Math.round(i.scale * 1000) / 1000} of their size here` : ''
+
 /** Findings for one width: [{what, fix, weight, items:[candidate or original item]}], causes rather than consequences. */
-export function explain(orig, cand) {
+export function explain(orig, cand, { raw = false, calls = f => f.toLowerCase() } = {}) {
   // Numbers that count up by themselves cannot be held against anyone, on either side.
   const live = orig.items.filter(i => i.live), areas = (orig.moving || []).map(m => m.r), going = i => i.moving || areas.some(r => i.r[0] + i.r[2] / 2 > r[0] - 2 && i.r[0] + i.r[2] / 2 < r[0] + r[2] + 2 && i.r[1] + i.r[3] / 2 > r[1] - 2 && i.r[1] + i.r[3] / 2 < r[1] + r[3] + 2 && i.r[2] * i.r[3] < r[2] * r[3] * 1.5), near = i => live.some(l => Math.abs(l.r[1] + l.r[3] / 2 - i.r[1] - i.r[3] / 2) < l.r[3] && Math.abs(l.r[0] + l.r[2] / 2 - i.r[0] - i.r[2] / 2) < l.r[2] + 40) || live.some(l => l.t === i.t)
   const { pairs: every, missing, extra: more } = pair(orig.items.filter(i => !i.live && !(i.moving && i.k === 'text')), cand.items), pairs = every.filter(p => !p[0].moving), extra = more.filter(i => !going(i) && !(i.k === 'text' && i.t.length < 13 && near(i))), out = [], say = (key, what, prop, weight, o, c) => out.push({ key, what, prop, weight, o, c })
@@ -167,24 +195,27 @@ export function explain(orig, cand) {
 
   // Type and skin: like for like
   for (const [a, b] of pairs) if (a.k === 'text') {
-    const f = a.font, g = b.font, w = 6 + Math.min(40, area(a) / 8), d = (p, x, y, m) => say(`${p}|${x}|${y}`, `${p} ${x}, should be ${y}`, p, w * m, a, b)
-    if (Math.abs(f.size - g.size) > 0.26) d('font-size', `${g.size}px`, `${f.size}px`, 2.5)
+    const f = a.font, g = b.font, w = 6 + Math.min(40, area(a) / 8), d = (p, x, y, m) => say(`${p}|${x}|${y}`, `${p} ${x}, should be ${y}${/px/.test(y) ? painted(b, y) : ''}`, p, w * m, a, b)
+    // Without painted sizes, words as wide and as high as on the page are told to be of the right size by that.
+    const fits = raw && calls(f.family) === calls(g.family) && a.lines === b.lines && [2, 3].every(i => Math.abs(a.r[i] - b.r[i]) < Math.max(0.6, a.r[i] * 0.02))
+    if (!fits && Math.abs(f.size - g.size) > 0.26) d('font-size', `${g.size}px`, `${f.size}px`, 2.5)
     if (f.weight !== g.weight) d('font-weight', g.weight, f.weight, 1.4)
-    if (f.family.toLowerCase() !== g.family.toLowerCase()) d('font-family', g.family, f.family, 1.2)
+    if (calls(f.family) !== calls(g.family)) d('font-family', g.family, f.family, 1.2)
     if (f.style !== g.style) d('font-style', g.style, f.style, 1)
     const still = a.r.every((v, i) => Math.abs(v - b.r[i]) < 1) // a line-height that moves nothing is not worth a remark
-    if (!still && a.lines + b.lines > 2 && f.leading !== g.leading && !(Math.abs(f.leading - g.leading) <= 0.5) && !(Math.abs(f.size - g.size) > 0.26 && Math.abs(f.leading / f.size - g.leading / g.size) < 0.01)) d('line-height', g.leading === 'normal' ? 'normal' : `${g.leading}px`, f.leading === 'normal' ? 'normal' : `${f.leading}px (${Math.round(f.leading / f.size * 100) / 100})`, 1.6)
-    if (Math.abs(f.tracking - g.tracking) > 0.05 && !(Math.abs(f.size - g.size) > 0.26 && Math.abs(f.tracking / f.size - g.tracking / g.size) < 0.002)) d('letter-spacing', `${g.tracking}px`, `${f.tracking}px (${Math.round(f.tracking / f.size * 1000) / 1000}em)`, 1.1)
+    if (!fits && !still && a.lines + b.lines > 2 && f.leading !== g.leading && !(Math.abs(f.leading - g.leading) <= 0.5) && !(Math.abs(f.size - g.size) > 0.26 && Math.abs(f.leading / f.size - g.leading / g.size) < 0.01)) d('line-height', g.leading === 'normal' ? 'normal' : `${g.leading}px`, f.leading === 'normal' ? 'normal' : `${f.leading}px (${Math.round(f.leading / f.size * 100) / 100})`, 1.6)
+    if (!fits && Math.abs(f.tracking - g.tracking) > 0.05 && !(Math.abs(f.size - g.size) > 0.26 && Math.abs(f.tracking / f.size - g.tracking / g.size) < 0.002)) d('letter-spacing', `${g.tracking}px`, `${f.tracking}px (${Math.round(f.tracking / f.size * 1000) / 1000}em)`, 1.1)
     if (far(f.colour, g.colour) > 7) d('color', g.colour, f.colour, 0.6 + Math.min(1.4, far(f.colour, g.colour) / 90))
     if (f.case !== g.case) d('text-transform', g.case, f.case, 1.5)
     if ((f.line || '') !== (g.line || '')) d('text-decoration', g.line || 'none', f.line || 'none', 1.5)
   } else {
-    const s = a.s, t = b.s, w = 5 + Math.min(45, area(a) / 10), d = (p, x, y, m, prop = p) => say(`${p}|${x}|${y}`, `${p} ${x || 'none'}, should be ${y || 'none'}`, prop, w * m, a, b)
+    const s = a.s, t = b.s, w = 5 + Math.min(45, area(a) / 10), d = (p, x, y, m, prop = p) => say(`${p}|${x}|${y}`, `${p} ${x || 'none'}, should be ${y || 'none'}${/^border-radius/.test(p) ? painted(b, y || '') : ''}`, prop, w * m, a, b)
     if (a.k === 'media' && a.soft) continue
     if ((s.background || t.background) && far(s.background, t.background) > 5 && !(s.image && t.image)) d('background', t.background, s.background, 1.5)
     if (s.image !== t.image) d('background-image', t.image, s.image, 1.3)
-    if (s.border !== t.border && !(s.border && t.border && s.border.replace(/#.*/, '') === t.border.replace(/#.*/, '') && far(s.border, t.border) <= 5)) d('border', t.border, s.border, 0.8)
-    if (s.radius !== t.radius && Math.abs(px(s.radius) - px(t.radius)) > 0.5 && !(px(s.radius) * 2 >= Math.min(a.r[2], a.r[3]) && px(t.radius) * 2 >= Math.min(b.r[2], b.r[3]))) d('border-radius', t.radius, s.radius, 0.7)
+    if (s.border !== t.border && !alike(s.border, t.border, a.scale || b.scale ? 1 : 0.26)) // borders come in whole pixels, unless they are drawn at another size
+      d('border', t.border, s.border, 0.8)
+    if (s.radius !== t.radius && Math.abs(bend(s.radius, a.r) - bend(t.radius, b.r)) > 0.5 && !(bend(s.radius, a.r) * 2.004 >= Math.min(a.r[2], a.r[3]) && bend(t.radius, b.r) * 2.004 >= Math.min(b.r[2], b.r[3]))) d('border-radius', t.radius, s.radius, 0.7)
     if (s.shadow !== t.shadow && !(s.shadow && t.shadow && s.shadow.replace(/[\d.]+/g, '') === t.shadow.replace(/[\d.]+/g, '') && s.shadow.match(/[\d.]+/g).every((v, i) => Math.abs(v - t.shadow.match(/[\d.]+/g)[i]) < 1))) d('box-shadow', t.shadow ? 'different' : 'none', s.shadow || 'none', 0.7)
   }
   for (const [a, b] of whole) if (Math.abs((a.opacity ?? 1) - (b.opacity ?? 1)) > 0.03) say(`opacity|${b.opacity ?? 1}|${a.opacity ?? 1}`, `opacity ${b.opacity ?? 1}, should be ${a.opacity ?? 1}`, 'opacity', 10, a, b)
@@ -237,7 +268,8 @@ export function gather(perWidth) {
   const all = new Map()
   for (const { width, findings } of perWidth) for (const f of findings) {
     const it = f.c || f.o, id = f.key + '|' + (f.key.startsWith('missing') || f.key.startsWith('extra') || !it ? it?.t || it?.cls || '' : ''), e = all.get(id) ?? all.set(id, { ...f, widths: new Map(), who: new Map(), weight: 0 }).get(id)
-    e.widths.set(width, (e.widths.get(width) || 0) + 1); e.weight += f.weight; e.looks ||= f.looks; if (it) { const k = (it.cls || it.tag) + '|' + (it.t || ''); e.who.set(k, it) }
+    if (f.looks && !e.looks) { e.looks = true; e.widths.clear() } // where it cannot be seen, it is not named
+    if (f.looks || !e.looks) e.widths.set(width, (e.widths.get(width) || 0) + 1); e.weight += f.weight; if (it) { const k = (it.cls || it.tag) + '|' + (it.t || ''); e.who.set(k, it) }
   }
   return [...all.values()].map(e => ({ ...e, widths: [...e.widths.keys()], who: [...e.who.values()] })).sort((a, b) => b.weight - a.weight)
 }

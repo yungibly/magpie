@@ -73,6 +73,8 @@ export function labPage(L) {
     if (repl) out.push(g('object-fit'), g('object-position'), e.tagName === 'svg' ? g('fill') + g('stroke') + g('color') + g('stroke-width') : '')
     if (box || repl || g('overflow-x') !== 'visible') { const r = ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map(k => g(`border-${k}-radius`)).join(' '); if (!/^(0px ?){4}$/.test(r)) out.push(r) }
     if (ownText(e)) out.push('T', ['color', '-webkit-text-fill-color', '-webkit-text-stroke-width', '-webkit-text-stroke-color', 'font-family', 'font-size', 'font-weight', 'font-style', 'font-feature-settings', 'font-variation-settings', 'font-variant-numeric', 'font-variant-ligatures', 'font-variant-caps', 'letter-spacing', 'text-transform', 'text-shadow', 'font-optical-sizing', 'text-overflow'].map(g).join('|'))
+    // What is typed into a field has no box of its own to measure: it moves with the padding.
+    if (repl && ownText(e)) out.push('field', g('padding'), g('line-height'), g('text-align'), e.tagName === 'TEXTAREA' ? g('resize') : '')
     if (g('text-decoration-line') !== 'none') out.push(g('text-decoration'), g('text-underline-offset'))
     if (g('display').includes('list-item') && g('list-style-type') !== 'none') out.push('li', g('list-style-type'), g('list-style-position'), g('color'))
     if (g('opacity') !== '1') out.push('o' + g('opacity'))

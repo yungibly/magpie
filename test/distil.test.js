@@ -11,9 +11,11 @@ import { connect, privateBrowser } from '../src/core/browser.js'
 import { fold, parseSheets, specificity } from '../src/core/distil-css.js'
 import { simplifyCalc, plain } from '../src/core/distil-emit.js'
 import { parseClass } from '../src/core/distil-names.js'
-import { channels, explain, gather } from '../src/core/distil-facts.js'
-import { codeSize } from '../src/core/distil-check.js'
-import { unmatte } from '../src/core/distil-capture.js'
+import { channels, explain, gather, rolling } from '../src/core/distil-facts.js'
+import { codeSize, fontNames, withFonts } from '../src/core/distil-check.js'
+import { capture, unmatte } from '../src/core/distil-capture.js'
+import { KEEP_SOURCE, regain } from '../src/core/distil-keep.js'
+import { PHASE_SOURCE } from '../src/core/distil-phase.js'
 import { fetcher } from '../src/core/distil-assets.js'
 import { condText, tidyMedia } from '../src/core/distil-build.js'
 import { kinship, sizeOf } from '../src/core/distil-pictures.js'
@@ -21,7 +23,12 @@ import { lost, sayLost } from '../src/core/distil-lost.js'
 import { compare } from '../src/core/image.js'
 import { LIB_SOURCE } from '../src/core/distil-page.js'
 import { changedCells, better, asGood } from '../src/core/distil-lab.js'
-import { steady } from '../src/core/util.js'
+import { UserError, steady } from '../src/core/util.js'
+import { settle } from '../src/core/page.js'
+import { openAt } from '../src/core/render.js'
+import { follow } from '../src/core/distil-turn.js'
+import { tidyValue } from '../src/core/distil-build.js'
+import { refused } from './fixtures/distil/accepts.mjs'
 import sharp from 'sharp'
 
 const here = p => fileURLToPath(new URL(p, import.meta.url)), home = mkdtempSync(path.join(os.tmpdir(), 'magpie-distil-')), store = new Store(home)
@@ -33,12 +40,13 @@ const made = { large: () => boats.clone().jpeg({ quality: 92 }), small: () => bo
 const server = createServer(async (q, r) => { const pic = made[/made\/(\w+)\.jpg/.exec(q.url)?.[1]]; if (pic) { const b = await pic().toBuffer(); r.writeHead(200, { 'content-type': 'image/jpeg' }); return r.end(b) }
   const f = here('./fixtures/distil/' + path.basename(q.url)); if (!existsSync(f)) { r.writeHead(404); return r.end() } r.writeHead(200, { 'content-type': TYPES[path.extname(f)] }); r.end(readFileSync(f)) })
 const slow = +process.env.MAGPIE_SLOW > 1 ? { NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --import=${new URL('./fixtures/distil/slow.mjs', import.meta.url).href}` } : {} // MAGPIE_SLOW=6 holds the CPU back throughout
-const fairHome = path.join(home, 'fair'), pileHome = path.join(home, 'pile'), printsHome = path.join(home, 'prints'), run = (...args) => runIn(home, ...args), runIn = (at, ...args) => new Promise((ok, no) => {
+const fairHome = path.join(home, 'fair'), pileHome = path.join(home, 'pile'), printsHome = path.join(home, 'prints'), freshHome = path.join(home, 'fresh'), slideHome = path.join(home, 'slide'), faresHome = path.join(home, 'fares'), brokenHome = path.join(home, 'broken'), lampHome = path.join(home, 'lamp'), run = (...args) => runIn(home, ...args), runIn = (at, ...args) => new Promise((ok, no) => {
   const p = spawn(process.execPath, [here('../bin/magpie.js'), ...args], { env: { ...process.env, ...slow, MAGPIE_HOME: at } }); let out = '', err = ''
   p.stdout.on('data', d => { out += d }); p.stderr.on('data', d => { err += d }); p.on('close', code => code ? no(new Error(`magpie ${args[0]} failed: ${err || out}`)) : ok(out))
 })
 const ref = 'tide', file = f => path.join(home, 'refs', ref, f)
-let took, draft, fair, teas, second, menu, prints
+const HOMES = [fairHome, pileHome, printsHome, freshHome, slideHome, faresHome, brokenHome, lampHome]
+let took, draft, fair, teas, second, menu, prints, piers, again, fares, slide, note, broken, swapped, lamp
 
 before(async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r))
@@ -48,9 +56,17 @@ before(async () => {
   second = teas.then(() => runIn(pileHome, 'take', '#second', '--as', 'second', '--widths', '1200', '--json')); second.catch(() => {}) // the page is still open, and scrolled
   menu = second.then(() => runIn(pileHome, 'take', '#menu', '--as', 'menu', '--widths', '1200,600', '--json')); menu.catch(() => {})
   prints = teas.then(() => runIn(printsHome, 'take', `http://127.0.0.1:${server.address().port}/gallery.html`, '--select', '#prints', '--as', 'prints', '--widths', '1200,900,600', '--json')); prints.catch(() => {})
+  piers = runIn(freshHome, 'take', `http://127.0.0.1:${server.address().port}/fresh.html`, '--select', '#piers', '--as', 'piers', '--widths', '1200,600', '--json'); piers.catch(() => {})
+  again = piers.then(r => runIn(freshHome, 'take', JSON.parse(r).handle, '--as', 'again', '--widths', '600', '--json')); again.catch(() => {})
+  swapped = again.then(readTwice); swapped.catch(() => {})
+  slide = runIn(slideHome, 'take', `http://127.0.0.1:${server.address().port}/slide.html`, '--select', '#slide', '--as', 'slide', '--widths', '1200,768,390', '--json'); slide.catch(() => {})
+  note = slide.then(() => runIn(slideHome, 'take', '#note', '--as', 'note', '--widths', '1200,390', '--json')); note.catch(() => {})
+  fares = runIn(faresHome, 'take', `http://127.0.0.1:${server.address().port}/fresh.html`, '--select', '#fares', '--as', 'fares', '--widths', '1200,600').then(() => 'taken', e => e.message)
+  broken = fares.then(() => runIn(brokenHome, 'take', `http://127.0.0.1:${server.address().port}/fresh.html#broken`, '--select', '#piers', '--as', 'broken', '--widths', '600')).then(() => 'taken', e => e.message)
   took = JSON.parse(await run('take', `http://127.0.0.1:${server.address().port}/tide.html`, '--select', '#almanac', '--as', ref, '--widths', '1200,600', '--json')); draft = readFileSync(file('draft.html'), 'utf8')
+  lamp = runIn(lampHome, 'take', `http://127.0.0.1:${server.address().port}/row.html`, '--select', '#middle', '--as', 'lamp', '--widths', '1200', '--json'); lamp.catch(() => {})
 })
-after(async () => { await Promise.all([home, fairHome, pileHome, printsHome].map(h => runIn(h, 'close').catch(() => {}))); server.close(); rmSync(home, { recursive: true, force: true }) })
+after(async () => { await Promise.all([home, ...HOMES].map(h => runIn(h, 'close').catch(() => {}))); server.close(); rmSync(home, { recursive: true, force: true }) })
 
 test('a draft looks like the section at every width, and the reference keeps to its contract', () => {
   for (const s of took.scores) assert.ok(s.structure > 0.99, `${s.width}: ${s.structure}`)
@@ -85,12 +101,122 @@ test('the live page is given back at its own size, held still and unmarked', asy
   } finally { await b.disconnect() }
 })
 
+test('a section the site draws anew at another width stays one section, part by part, and keeps its handle', async () => {
+  const took = JSON.parse(await piers), html = readFileSync(path.join(freshHome, 'refs', 'piers', 'draft.html'), 'utf8')
+  for (const s of took.scores) assert.ok(s.structure > 0.99, `${s.width}: ${s.structure}`)
+  for (const t of ['The long pier', 'The short pier', 'The floating pier', 'Tap a pier']) assert.equal(html.split(t).length - 1, 1, t)
+  assert.equal(html.split('display: none').length - 1, 1, 'only the line that is there at one width comes and goes')
+  const twice = JSON.parse(await again); assert.equal(twice.handle, took.handle); assert.equal(twice.title, took.title)
+})
+
+test('a section that says something else at another width is not taken for the same one', async () => {
+  assert.match(await fares, /The section disappeared at 600px: the site renders different markup there\. Try fewer widths, e\.g\. --widths 1200, or take its parent\./)
+  const s = new Store(faresHome), b = await connect(s); try { const p = await b.page(s.session()); assert.match(await p.evaluate(() => document.getElementById('fares').getAttribute('data-mp') || ''), /^[se]\d+$/, 'back at its own width it has its handle again') } finally { await b.disconnect() }
+})
+
+test('a page that breaks on the way is not taken for another layout', async () => {
+  const said = await broken; assert.match(said, /The section disappeared at 600px, and it did not come back at \d+px: the page itself has changed\. It now begins with "Something went wrong The ferryman has been told\."\. Open it again and take the section once more: magpie open 'http/); assert.doesNotMatch(said, /renders different markup/)
+})
+
+/** The section is replaced in the middle of a width: once, and then each time. */
+async function readTwice() {
+  const s = new Store(freshHome), session = s.session(), b = await connect(s)
+  try {
+    const p = await b.page(session), shot = p.screenshot.bind(p), h = await p.evaluate(() => { const e = document.getElementById('crossing'); if (!e.dataset.mp) e.dataset.mp = 's77'; return e.dataset.mp }); let n = 0, swap = k => k === 1
+    p.screenshot = async (...a) => { if (swap(++n)) await p.evaluate(() => draw('crossing')); return shot(...a) }
+    const m = await capture(p, h, { widths: [1200, 600], session, store: s }), ids = m.snaps.map(s => s.nodes.map(n => n.id).join()); assert.ok(n > 2, 'the first width was photographed twice'); assert.equal(ids[0], ids[1]); assert.equal(m.snaps.length, 2)
+    // Where it never ends, that is said.
+    await p.setViewportSize(session.viewport); await settle(p); assert.ok(await regain(p, h)); swap = () => true
+    await assert.rejects(capture(p, h, { widths: [600], session, store: s }), e => e instanceof UserError && /^The site puts a new copy of the section in its place again and again at 600px/.test(e.message))
+  } finally { await b.disconnect() }
+}
+test('a section that is replaced between measuring and photographing is read again', () => swapped)
+
+test('the parts of a copy are recognised by what they say, then by their kind', async () => {
+  const b = await privateBrowser(), card = (name, text, more = '') => `<li class="card${more}"><b>${name}</b><i>${text}</i></li>`, list = (...l) => `<ul class="rack">${l.join('')}</ul>`, rack = list(card('Oars', '12 left'), card('Ropes', '3 left'), card('Lamps', 'none left'))
+  try {
+    const p = await b.newPage(), swap = async (from, to, how = '') => { await p.setContent(`<main><nav class="rack"><b>Oars</b></nav>${from}</main>`); await p.evaluate(`window.__mpLib = ${LIB_SOURCE}; window.__mpPhase = ${PHASE_SOURCE}; window.__mpKeep = ${KEEP_SOURCE}`)
+      return p.evaluate(([to, how]) => { const old = document.querySelector('main').lastElementChild, L = window.__mpLib, K = window.__mpKeep, s = '[data-mp="s4"]', d = document.createElement('div'); old.dataset.mp = 's4'; old.querySelectorAll('b').forEach((e, i) => { e.dataset.mp = `e${i}` }); L.snap(old); K.note(s)
+        d.innerHTML = to; const e = how === 'clone' ? old.cloneNode(true) : d.firstElementChild; old.replaceWith(e); const was = K.here(s), ok = K.back(s); if (ok) K.ready(s)
+        return ok && !was && K.here(s) && [...e.querySelectorAll('b')].map(x => `${x.textContent} ${L.idOf(x)} ${x.dataset.mp || '-'}`).join(', ') }, [to, how]) }
+    const same = 'Oars 2 e0, Ropes 5 e1, Lamps 8 e2'; assert.equal(await swap(rack, rack), same); assert.equal(await swap(rack, rack, 'clone'), same)
+    assert.equal(await swap(rack, list(card('Lamps', 'none left'), card('Oars', '12 left'), card('Ropes', '3 left'))), 'Lamps 8 e2, Oars 2 e0, Ropes 5 e1')
+    assert.equal(await swap(rack, list(card('Oars', '11 left'), card('Ropes', '2 left', ' is-active'), card('Lamps', 'none left'))), same)
+    assert.match(await swap(rack, list(card('Bells', 'two left'), card('Oars', '12 left'), card('Ropes', '3 left'), card('Lamps', 'none left'))), /^Bells \d\d -, Oars 2 e0, Ropes 5 e1, Lamps 8 e2$/)
+    assert.equal(await swap(rack, list(card('Harbour', 'opens at six'), card('Market', 'on the quay'), card('Church', 'up the hill'))), false)
+    assert.equal(await swap('<ul class="rack"><li><canvas></canvas></li></ul>', '<ul class="rack"><li><canvas></canvas></li></ul>'), '')
+  } finally { await b.close() }
+})
+
+test('a section that something around it draws smaller has that size in the draft too, also between the widths taken', async () => {
+  const took = JSON.parse(await slide), file = path.join(slideHome, 'refs', 'slide', 'draft.html'); await note
+  assert.deepEqual(took.scores.map(s => s.structure > 0.99), [true, true, true], JSON.stringify(took.scores)); assert.equal(took.type[0].size, 72, 'type is told as it is painted')
+  const b = await privateBrowser(); try {
+    for (const w of [1200, 900, 768, 520, 390]) { const { page } = await openAt(b, file, w), r = await page.evaluate(() => { const r = document.querySelector('[data-ref-root]').getBoundingClientRect(); return [r.left, r.width, r.height] }), k = Math.min(w / 1100, 0.9); await page.close()
+      for (const [i, v] of [0, 1000 * k, 600 * k].entries()) assert.ok(Math.abs(r[i] - v) < 0.3, `${w}: ${r}`) }
+  } finally { await b.close() }
+  assert.match(readFileSync(path.join(slideHome, 'refs', 'note', 'draft.html'), 'utf8'), /transform: scale\(0\.75\);[\s\S]*min-width: 701px[\s\S]*transform: scale\(0\.5\);/)
+})
+
+test('a rewrite is held against painted sizes, and a ::before counts as the shape it draws', async () => {
+  await note; const dir = path.join(slideHome, 'refs', 'slide'), file = path.join(dir, 'mine.html'), size = (px = 80) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>Mine</title><style>
+    *{box-sizing:border-box;margin:0}body{font:20px/1.4 sans-serif;color:#20242c}.wrap{container-type:inline-size;width:min(90.909vw,900px)}.wrap *{--u:.1cqi}
+    .slide{position:relative;display:flex;flex-direction:column;justify-content:center;gap:calc(24*var(--u));height:calc(600*var(--u));padding:calc(60*var(--u));background:#fff;border:calc(4*var(--u)) solid rgb(0 0 0/.8);border-radius:calc(24*var(--u))}
+    .slide::before{content:"";position:absolute;inset:0 0 0 auto;aspect-ratio:1;border-radius:50%;background:#ffd23f}h2,p{position:relative}h2{font-weight:400;font-size:calc(${px}*var(--u));line-height:1.1}h2 b{display:block;font-weight:400;margin-left:calc(60*var(--u))}p{max-width:calc(420*var(--u));font-size:calc(20*var(--u));letter-spacing:calc(.5*var(--u))}
+    </style><div class="wrap"><section class="slide" data-ref-root><h2><span>The kettle sings</span> <b>before the kitchen wakes</b></h2><p>Six cups stand on the shelf, and only four of them have ever been used.</p></section></div></html>`
+  const check = async html => { writeFileSync(file, html); return JSON.parse(await runIn(slideHome, 'check', 'slide', '--file', file, '--json')) }
+  const [good] = [await check(size())], said = [...good.findings, ...good.built].map(f => f.what).join('; '); assert.ok(good.widths.every(w => w.score > 0.9), JSON.stringify(good.widths.map(w => w.score))); assert.doesNotMatch(said, /font-size|line-height|letter-spacing|not in your version|border-radius/)
+  // The shape is the ::before, so its size is held against that of the element it stands for, to the pixel its border takes.
+  assert.match([...good.findings, ...good.built].map(f => `${f.element}: ${f.what}`).join('; '), /::before: 534px wide, should be 532\.8px/)
+  assert.match(good.widths[0].words, /^(the same to within a pixel|the same to the eye|very close)/, 'letters a fraction of a pixel aside cost points, but nobody sees them')
+  const small = await check(size(70)); assert.match(small.findings.map(f => f.what).join('; '), /font-size 63px, should be 72px/)
+  // Pushed out of the window, there is nothing to photograph. That is said, and does not end the check.
+  const away = await check(size().replace('.wrap{', '.wrap{margin-left:800px;')); assert.deepEqual(away.widths.map(w => [w.width, w.score > 0]), [[1200, true], [768, false], [390, false]])
+  const out = away.findings.filter(f => /outside the window/.test(f.what)); assert.deepEqual(out.map(f => [f.what.replace(/\d+/, 'n'), f.widths]), [['npx of it lies outside the window on the right', [1200, 768, 390]]].slice(0, out.length))
+})
+
+test('a line is the same line however it is drawn, and what a panel was scrolled to is said to be left out', async () => {
+  const r = JSON.parse(await note), dir = path.join(slideHome, 'refs', 'note'), html = readFileSync(path.join(dir, 'draft.html'), 'utf8'), file = path.join(dir, 'other.html')
+  const check = async css => { writeFileSync(file, html.replace('</style>', `${css}\n</style>`)); return JSON.parse(await runIn(slideHome, 'check', 'note', '--file', file, '--width', '1200', '--json')).findings.map(f => f.what).filter(s => /this box is not/.test(s)) }
+  const without = '[data-ref-root] > :first-child { display: none !important }', drawn = '[data-ref-root] { background-image: linear-gradient(90deg, #ffd23f 4px, transparent 4px) !important }'
+  assert.deepEqual(await check(without + drawn), []); const [one, ...more] = await check(without); assert.match(one, /this box is not in your version \(2x\d+ at 0,0; #ffd23f\)/); assert.deepEqual(more, [])
+  assert.ok(r.omitted.some(o => /^the scroll position of a panel \(log\)/.test(o.what) && /it stood \d+px down/.test(o.why)), JSON.stringify(r.omitted)); assert.match(html, /First the kettle[\s\S]*At last there was tea/)
+  assert.match(html, /padding: 12px 24px;/, 'the words in a field keep their distance from its edge'); assert.match(html, /resize: none/)
+  assert.match(html, /url\("?assets\/shore[^)]*\)/, 'a picture named in a style attribute comes along'); assert.match(html, /<!-- Made from <div id="note" class="note"> on 127\.0\.0\.1:\d+\/slide\.html\. The class names below are the draft's own\. -->/)
+})
+
+test('a page is checked as it is written, with or without head and body, whatever its fonts are called', async () => {
+  const dir = mkdtempSync(path.join(home, 'fonts-')), draft = path.join(dir, 'draft.html'), mine = path.join(dir, 'mine.html'), face = (name, file) => `@font-face { font-family: "${name}"; src: url("${file}") }`, b = await privateBrowser()
+  writeFileSync(path.join(dir, 'a.woff2'), 'wOF2 one'); writeFileSync(path.join(dir, 'b.woff2'), 'wOF2 one'); writeFileSync(path.join(dir, 'c.woff2'), 'wOF2 two'); writeFileSync(draft, `<!doctype html><style data-ref-fonts>${face('Quay', 'a.woff2')}</style>`)
+  try { const p = await b.newPage()
+    for (const [open, close] of [['<html><head><meta charset="utf-8">', '<body><p>Tea</p></body></html>'], ['<html lang="en"><meta charset="utf-8">', '<p>Tea</p></html>'], ['', '<p>Tea</p>'], ['<!-- a page --><title>Tea</title>', '<p>Tea</p>'], ['', '<header><p>Tea</p></header>']]) {
+      writeFileSync(mine, `<!doctype html>\n${open}<style>p { font-family: Quay }</style>${close}`); await p.setContent(withFonts(mine, draft)); assert.deepEqual(await p.evaluate(() => [document.compatMode, [...document.styleSheets].some(s => [...s.cssRules].some(r => r.type === 5)), document.body.textContent.trim()]), ['CSS1Compat', true, 'Tea'], open) }
+  } finally { await b.close() }
+  const calls = fontNames(`<style>${face('My sans', 'b.woff2')}${face('Another', 'c.woff2')}</style>`, dir, draft); assert.deepEqual(['My sans', 'Quay', 'Another'].map(calls), ['quay', 'quay', 'another'])
+  // In a counter one digit happens to stand still while the others turn. It is as little a part of the section as they are; the words beside it are.
+  const line = ['1', '2', '9', 'boats in the harbour'].map((t, i) => ({ k: 'text', t, r: [i * 14, 0, i < 3 ? 12 : 200, 24], ...(i !== 1 && i < 3 && { moving: true }) })); rolling(line); assert.deepEqual(line.map(i => !!i.moving), [true, true, true, false])
+})
+
+test('the scale of a section is tied to the window only where that explains every width', () => {
+  const W = [1440, 1024, 768, 390], six = v => +v.toPrecision(6), H = W.map(() => 900), rule = f => follow(W.map(w => six(f(w))), W, H)?.text ?? null, wide = n => `tan(atan2(100vw, ${n}px))`
+  assert.equal(rule(w => w / 1440), wide(1440)); assert.equal(rule(w => Math.min(1, w / 1300)), `min(${wide(1300)}, 1)`); assert.equal(rule(w => Math.max(0.5, w / 1300)), `max(${wide(1300)}, 0.5)`)
+  assert.equal(rule(w => Math.min(w / 1300, 900 / 1020)), `min(${wide(1300)}, tan(atan2(100vh, 1020px)))`); assert.equal(rule(w => Math.min(w / 1300, 0.8823)), `min(${wide(1300)}, 0.8823)`)
+  assert.equal(rule(w => w > 800 ? 0.8 : 0.5), null); assert.equal(rule(w => w / 1440.5 + 0.01), null); assert.equal(rule(() => 0.75), null)
+})
+
+test('every value a draft states is one the browser accepts', async () => {
+  assert.equal(tidyValue('color-mix(in oklab,rgb(0,0,0)15%,transparent)'), 'color-mix(in oklab, #000 15%, transparent)'); assert.equal(tidyValue('url("data:image/svg+xml,rgb(0,0,0)1")10px'), 'url("data:image/svg+xml,rgb(0,0,0)1")10px')
+  await Promise.all([slide, note, again, fair, menu, prints, fares]); const b = await privateBrowser(), files = [home, ...HOMES].filter(h => existsSync(path.join(h, 'refs'))).flatMap(h => readdirSync(path.join(h, 'refs')).map(n => path.join(h, 'refs', n, 'draft.html'))).filter(existsSync); assert.ok(files.length > 9)
+  try { const p = await b.newPage(); for (const f of files) { const r = await refused(p, f); assert.ok(r.said > 5, f); assert.deepEqual(r.refused, [], path.relative(home, f)) } } finally { await b.close() }
+  assert.match(readFileSync(path.join(slideHome, 'refs', 'note', 'draft.html'), 'utf8'), /color-mix\(in oklab, #fff 25%, transparent\)/)
+})
+
 test('one card of a row keeps its width without its neighbours, and its words stay on top of the drawing', async () => {
-  const r = JSON.parse(await run('take', `http://127.0.0.1:${server.address().port}/row.html`, '--select', '#middle', '--as', 'lamp', '--widths', '1200', '--json')), dir = path.join(home, 'refs', 'lamp')
+  const r = JSON.parse(await lamp), dir = path.join(lampHome, 'refs', 'lamp')
   for (const s of r.scores) assert.ok(s.structure > 0.99, `${s.width}: ${s.structure} ${s.words}`)
   // The same draft with the words under the drawing: check must not put that down to the canvas.
   const html = readFileSync(path.join(dir, 'draft.html'), 'utf8'), under = html.replace('</style>', 'h3 { z-index: -1 !important }\n</style>'); writeFileSync(path.join(dir, 'under.html'), under)
-  const c = JSON.parse(await run('check', 'lamp', '--file', path.join(dir, 'under.html'), '--json')); assert.ok(c.findings.length > 0 && c.findings.some(f => /Reading lamp/.test(f.element) && /cannot be read/.test(f.what)), JSON.stringify([c.findings, c.widths]))
+  const c = JSON.parse(await runIn(lampHome, 'check', 'lamp', '--file', path.join(dir, 'under.html'), '--json')); assert.ok(c.findings.length > 0 && c.findings.some(f => /Reading lamp/.test(f.element) && /cannot be read/.test(f.what)), JSON.stringify([c.findings, c.widths]))
 })
 
 test('sticky parts are photographed and written down where they are laid out, however far the page is scrolled', async () => {

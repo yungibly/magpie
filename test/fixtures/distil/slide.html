@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>A slide that is scaled to the window</title><style>
+:root{--ink:#000;--paper:rgb(255,255,255)}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font:20px/1.4 sans-serif;background:#ececec;color:#20242c}h2{font-weight:400;font-size:80px;line-height:1.1;margin:0}p{margin:0}
+.stage{position:fixed;top:50%;left:50%;width:1000px;height:600px}
+.slide{position:relative;display:flex;flex-direction:column;justify-content:center;gap:24px;width:1000px;height:600px;padding:60px;background:#fff;border:4px solid color-mix(in oklab,var(--ink)80%,transparent);border-radius:24px}
+.slide__sun{position:absolute;top:0;right:0;height:100%;aspect-ratio:1;border-radius:9999px;background:#ffd23f}
+.slide h2,.slide p{position:relative}.slide__second{display:block;margin-left:60px}.slide p{max-width:420px;letter-spacing:.5px}
+.fixed{padding:40px}.half{transform:scale(.5);transform-origin:0 0;width:200%}@media (max-width:700px){.half{transform:scale(.75);width:133%}}
+.note{width:480px;padding:32px;background:#2b4c7e;color:#fff;font-size:28px;border-bottom:8px solid color-mix(in oklab,var(--paper)25%,transparent)}
+.note{position:relative}.note__rule{position:absolute;top:0;left:0;width:4px;height:100%;background:#ffd23f}.note__log{height:90px;margin-top:16px;overflow:hidden}
+.note__reply{display:block;width:100%;height:60px;margin-top:16px;padding:12px 24px;border:0;resize:none;background:#fff;color:#20242c;font:inherit;font-size:24px}
+.note b{display:block;margin-top:16px;padding:8px;background:color-mix(in oklab,rgb(0,0,0)30%,transparent)}
+</style>
+<div class="stage" id="stage"><section class="slide" id="slide"><div class="slide__sun"></div><h2><span>The kettle sings</span> <span class="slide__second">before the kitchen wakes</span></h2><p>Six cups stand on the shelf, and only four of them have ever been used.</p></section></div>
+<div class="fixed"><div class="half"><div class="note" id="note"><div class="note__rule"></div>A note that is written large and shown small.<b style="background-image:url(shore.svg)">In fine print, too.</b><div class="note__log" id="log"><p>First the kettle was filled.</p><p>Then the kettle was heard.</p><p>At last there was tea.</p></div><textarea class="note__reply" rows="1" placeholder="Say something kind"></textarea></div></div></div>
+<script>
+// As slides on the web are made: laid out at one size, and scaled so that it always fits, by width or by height.
+const fit = () => { stage.style.transform = `translate(-50%, -50%) scale(${Math.min(innerWidth / 1100, innerHeight / 1000)})` }
+addEventListener('resize', fit); fit()
+log.scrollTop = log.scrollHeight // as in a conversation, where the last word is what one sees
+</script></html>

@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>The ferry</title><style>
+*{box-sizing:border-box}body{margin:0;font:18px/1.5 sans-serif;background:#fff;color:#1d2b33}h2{font-size:36px;line-height:1.1;margin:0 0 16px}p{margin:0}
+.crossing{padding:60px 40px;background:#e8f1f2}.crossing__row{display:flex;gap:24px;margin-top:32px}.stop{flex:1;padding:20px;background:#fff;border:1px solid #9db4ab;border-radius:10px}.stop__mark{display:block;width:24px;height:24px;margin-bottom:12px;color:#b3541e}.stop__name{font-weight:700}
+.piers{padding:60px 40px}.piers__hint{margin-bottom:12px;color:#b3541e}.piers__line{padding:14px 0;border-top:1px solid #9db4ab}
+.fares{padding:60px 40px;background:#1d2b33;color:#fff}
+@media (max-width:700px){.crossing__row{flex-direction:column}.crossing,.piers{padding:40px 20px}}
+</style>
+<section id="crossing" class="crossing"><h2>Across in nine minutes</h2><p>The boat goes back and forth from first light until the last lamp is out.</p>
+  <div class="crossing__row"><div class="stop"><svg class="stop__mark" viewBox="0 0 24 24"><path d="M3 14h18l-3 6H6z" fill="currentColor"/></svg><div class="stop__name">West bank</div><p>By the old tannery, every half hour.</p></div>
+  <div class="stop"><svg class="stop__mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="currentColor"/></svg><div class="stop__name">Mid river</div><p>Only when somebody waves from the sandbar.</p></div>
+  <div class="stop"><svg class="stop__mark" viewBox="0 0 24 24"><path d="M4 4h16v16H4z" fill="currentColor"/></svg><div class="stop__name">East bank</div><p>Under the lime trees, five minutes later.</p></div></div></section>
+<section id="piers" class="piers"><p class="piers__line">The long pier is closed when the river is high.</p><p class="piers__line">The short pier has a bench and a bell.</p><p class="piers__line">The floating pier rises and falls with the water.</p></section>
+<section id="fares" class="fares"><h2>What it costs</h2><p>Two coins each way, one for a bicycle, nothing for a dog that sits still.</p></section>
+<script>
+// As frameworks do: when the width passes 700px, sections are drawn anew. One comes back the same, one with a line more at its head, and one says something else.
+const small = matchMedia('(max-width:700px)'), was = Object.fromEntries(['crossing', 'piers', 'fares'].map(id => [id, document.getElementById(id).innerHTML]))
+const draw = (id, html = was[id]) => { const e = document.getElementById(id), n = document.createElement('section'); n.id = id; n.className = id; n.innerHTML = html; e.replaceWith(n) }
+const fit = () => { draw('crossing'); draw('piers', small.matches ? '<p class="piers__hint">Tap a pier to see it.</p>' + was.piers : was.piers); draw('fares', small.matches ? '<h2>Season tickets</h2><p>Ask the ferryman for a brass token before spring.</p>' : was.fares) }
+small.addEventListener('change', fit)
+// Opened as fresh.html#broken, the page fails at the first change of width, and stays that way.
+if (location.hash === '#broken') small.addEventListener('change', () => { document.body.innerHTML = '<main><h1>Something went wrong</h1><p>The ferryman has been told.</p></main>' })
+</script></html>
