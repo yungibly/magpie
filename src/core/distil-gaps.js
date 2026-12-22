@@ -17,6 +17,10 @@ export async function gaps(m) {
   const out = [], put = (what, why, absent) => { if (!out.some(o => o.what === what)) out.push({ what, why, ...(absent && { absent: true }) }) }, W = m.widths, at = l => l.length === W.length ? '' : ` at ${l.join(', ')}px`
   const sticks = new Set(m.snaps.flatMap(s => s.nodes.filter(n => n.id !== s.root && !s.up.includes(n.id) && s.pool[n.cs[AT('position')]] === 'sticky').map(n => n.id)))
   if (sticks.size) put(`scrolling: ${sticks.size} sticky part${sticks.size > 1 ? 's' : ''}`, `drawn where ${sticks.size > 1 ? 'they are' : 'it is'} laid out; on the page ${sticks.size > 1 ? 'they stay' : 'it stays'} in view while the rest goes by, and the draft keeps that`)
+  // A place inside a panel is not in the markup: opened, the draft shows such a panel from its start.
+  const gone = new Map(); for (const s of m.snaps) for (const n of s.nodes) if (n.at && n.id !== s.root && !s.up.includes(n.id) && area(n.rect) > 400) (gone.get(n.id) ?? gone.set(n.id, []).get(n.id)).push({ w: s.width, n })
+  for (const l of gone.values()) { const { n } = l[0], far = Math.abs(n.at[1]) >= Math.abs(n.at[0]) ? `${n.at[1]}px down` : `${Math.abs(n.at[0])}px along`, name = word(n.attrs?.class)
+    put(`the scroll position of a panel${name ? ` (${name})` : ''}, ${Math.round(n.rect[2])}x${Math.round(n.rect[3])}${at(l.map(x => x.w))}`, `on the page it stood ${far}, so the shots show that part; the draft starts at the beginning`) }
   // Seen by the step that waits for a section to arrive
   const per = m.snaps.map(s => (s.moving || []).length), most = Math.max(0, ...per), holes = [], turns = [], late = new Map()
   for (const s of m.snaps) { const a = s.arrived; if (!a) continue

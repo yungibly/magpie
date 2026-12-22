@@ -44,17 +44,33 @@ export function pageLib(PROPS) {
   // Unrendered elements report 0,0 of the viewport, which would seem to move as the page scrolls.
   const rectOf = (el, O) => { const r = el.getBoundingClientRect(); return !r.width && !r.height && !r.left && !r.top ? [0, 0, 0, 0] : [r1(r.left - O.x), r1(r.top - O.y), r1(r.width), r1(r.height)] }
 
+  /**
+   * How an element is stretched and turned where it is painted, by its own transform and those around it: [a, b, c, d] as in matrix(), without where that moves it.
+   * Computed sizes do not know of it: type of 85px inside something drawn at half its size is 42px on the screen. known: a Map to look things up in again.
+   */
+  function turn(e, known) {
+    if (!e || e.nodeType !== 1) return [1, 0, 0, 1]
+    if (known.has(e)) return known.get(e)
+    const up = turn(parentOf(e), known), c = getComputedStyle(e), none = v => !v || v === 'none'; let out = up
+    if (!(none(c.transform) && none(c.scale) && none(c.rotate)) && !/^(inline|contents)$/.test(c.display)) {
+      const r = none(c.rotate) ? [] : c.rotate.split(' '), s = none(c.scale) ? [] : c.scale.split(' '), m = new DOMMatrixReadOnly([r.length === 1 ? `rotate(${r[0]})` : r.length === 2 ? `rotate${r[0].toUpperCase()}(${r[1]})` : r.length ? `rotate3d(${r})` : '', s.length ? `scale(${s.slice(0, 2)})` : '', none(c.transform) ? '' : c.transform].join(' '))
+      const [a, b, x, y] = up; out = [a * m.a + x * m.b, b * m.a + y * m.b, a * m.c + x * m.d, b * m.c + y * m.d]
+    }
+    known.set(e, out); return out
+  }
+
   /** Everything we need to know about a subtree at the current width. Strings are pooled to keep the payload small. */
   function snap(root, { attrs = true, ancestors = false, props = PROPS } = {}) {
     const view = root.ownerDocument.defaultView, pool = [], at = new Map()
     const s = v => { let i = at.get(v); if (i === undefined) { i = pool.length; pool.push(v); at.set(v, i) } return i }
     const read = c => props.map(p => s(c.getPropertyValue(p)))
-    const b = root.getBoundingClientRect(), O = { x: b.left, y: b.top }, nodes = []
+    const b = root.getBoundingClientRect(), O = { x: b.left, y: b.top }, nodes = [], turns = new Map()
     const visit = (el, isAnc) => {
       const id = idOf(el), cs = view.getComputedStyle(el), n = { id, tag: el.tagName, svg: el.namespaceURI === 'http://www.w3.org/2000/svg', rect: rectOf(el, O) }, laid = el.hasAttribute(LAID)
       if (laid) el.removeAttribute(LAID); n.cs = read(cs); if (laid) el.setAttribute(LAID, '') // placed as laid out, but still written down as sticky
+      const t = turn(el, turns), k = Math.sqrt(Math.abs(t[0] * t[3] - t[1] * t[2])) * (el.currentCSSZoom || 1); if (Math.abs(k - 1) > 0.002 && k > 0.02) n.scale = Math.round(k * 1e4) / 1e4
       if (attrs) { n.attrs = {}; for (const a of el.attributes) if (!/^on|^data-(mp|n$)/.test(a.name)) n.attrs[a.name] = a.value.length > 4000 && a.name !== 'style' ? '' : a.value }
-      if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') n.scroll = [el.scrollWidth, el.clientWidth, el.scrollHeight, el.clientHeight]
+      if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') { n.scroll = [el.scrollWidth, el.clientWidth, el.scrollHeight, el.clientHeight]; const x = Math.round(el.scrollLeft), y = Math.round(el.scrollTop); if (x || y) n.at = [x, y] }
       if (el.tagName === 'IMG') { n.src = el.currentSrc || el.src; n.natural = [el.naturalWidth, el.naturalHeight] }
       if (el.tagName === 'VIDEO') { n.src = el.currentSrc; n.poster = el.poster }
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') n.value = el.value
@@ -72,7 +88,9 @@ export function pageLib(PROPS) {
     visit(root)
     const up = []
     if (ancestors) for (let e = parentOf(root); e; e = parentOf(e)) { up.push(idOf(e)); visit(e, true) }
-    return { width: view.innerWidth, vh: view.innerHeight, root: idOf(root), up, size: [r1(b.width), r1(b.height)], left: r1(b.left), pool, nodes }
+    // What stands around the section may draw it larger, smaller or turned. laid: its size before that.
+    const by = turn(parentOf(root), turns), odd = by.some((v, i) => Math.abs(v - [1, 0, 0, 1][i]) > 5e-4), c = odd && view.getComputedStyle(root), sum = l => l.reduce((n, p) => n + (parseFloat(c[p]) || 0), 0), own = (p, l, o) => { const v = parseFloat(c[p]); return v ? r1(v + (c.boxSizing === 'border-box' ? 0 : sum(l))) : o }
+    return { width: view.innerWidth, vh: view.innerHeight, root: idOf(root), up, size: [r1(b.width), r1(b.height)], left: r1(b.left), ...(odd && { turn: by, laid: [own('width', ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'], root.offsetWidth), own('height', ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'], root.offsetHeight)] }), pool, nodes }
   }
 
   /** A quick fingerprint of the layout and look, to tell whether two moments show the same thing. */

@@ -2,6 +2,8 @@
 // Nothing after this step needs the live site.
 import { LIB_SOURCE } from './distil-page.js'
 import { PHASE_SOURCE } from './distil-phase.js'
+import { placePseudos } from './distil-pseudo.js'
+import { KEEP_SOURCE, note as remember, ready, here, regain } from './distil-keep.js'
 import { arrive } from './arrive.js'
 import { parseSheets, subject, specificity } from './distil-css.js'
 import { freeze, thaw, frames } from './page.js'
@@ -21,7 +23,8 @@ T.at = Date.now()
 export async function capture(page, handle, { widths, note = () => {}, session, store }) {
   const cdp = await page.context().newCDPSession(page), heads = []
   cdp.on('CSS.styleSheetAdded', e => heads.push(e.header))
-  await page.evaluate(`window.__mpLib = ${LIB_SOURCE}; window.__mpPhase = ${PHASE_SOURCE}`)
+  await page.evaluate(`window.__mpLib = ${LIB_SOURCE}; window.__mpPhase = ${PHASE_SOURCE}; window.__mpKeep = ${KEEP_SOURCE}`)
+  if (!await remember(page, handle)) throw new UserError(`${handle} is not on the page any more: the site has replaced that part since.`)
   const root = sel(handle), snaps = [], shots = {}, frozen = {}, svgs = {}, notes = []
   let css, matched = [], names, moves = false, before = await page.evaluate(() => [scrollX, scrollY])
   try {
@@ -30,48 +33,64 @@ export async function capture(page, handle, { widths, note = () => {}, session, 
     await page.setViewportSize({ width: widths[0], height: viewportFor(widths[0]) })
     let scroll = await findScroller(page)
     await isolate(page, root)
-    for (let i = 0; i < widths.length; i++) {
+    const one = async (i, seen) => {
       const w = widths[i]
       await page.setViewportSize({ width: w, height: viewportFor(w) })
       T('resize'); await calm(page, root, i ? 3000 : 5000); T('settle ' + w)
       // What fits in one screen when wide may need scrolling when narrow.
       if (i && scroll.kind === 'none' && await page.evaluate(() => (document.scrollingElement || document.documentElement).scrollHeight > innerHeight + 1)) scroll = await findScroller(page)
-      if (!await page.evaluate(s => !!document.querySelector(s), root)) throw new UserError(`The section disappeared at ${w}px: the site renders different markup there. Try fewer widths, e.g. --widths ${widths.slice(0, i).join(',')}, or take its parent.`)
+      if (!await here(page, handle)) { if (!await regain(page, handle)) return false; if (process.env.MAGPIE_DEBUG) console.error(`replaced on the way to ${w}`); await isolate(page, root); await calm(page, root, 3000) }
+      await remember(page, handle); seen()
       // The shared step waits for parts that only mount after seconds in view, and says what goes on moving. It leaves the page held.
       const arrived = await arrive(page, handle, { session, store }); await thaw(page); T('arrive')
       // Seen where a visitor meets it: some headlines fade out as one scrolls on.
       const home = arrived?.at ?? startOf(await pageBox(page, root), viewportFor()); await reveal(page, root, scroll, home, arrived && !arrived.timedOut); T('reveal')
+      const lies = await pageBox(page, root); if (beside(lies, w)) throw new UserError(besideText(handle, lies, widths, i))
       if (arrived?.moves.some(v => v.what !== 'states')) moves = true
       // Which values move, so that they can be put back at the other widths. A still section needs only a glance, a tall one several places.
       const watch = o => page.evaluate(([s, o]) => window.__mpPhase.watch(s, o), [root, o]), box = await pageBox(page, root), stops = !i && moves ? Math.min(4, Math.ceil(box.h / viewportFor() - 0.3)) : 1
       for (let k = 0; stops > 1 && k < stops; k++) { await scrollToY(page, scroll, box.y + (box.h - viewportFor()) * k / (stops - 1), { dwell: 0 }); await watch({ min: 2500, max: 4000, quiet: 1500 }) }
       if (stops > 1) await scrollToY(page, scroll, home, { dwell: 60 })
       await watch(i || stops > 1 ? { min: moves ? 600 : 400, max: 1500, quiet: 600 } : moves ? {} : { min: 400, max: 1500, quiet: 900 }); T('watch')
+      await ready(page, handle)
       const { snap, shot, warn } = await photograph(page, root, scroll); T('snap+shot')
-      if (warn) notes.push({ what: `at ${w}px, ${warn}`, why: 'the shot and the measurements may disagree there' })
-      shots[w] = shot
       if (!css) { css = await readCss(page, cdp, heads); names = null; T('css') }
       if (arrived) snap.arrived = { late: arrived.late, moves: arrived.moves, empty: arrived.empty, timedOut: arrived.timedOut, text: arrived.text }
       snap.moving = await page.evaluate(() => window.__mpPhase.report())
       snap.sig = snap.nodes.map(n => n.id + ':' + Object.entries(n.attrs).filter(([k]) => k !== 'style').map(([k, v]) => k + v).join('|')).join('\n')
       const same = snaps.find(s => s.sig === snap.sig)
       snap.hits = same ? same.hits : await matchRules(page, root, css, snap); T('match')
-      snaps.push(snap)
       if (!same) {
-        names = usedVars(css, snaps)
+        names = usedVars(css, [...snaps, snap])
         snap.inlineVars = true
       }
       Object.assign(snap, await conditions(page, css, snap))
       const real = names.map(n => css.real.get(n) || n), plain = new Map(real.map((r, i) => [r, names[i]]))
       snap.vars = (await page.evaluate(([ids, n]) => window.__mpLib.vars(ids, n), [[...snap.up].reverse().concat(snap.nodes.filter(n => !snap.up.includes(n.id)).map(n => n.id)), real])).map(([id, d]) => [id, Object.fromEntries(Object.entries(d).map(([k, v]) => [plain.get(k), v]))]); T('conds+vars')
-      Object.assign(frozen[w] = {}, await stills(page, root, scroll)); T('stills')
+      const still = await stills(page, root, scroll); T('stills')
       // Read right away: a page that re-renders itself may have replaced them by the next width.
       const ids = snap.nodes.filter(n => n.tag.toLowerCase() === 'svg' && !svgs[n.id]).map(n => n.id)
-      Object.assign(svgs, await page.evaluate(ids => Object.fromEntries(ids.filter(i => window.__mpLib.els[i]).map(i => [i, window.__mpLib.svgSource(window.__mpLib.els[i])])), ids))
-      await release(page); await unlay(page); await thaw(page)
+      const drawings = await page.evaluate(ids => Object.fromEntries(ids.filter(i => window.__mpLib.els[i]).map(i => [i, window.__mpLib.svgSource(window.__mpLib.els[i])])), ids)
+      if (!await here(page, handle)) return // replaced on the way, so it was not one and the same section that was read
+      if (warn) notes.push({ what: `at ${w}px, ${warn}`, why: 'the shot and the measurements may disagree there' })
+      snaps.push(snap); shots[w] = shot; frozen[w] = still; Object.assign(svgs, drawings)
+      await release(page); await unlay(page); await thaw(page); return true
     }
-    const meta = await page.evaluate(() => ({ url: location.href, title: document.title, lang: document.documentElement.lang, htmlSize: getComputedStyle(document.documentElement).fontSize, loaded: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/^["']|["']$/g, '')) }))
-    const behind = await page.evaluate(([s, H]) => { window.__mpLib.lay(); const r = document.querySelector(s).getBoundingClientRect(), out = []
+    // The site may put a fresh copy of the section in its place at any moment, also between measuring and photographing. Then what was read
+    // at this width is worth nothing, whatever error it led to, and it is read again from the copy.
+    for (let i = 0; i < widths.length; i++) for (let go = 1, met = !i && widths[0] === session?.viewport?.width; ; go++) {
+      let fault = null; const done = await one(i, () => { met = true }).catch(e => { fault = e }); if (done) break
+      const now = await here(page, handle), gone = () => new UserError(met ? swappedAway(widths, i) : vanished(widths, i)); if (done === false && !now) throw gone()
+      if (now === null) throw /closed|crash|disconnected/i.test(fault?.message) ? fault : new UserError(`The page loaded itself anew while it was photographed, so nothing here can be trusted. Open it again: magpie open '${page.url().replace(/'/g, '%27')}'`)
+      if (now && fault && (fault instanceof UserError || go > 1)) throw fault // once more for another error, since a section can be away for a moment only
+      await release(page); await unlay(page); await thaw(page)
+      if (!now && !await regain(page, handle)) throw gone()
+      if (go === GOES) throw new UserError(`The site puts a new copy of the section in its place again and again at ${widths[i]}px: ${GOES} times while it was photographed. ${fewer(widths, i, 'Leave that width out')}, or take it once more: it may be calmer then.`)
+      if (process.env.MAGPIE_DEBUG) console.error(`replaced at ${widths[i]}`, fault?.message.split('\n')[0] || '')
+      await isolate(page, root)
+    }
+    const meta = await page.evaluate(() => ({ url: location.href, base: document.baseURI, title: document.title, lang: document.documentElement.lang, htmlSize: getComputedStyle(document.documentElement).fontSize, loaded: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/^["']|["']$/g, '')) }))
+    const behind = await page.evaluate(([s, H]) => { window.__mpLib.lay(); const r = document.querySelector(s)?.getBoundingClientRect(), out = []; if (!r) return out
       for (const e of document.querySelectorAll(`[${H}] canvas,[${H}] img,[${H}] video,canvas[${H}],img[${H}],video[${H}]`)) { const b = e.getBoundingClientRect(), a = Math.max(0, Math.min(r.right, b.right) - Math.max(r.left, b.left)) * Math.max(0, Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top)); if (a > r.width * r.height * 0.1) out.push(e.tagName.toLowerCase()) } return out }, [root, HIDE])
     if (behind.length) notes.push({ what: `${behind.join(', ')} overlapping this section`, why: 'belongs to a neighbouring section, so it is hidden in the reference shots' })
     return { ...meta, widths, vh: viewportFor(), snaps, css, svgs, shots, frozen, notes, cdp }
@@ -82,6 +101,14 @@ export async function capture(page, handle, { widths, note = () => {}, session, 
   }
 }
 
+/** How often a width is read anew because the site replaced the section meanwhile. */
+const GOES = 4
+const fewer = (widths, i, say) => widths.length > 1 ? `${say}, e.g. --widths ${(i ? widths.slice(0, i) : widths.slice(1)).join(',')}` : 'Try another width with --widths'
+const vanished = (widths, i) => `The section disappeared at ${widths[i]}px: the site renders different markup there. ${fewer(widths, i, 'Try fewer widths')}, or take its parent.`
+const swappedAway = (widths, i) => `The site put something else in place of the section while it was photographed at ${widths[i]}px, so it could not be read to the end. Take its parent, or take it once more: it may be back then.`
+/** Less than half of what a window could show of it is in the window. The rest cannot be photographed, and a strip is no reference. */
+export const beside = (b, w) => b.w >= 1 && Math.min(w, b.x + b.w) - Math.max(0, b.x) < Math.min(w, b.w) / 2
+const besideText = (handle, b, widths, i) => `${handle} lies beside the window at ${widths[i]}px: it starts at x ${Math.round(b.x)} and is ${Math.round(b.w)}px wide. take does not follow a page that moves sideways, so the shots would show a strip of it at most. ${i ? fewer(widths, i, 'Leave that width out') : 'Take the panel that is in view when the page opens'}.`
 const release = page => page.evaluate(() => window.__mpPhase?.release()), unlay = page => page.evaluate(() => window.__mpLib?.unlay())
 
 /** Waits for the section itself: a carousel elsewhere on the page must not hold us up. */
@@ -96,7 +123,7 @@ async function calm(page, root, limit) {
 
 /** Hides everything that is neither the section, its ancestors nor its content, so overlays and neighbours stay out of the shots. */
 const isolate = (page, root) => page.evaluate(([s, H]) => {
-  const L = window.__mpLib; let e = document.querySelector(s)
+  const L = window.__mpLib; let e = document.querySelector(s); if (!e) return; document.querySelectorAll(`[${H}]`).forEach(e => e.removeAttribute(H)); document.getElementById('mp-off')?.remove()
   for (let p = L.parentOf(e); p; e = p, p = L.parentOf(p)) for (const k of p.children) if (k !== e && !k.contains(e)) k.setAttribute(H, '')
   const st = document.createElement('style'); st.id = 'mp-off'; st.textContent = `[${H}],[${H}] *,[${H}]::before,[${H}]::after,[${H}] *::before,[${H}] *::after{visibility:hidden!important;pointer-events:none!important}`
   document.head.append(st)
@@ -132,13 +159,13 @@ async function photograph(page, root, scroll) {
     if (go) { await release(page); await unlay(page); await thaw(page); await sleep(500) }
     // Resting first, so that what is remembered is the resting value; again afterwards, because putting values back may start transitions.
     await freeze(page); await page.evaluate(async () => { window.__mpLib.rest(document); await window.__mpPhase.hold(); window.__mpLib.rest(document); window.__mpLib.lay() }); await frames(page)
-    const snap = await page.evaluate(s => window.__mpLib.snap(document.querySelector(s), { ancestors: true }), root), before = await look(), at = await position(page), box = await pageBox(page, root)
+    const snap = await placePseudos(page, await page.evaluate(s => window.__mpLib.snap(document.querySelector(s), { ancestors: true }), root)), before = await look(), at = await position(page), box = await pageBox(page, root)
     if (box.w < 1 || box.h < 1) throw new UserError('That element has no visible box, so there is nothing to take.')
     const shot = await shootBox(page, scroll, { ...box, h: Math.min(box.h, MAX_H) }), during = await look()
     await scrollToY(page, scroll, at, { dwell: 60 })
     const now = await pageBox(page, root), changed = differ(before, await look()), drift = Math.max(...['x', 'y', 'w', 'h'].map(k => Math.abs(now[k] - box[k])))
     if (!shot) throw new UserError('The section could not be photographed: it cannot be scrolled into view.')
-    snap.top = Math.round((box.y % 1) * 1000) / 1000; snap.above = box.y // text snaps to whole pixels depending on where the section starts
+    snap.top = Math.round((box.y % 1) * 1000) / 1000; snap.from = Math.round((box.x % 1) * 1000) / 1000; snap.above = box.y // text snaps to whole pixels depending on where the section starts
     out = { snap, shot }
     if (!changed.n && drift < 1) { const linked = differ(before, during); if (linked.moved) out.warn = `${linked.moved} elements move with the scroll`; return out }
     warn = `the page kept changing while it was photographed: ${changed.n} elements differ${changed.by >= 1 ? `, by up to ${Math.round(changed.by)}px` : ''}${drift >= 1 ? `; the section itself moved ${Math.round(drift)}px` : ''}`

@@ -1,8 +1,9 @@
 // From a capture to a small tree where every element carries the authored declarations that decide its look,
 // each under the conditions (media, container) that made it win.
 import { PROPS, INHERITED } from './distil-page.js'
-import { expand, split, beats, WHOLE, GLOBAL } from './distil-css.js'
+import { expand, split, beats, spaced, absUrls, WHOLE, GLOBAL } from './distil-css.js'
 import { inlineDecls } from './distil-capture.js'
+import { turned } from './distil-turn.js'
 
 const INHERIT = new Set(INHERITED), PI = new Map(PROPS.map((p, i) => [p, i]))
 /** Nothing a still page can show. Motion and interaction are studied separately. */
@@ -46,7 +47,7 @@ export class Section {
       const conds = [...r.media.map(x => this.cond('media', x)), ...r.container.map(x => this.cond('container', x))]
       r.decls.forEach((d, seq) => cands.push({ ...d, rank: r.rank, spec: h.spec, order: r.order, seq, conds, rule: h.rule }))
     }
-    if (!pseudo) inlineDecls(n.attrs?.style).forEach((d, seq) => cands.push({ ...d, inline: true, rank: 0, spec: [0, 0, 0], order: 0, seq, conds: [], rule: -1 }))
+    if (!pseudo) inlineDecls(n.attrs?.style).forEach((d, seq) => cands.push({ ...d, value: absUrls(d.value, this.m.base), inline: true, rank: 0, spec: [0, 0, 0], order: 0, seq, conds: [], rule: -1 }))
     cands.sort((a, b) => beats(b, a))
     const covered = new Set()
     // Custom properties first: other values depend on them.
@@ -90,6 +91,7 @@ export class Section {
   rewrite(text, id, wi, keep, depth = 0) {
     const conds = [], used = new Set(); let out = '', i = 0
     if (depth > 24) return null
+    text = spaced(text)
     while (i < text.length) {
       const j = text.indexOf('var(', i); if (j < 0 || (j && /[\w-]/.test(text[j - 1]))) { if (j < 0) { out += text.slice(i); break } out += text.slice(i, j + 4); i = j + 4; continue }
       out += text.slice(i, j); const e = close(text, j + 3), expr = text.slice(j, e + 1), { name } = parseVar(expr), d = this.define(name, id, wi)
@@ -276,7 +278,7 @@ export function build(m) {
     else if (!pseudo) for (const p of resetFor(first(id).tag)) props.add(p)
     if (node.root) for (const p of resetFor(first(id).tag)) props.add(p)
     for (const prop of props) {
-      if (prop.startsWith('--') || IGNORE.test(prop)) continue
+      if (prop.startsWith('--') || IGNORE.test(prop) && !(prop === 'resize' && node.tag === 'TEXTAREA')) continue // a text field shows its grip
       if (first(id).tag === 'HTML') continue
       const anim = prop.startsWith('animation') // entrances are over by now; only endless loops belong to a still page
       const wants = sec.W.map((_, wi) => {
@@ -340,9 +342,19 @@ export function build(m) {
       if (c && !clear(c)) { const w = sec.winners(u, wi).get('background-color'), r = w && sec.rewrite(w.text, u, wi, keepToken); return { text: r?.text && !GLOBAL.has(r.text) ? tidyValue(r.text) : c, conds: r ? [...w.conds, ...r.conds] : [], unit: 'bg' } } } })
   body.decls = body.decls.filter(d => !/^(background|min-height|height|overflow|position|display|margin|padding)/.test(d.prop) || (body.kids.length && /^(display|padding|margin)/.test(d.prop)))
   for (const w of nodes.values()) if (w.outer) w.decls = w.decls.filter(d => !/^(background|border.*color|box-shadow|min-height|opacity|transform|visibility|animation|filter|mask|clip-path)/.test(d.prop))
+  // Something around the section may stretch or turn it. The section does that itself then, from its own corner, so that it stays where a reader finds it.
+  const turn = turned(sec.m.snaps); if (turn) {
+    const own = sec.W.map((_, wi) => { const t = sec.computed(sec.root, wi, 'transform'); return t && t !== 'none' ? t : '' }), bare = !own.some(Boolean)
+    patch(root, '', 'transform', turn.texts.map((t, wi) => [t === 'none' ? '' : t, own[wi]].filter(Boolean).join(' ') || 'none')); if (bare) patch(root, '', 'transform-origin', sec.W.map(() => '0 0'))
+    for (const d of root.decls) if (/^transform/.test(d.prop)) d.keep = true
+    if (bare) turn.computed.forEach((t, wi) => sec.state(sec.root, wi, 'transform', turn.texts[wi] === 'none' ? 'none' : t))
+    for (const w of nodes.values()) if (w.outer) w.decls = w.decls.filter(d => !/^(scale|rotate)$/.test(d.prop))
+    // An offset of half the window goes with a shift back by half of oneself, and that shift stayed behind.
+    for (const w of nodes.values()) if (w.outer && sec.W.some((_, wi) => ['transform', 'translate'].some(p => !/^(none|)$/.test(sec.computed(w.id, wi, p) || ''))) && w.decls.some(d => d.prop === 'position' && /absolute|fixed/.test(d.text)) && !(['left', 'right'].every(p => w.decls.some(d => d.prop === p)))) w.decls = w.decls.filter(d => !/^(top|right|bottom|left|inset.*|translate)$/.test(d.prop))
+  }
   if (bg.some(Boolean)) { const full = bg.map(b => b || { text: 'transparent', conds: [], unit: 'bg' }); for (const e of layer(sec, body.id, full, cuts)) body.decls.push({ pseudo: '', cond: e.cond, prop: 'background-color', text: e.text, unit: -1 }) }
 
-  return { sec, body, root, nodes, rem, cuts, notes, stats, patch, layer: spread }
+  return { sec, body, root, nodes, rem, cuts, notes, stats, patch, layer: spread, turn }
 }
 
 /** The part of an ancestor's `clip-path: inset(…)` that reaches into a section of this size, written for the section itself; null if none does. rect: the ancestor's box, seen from the section. */
@@ -370,14 +382,16 @@ export function tokenDefs(doc, names) {
 /** Fully transparent, as computed styles spell it. Note rgb(0, 0, 0) is black. */
 export const clear = c => !c || c === 'transparent' || /^rgba\(.*, 0\)$|\/ 0\)$/.test(c)
 const hex = n => Math.round(n).toString(16).padStart(2, '0')
+const APART = /url\((?:"[^"]*"|'[^']*'|[^)"']*)\)|"[^"]*"|'[^']*'/g
 /** Small notation clean-ups that never change meaning. */
 export function tidyValue(v) {
-  return v.replace(/\s+/g, ' ')
+  const as = []; v = v.replace(APART, m => `\u0001${as.push(m) - 1}\u0001`) // an address or a text is not notation: in a data: address even a # would end it
+  return spaced(v).replace(/\s+/g, ' ')
     .replace(/rgba?\((\d+), ?(\d+), ?(\d+)\)/g, (m, r, g, b) => `#${hex(+r)}${hex(+g)}${hex(+b)}`)
     .replace(/#([0-9a-f])\1([0-9a-f])\2([0-9a-f])\3(?![0-9a-f])/gi, '#$1$2$3')
     .replace(/(^|[\s(,*/+-])(0)\.(\d)/g, '$1$2.$3').replace(/(^|[\s(,+*/-])\.(\d)/g, '$10.$2')
     .replace(/(^|[\s(])calc\(((?:[^()])+)\)/g, (m, a, b) => /[\s][-+]\s|[*/]/.test(b) ? m : a + b.trim())
-    .replace(/,(?=\S)/g, m => m === ',' ? ', ' : m).replace(/url\("(data:[^"]*)"\)/g, (m, d) => `url("${d.replace(/, /g, ',')}")`)
+    .replace(/,(?=\S)/g, ', ')
     .replace(/matrix\(1, 0, 0, 1, (-?[\d.]+), (-?[\d.]+)\)/g, (_, x, y) => +y === 0 ? `translateX(${x}px)` : +x === 0 ? `translateY(${y}px)` : `translate(${x}px, ${y}px)`)
-    .replace(/\s*\)/g, ')').replace(/\(\s+/g, '(').replace(/\b(\d{5,}(\.\d+)?|[\d.]+e\+?\d+)px\b/g, '9999px').trim()
+    .replace(/\s*\)/g, ')').replace(/\(\s+/g, '(').replace(/\b(\d{5,}(\.\d+)?|[\d.]+e\+?\d+)px\b/g, '9999px').trim().replace(/\u0001(\d+)\u0001/g, (_, i) => as[i])
 }

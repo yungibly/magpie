@@ -7,6 +7,7 @@ import { serve } from './render.js'
 import { Assets, localise, fonts } from './distil-assets.js'
 import { keyframesText } from './distil-emit.js'
 import { gaps } from './distil-gaps.js'
+import { laidOut } from './distil-turn.js'
 
 const T = process.env.MAGPIE_TIME ? (l => { const n = Date.now(); console.error('  ' + l.padEnd(16), n - T.at, 'ms'); T.at = n }) : () => {}
 
@@ -51,7 +52,7 @@ function group(list) {
     for (const d of live) (by.get(d.cond) ?? by.set(d.cond, []).get(d.cond)).push(d)
     const conds = [...by.keys()].sort(byCond)
     const k = LAB_TAG(n) + (n.pseudo || '') + (n.root ? 'root' : '') + (n.outer ? 'o' + n.id : '') + conds.map(c => c + '{' + by.get(c).map(d => d.prop + ':' + d.text).sort().join(';') + '}').join('')
-    if (!keys.has(k)) { const g = keys.size; keys.set(k, g); for (const c of conds.length ? conds : ['']) rules.push({ g, cond: c, decls: (by.get(c) || []).sort((a, b) => (WHOLE[b.prop] ? 1 : 0) - (WHOLE[a.prop] ? 1 : 0)).map(d => ({ prop: d.prop, text: d.text, unit: d.unit, ...(sticks.length && stay(d, idle(d))) })) }) }
+    if (!keys.has(k)) { const g = keys.size; keys.set(k, g); for (const c of conds.length ? conds : ['']) rules.push({ g, cond: c, decls: (by.get(c) || []).sort((a, b) => (WHOLE[b.prop] ? 1 : 0) - (WHOLE[a.prop] ? 1 : 0)).map(d => ({ prop: d.prop, text: d.text, unit: d.unit, ...(sticks.length && stay(d, idle(d))), ...(d.keep && { fixed: true }) })) }) }
     n.g = keys.get(k)
   }
   return rules
@@ -119,7 +120,7 @@ export async function distil(m, { dir, get, browser }) {
     let drift = compareBoxes(m, await page.evaluate(() => lab.snapshot([])))
     // Neighbours that are not in the draft (the other cards of a row) may have set the size of the root. Without them it must not grow into
     // their place; if that is not enough, the measured size has to do.
-    const root = [...doc.nodes.values()].find(n => n.root), off = () => drift.some(d => d.id === root.id && (Math.abs(d.d[2]) > 0.6 || Math.abs(d.d[3]) > 0.6)), live = k => m.snaps.map(s => `${Math.round(s.size[k] * 100) / 100}px`), all = v => m.widths.map(() => v)
+    const root = [...doc.nodes.values()].find(n => n.root), off = () => drift.some(d => d.id === root.id && (Math.abs(d.d[2]) > 0.6 || Math.abs(d.d[3]) > 0.6)), live = k => m.snaps.map(s => `${Math.round(laidOut(s)[k] * 100) / 100}px`), all = v => m.widths.map(() => v)
     for (const plan of [{ 'flex-grow': all('0') }, { 'flex-grow': all('0'), 'flex-shrink': all('0'), 'flex-basis': all('auto'), 'max-width': all('none'), width: live(0) }, { height: live(1), 'aspect-ratio': all('auto'), 'max-height': all('none') }]) {
       if (!off()) break; for (const [p, v] of Object.entries(plan)) doc.patch(root, '', p, v)
       sp = spec(); await page.evaluate(s => lab.mount(s), sp); drift = compareBoxes(m, await page.evaluate(() => lab.snapshot([])))
