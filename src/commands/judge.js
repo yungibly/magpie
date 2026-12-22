@@ -25,6 +25,7 @@ Answers are stored with each decision, and only then is it revealed which versio
   },
 }
 
+const worth = d => (d.moment || d).reach?.score || 0
 const KEY = 'round.json', LETTERS = ['A', 'B', 'C']
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]] } return a }
 
@@ -41,7 +42,7 @@ async function ask(ctx, ref) {
   let left = shuffle([...ready.map(d => ({ d, order: shuffle(kinds(d)) })), ...controls.map(d => ({ d, order: kinds(d).map(() => 'with'), control: true }))])
   rmSync(store.dir('refs', ref.name, 'judge'), { recursive: true, force: true }); const out = store.dir('refs', ref.name, 'judge'), files = [], items = []
   while (left.length) {
-    const n = items.length, s = await pairSheet(left.map(({ d, order }) => ({ pics: order.map(k => pic(d, k)), label: k => `q${n + k + 1}`, tags: LETTERS.slice(0, order.length), need: order.length > 2 && d.pair.scale <= 0.5 ? 0.3 : d.pair.scale || 0.6 })), { maxHeight: 2000, order: true }), f = path.join(out, `sheet-${files.length + 1}.png`)
+    const n = items.length, s = await pairSheet(left.map(({ d, order }) => ({ pics: order.map(k => pic(d, k)), label: k => `q${n + k + 1}${d.moment ? '  (a moment while scrolling)' : ''}`, tags: LETTERS.slice(0, order.length), need: order.length > 2 && d.pair.scale <= 0.5 ? 0.3 : d.pair.scale || 0.6 })), { maxHeight: 2000, order: true }), f = path.join(out, `sheet-${files.length + 1}.png`)
     writeFileSync(f, s.buf); items.push(...s.order.map(i => left[i])); left = left.filter((_, i) => !s.order.includes(i)); files.push({ file: f, from: n + 1, to: items.length })
   }
   store.write({ at: new Date().toISOString(), ablatedAt: ref.ablation?.at || null, only: !!only, items: items.map((x, i) => ({ q: `q${i + 1}`, decision: x.d.id, control: !!x.control, order: x.order })) }, 'refs', ref.name, 'judge', KEY)
@@ -90,7 +91,7 @@ async function answer(ctx, ref, given) {
   for (const d of fresh.decisions) if (verdicts.has(d.id)) { const was = d.verdict, earlier = guess ? null : was && [...(was.earlier || []), { pick: was.pick, strength: was.strength, at: was.at }].slice(-5); d.verdict = { ...verdicts.get(d.id), ...(earlier && { earlier }) } }
   if (!round.only) fresh.judged = { at, pairs: real.length, controls: controls.length, fooled: fooled.length, sided: sided.length, sides: Object.fromEntries(LETTERS.map((l, i) => [l, tally[i]])) }
   if (!guess) store.saveRef(fresh) // a guess must not replace what someone saw
-  const list = fresh.decisions.filter(d => verdicts.has(d.id)).sort((a, b) => (b.verdict.strength || 0) - (a.verdict.strength || 0) || (b.reach?.score || 0) - (a.reach?.score || 0)), brief = pick => list.filter(d => d.verdict.pick === pick).map(d => ({ id: d.id, facet: d.facet, title: d.title, verdict: d.verdict }))
+  const list = fresh.decisions.filter(d => verdicts.has(d.id)).sort((a, b) => (b.verdict.strength || 0) - (a.verdict.strength || 0) || worth(b) - worth(a)), brief = pick => list.filter(d => d.verdict.pick === pick).map(d => ({ id: d.id, facet: d.facet, title: d.title, verdict: d.verdict }))
   ctx.print(reveal(ref.name, { list, controls, fooled, sided, tally, habit }), { ref: ref.name, judged: real.length, controls: controls.length, fooled: fooled.length, recorded: !guess, better: brief('with'), generic: brief('without'), rival: brief('rival'), same: brief('same') })
 }
 

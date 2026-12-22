@@ -50,7 +50,8 @@ No single source may supply more than ${MAX_FACETS} facets or ${MAX_FACETS} move
       ...warnings.map(w => `TOO MUCH FROM ONE SOURCE: ${w}`),
       ...(broken.length ? [`BREAKS WHEN COMBINED, tried on the demo of ${trial.host}:`, ...broken.map(b => `  ${b}`)] : []),
       ...(trouble.length ? [`Conflicts to settle (${trouble.length})`, ...trouble.slice(0, 8).map(t => `  ${t}`), ...(trouble.length > 8 ? [`  and ${trouble.length - 8} more in the brief`] : [])] : ['No conflicts found on paper between these moves.']),
-      ...(trial && !broken.length ? [`Tried together on the demo of ${trial.host}: nothing covered, cut off or hard to read.`] : []),
+      ...(trial && !broken.length ? [`Tried together on the demo of ${trial.host}: nothing covered, cut off or hard to read${looked(trial)}.`] : []),
+      ...(trial?.unscrolled.length ? [`NOT CHECKED WHILE SCROLLING: ${unscrolled(trial)}`] : []),
       ...(trial?.missed.length ? [`Not tried: ${trial.missed.join(', ')} (nothing on these demos to act on)`] : chosen.length > 1 && !trial ? ['Not tried together: their demos share no parts.'] : []),
       ...(merged.renamed.length ? [`Renamed knobs that shared a name: ${merged.renamed.join(', ')}`] : []),
       `Left open: ${open.join(', ') || 'nothing'}`, `Brief     ${out}`, `Sheet     ${image}`, ...(trial ? [`Together  ${trial.image}   open it: it shows the moves side by side at work, not a design`] : [])].join('\n'),
@@ -58,6 +59,8 @@ No single source may supply more than ${MAX_FACETS} facets or ${MAX_FACETS} move
   },
 }
 
+const looked = t => t.unscrolled.length ? ' at rest' : t.acts.some(id => id === t.host || t.landed.includes(id)) ? ', at rest or on the way down' : ''
+const unscrolled = t => `${and(t.unscrolled)} ${t.unscrolled.length > 1 ? 'act' : 'acts'} only while the page scrolls, and nothing on this demo let ${t.unscrolled.length > 1 ? 'them' : 'it'}. Build it, scroll it, and look.`
 /** Everything there is, short enough to read, for whoever does the choosing. */
 function menu(all, goal) {
   const w = Math.max(...all.map(m => m.id.length)) + 2, by = FACETS.map(f => [f, all.filter(m => m.facet === f)]), a = by.filter(([, l]) => l.length).slice(0, 2)
@@ -181,8 +184,8 @@ ${trial ? `
 ## Tried together
 Picture: ${trial.image}
 The rules of ${and(trial.landed)} on the demo of ${trial.host}. It shows what they do to each other; it is not a design to build.
-${broken.length ? broken.map(b => `- **Breaks** ${b}`).join('\n') : 'Nothing was covered, cut off or hard to read.'}
-${trial.missed.length ? `Not tried, for want of anything to act on: ${trial.missed.join(', ')}.\n` : ''}` : ''}
+${broken.length ? broken.map(b => `- **Breaks** ${b}`).join('\n') : `Nothing was covered, cut off or hard to read${looked(trial)}.`}
+${trial.unscrolled.length ? `**Not checked while scrolling.** ${unscrolled(trial)}\n` : ''}${trial.missed.length ? `Not tried, for want of anything to act on: ${trial.missed.join(', ')}.\n` : ''}` : ''}
 
 ## Knobs
 Set these before anything else, for your subject. They are the only place the numbers live.

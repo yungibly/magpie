@@ -6,7 +6,7 @@ import { sideways } from './overview.js'
 import { lab, survey, read, decide } from './decisions.js'
 import { UserError, steady } from './util.js'
 
-const MAX_HEIGHT = 2600, SIGNALS = ['SIGINT', 'SIGTERM']
+const STILL = 'data-mp-still', MAX_HEIGHT = 2600, SIGNALS = ['SIGINT', 'SIGTERM']
 const disturbed = () => { throw new UserError('Something else changed this page while it was being measured. Run one command at a time on a session, then try again.') }
 
 /** Declarations that beat the page's own, including its !important ones. */
@@ -40,6 +40,9 @@ export function compose(list) {
 /**
  * Prepares a section for repeated screenshots. Returns {apply({targets, places}), shoot(), close()}.
  * Nothing in the page's DOM changes: overrides live in an adopted stylesheet that close() removes.
+ * Sticky parts are photographed where they are laid out: a tall section is scrolled through and joined, and a title that
+ * followed along would be in every piece. Which parts are sticky is asked again for every version, since that may be what
+ * it changes. passing() lets them go, to see what a version does while the section scrolls by.
  * A place {els: [{h, scale, past?: [left, top, right, bottom] of what hangs out of it}], into: (rect, state) => box | null} shrinks things together into a box, wherever they are positioned from.
  */
 export async function stage(page, handle, { width = 1440, height = 900, scroll = { kind: 'document' }, axis } = {}) {
@@ -53,16 +56,26 @@ export async function stage(page, handle, { width = 1440, height = 900, scroll =
   const quit = sig => { leaving = true; Promise.race([busy, new Promise(r => setTimeout(r, 2500))]).catch(() => {}).then(close).finally(() => process.exit(sig === 'SIGINT' ? 130 : 143)) }
   for (const s of SIGNALS) process.once(s, quit)
   await page.setViewportSize({ width, height })
-  const hold = () => page.evaluate(([root, A]) => {
+  const hold = () => page.evaluate(([root, A, STILL, height]) => {
     window.__mp?.freeze()
     window.__mpAb?.close()
-    const el = document.querySelector(root), scroll = [scrollX, scrollY], quiet = new CSSStyleSheet(), over = new CSSStyleSheet()
+    const el = document.querySelector(root), scroll = [scrollX, scrollY], quiet = new CSSStyleSheet(), over = new CSSStyleSheet(), still = new CSSStyleSheet()
     quiet.replaceSync('html{overflow-anchor:none!important;scroll-behavior:auto!important}*,*::before,*::after{transition:none!important;caret-color:transparent!important}[data-mp-away]{visibility:hidden!important}')
     // A pinned header would sit on top of the section once it is scrolled into view.
     const away = [...document.querySelectorAll('body *')].filter(e => !e.contains(el) && !el.contains(e) && /fixed|sticky/.test(getComputedStyle(e).position)); for (const e of away) e.setAttribute('data-mp-away', '')
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, quiet, over]
-    window.__mpAb = { over, close() { document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== quiet && s !== over); for (const e of away) e.removeAttribute('data-mp-away'); scrollTo({ left: scroll[0], top: scroll[1], behavior: 'instant' }); delete window.__mpAb } }
-  }, [root, ATTR])
+    still.replaceSync(`[${STILL}]:not(#_#_#_#_){position:relative!important;inset:auto!important;isolation:isolate!important}`) // sticky parts are stacking contexts
+    // A section that is itself pinned stays so while all of it fits in the window; a taller one would show its top in every piece.
+    const nodes = [], roots = [document], deep = r => { for (const e of r.querySelectorAll('*')) { nodes.push(e); if (e.shadowRoot) { roots.push(e.shadowRoot); deep(e.shadowRoot) } } }; deep(el)
+    if (el.offsetHeight > height) for (let p = el; p; p = p.parentElement) nodes.push(p)
+    for (const r of roots) r.adoptedStyleSheets = [...r.adoptedStyleSheets, ...(r === document ? [quiet, over] : []), still]
+    const sticky = () => nodes.filter(e => getComputedStyle(e).position === 'sticky')
+    const ab = window.__mpAb = { over, held: [], pins: '', rest(on) {
+      for (const e of ab.held) e.removeAttribute(STILL)
+      const list = sticky(); ab.pins = list.map(e => { const c = getComputedStyle(e); return [nodes.indexOf(e), c.top, c.bottom, c.left, c.right] }).join(); ab.held = on ? list : []; for (const e of ab.held) e.setAttribute(STILL, '')
+    }, close() { ab.rest(false); for (const r of roots) r.adoptedStyleSheets = r.adoptedStyleSheets.filter(s => s !== quiet && s !== over && s !== still); for (const e of away) e.removeAttribute('data-mp-away'); scrollTo({ left: scroll[0], top: scroll[1], behavior: 'instant' }); delete window.__mpAb } }
+    ab.sticks = sticky().length > 0; ab.rest(true)
+    ab.follows = ab.sticks || el.getAnimations({ subtree: true }).some(a => a.timeline && a.timeline !== document.timeline) || nodes.some(e => /fixed/.test(getComputedStyle(e).backgroundAttachment))
+  }, [root, ATTR, STILL, height])
   const pinned = axis === 'x' || scroll.kind === 'virtual' // where scrolling is scripted, bring it into view once and leave it
   if (pinned) await live(page, async () => axis === 'x' ? sideways(page, scroll, handle) : scrollToY(page, scroll, await position(page) + await page.evaluate(r => document.querySelector(r).getBoundingClientRect().top, root)))
   await hold()
@@ -72,7 +85,7 @@ export async function stage(page, handle, { width = 1440, height = 900, scroll =
   let blocks = [], covers = []
   const state = async css => leaving ? new Promise(() => {}) : (await page.evaluate(async ([root, A, handles, blocks, covers, css, pinned]) => {
     const ab = window.__mpAb, R = document.querySelector(root); if (!ab || !R) return null
-    if (css !== null) ab.over.replaceSync(css)
+    if (css !== null) { ab.over.replaceSync(css); if (ab.sticks || ab.held.length || /sticky/.test(css)) ab.rest(true) }
     await new Promise(r => (window.__mp?.raf || requestAnimationFrame)(r))
     if (document.fonts.status === 'loading') await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2000))])
     const pane = document.querySelector('[data-mp-scroll="element"]'), y = R.getBoundingClientRect().top
@@ -95,7 +108,7 @@ export async function stage(page, handle, { width = 1440, height = 900, scroll =
     for (const [h, m] of covers) { const t = T.find(t => t.h === h), q = at.get(m); if (!t || !q || getComputedStyle(q).visibility === 'hidden') continue; const a = t.r, k = q.getBoundingClientRect(), b = { left: k.left, top: k.top, right: k.right, bottom: k.bottom }
       for (let p = q.parentElement; p && R.contains(p); p = p.parentElement) if (/hidden|clip/.test(getComputedStyle(p).overflowY)) { const c = p.getBoundingClientRect(); b.left = Math.max(b.left, c.left); b.top = Math.max(b.top, c.top); b.right = Math.min(b.right, c.right); b.bottom = Math.min(b.bottom, c.bottom) }
       if (Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) > 0.12 * a.width * a.height) wrong.push(['ends up behind a picture', h, m]) }
-    return { rects, lines, wrong: wrong.map(w => w.join(' ')), top: rr.top, clip: { x: Math.max(0, rr.left), y: rr.top + scrollY, width: Math.min(rr.width, innerWidth - Math.max(0, rr.left)), height: rr.height }, sx: scrollX, vh: innerHeight }
+    return { rects, lines, wrong: wrong.map(w => w.join(' ')), top: rr.top, clip: { x: Math.max(0, rr.left), y: rr.top + scrollY, width: Math.min(rr.width, innerWidth - Math.max(0, rr.left)), height: rr.height }, sx: scrollX, vh: innerHeight, pins: ab.pins, follows: ab.follows || !!ab.pins }
   }, [root, ATTR, handles, blocks, covers, css, pinned])) || disturbed()
   const spot = new Map(handles.map((h, i) => [h, i])), rect = (s, h) => { const i = spot.get(h) * 4; return i >= 0 && s.rects[i + 2] ? { x: s.rects[i], y: s.rects[i + 1], w: s.rects[i + 2], h: s.rects[i + 3] } : null }
 
@@ -111,7 +124,14 @@ export async function stage(page, handle, { width = 1440, height = 900, scroll =
     const { data: px, info } = await sharp(png).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true })
     return { png, px, width: info.width, height: info.height, rects: last.rects }
   }
-  let first = last, tall = false
+  /** The window with the page scrolled to y and nothing held back. */
+  const still = async (y, css) => {
+    if (leaving) return new Promise(() => {})
+    await page.evaluate(css => { const ab = window.__mpAb; ab.over.replaceSync(css); ab.rest(false) }, css)
+    const png = await (busy = shootBox(page, scroll, { x: film.x, y, w: film.w, h: height })) || disturbed(), { data: px, info } = await sharp(png).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true })
+    return { png, px, width: info.width, height: info.height, rects: [] }
+  }
+  let first = last, tall = false, film = null
   if (!pinned && scroll.kind === 'document' && (first.clip.height > height || first.top < 0)) {
     const before = await shoot()
     await page.setViewportSize({ width, height: Math.min(MAX_HEIGHT + 400, Math.ceil(first.clip.height * 1.25) + 40) })
@@ -148,6 +168,27 @@ export async function stage(page, handle, { width = 1440, height = 900, scroll =
     rect: h => rect(last, h),
     async clear() { last = await state(''); return last },
     shoot,
+    /**
+     * What a set of overrides does while the section scrolls by, with sticky parts free to stick. Finds the moment that
+     * differs most from the original: {at: pixels into the section, a, b, m, box: the part of the window it fills}, or {why} it could not be done, or {looked}, the number of places without a difference.
+     * Comes last: it leaves the window at its usual size, wherever it scrolled to.
+     */
+    async passing(css) {
+      if (pinned) return { why: 'this page scrolls by script, so that could not be photographed' }
+      if (!film) {
+        await page.setViewportSize({ width, height }); last = await state('')
+        const top = await position(page) + last.top, tall = last.clip.height, end = await page.evaluate(() => { const e = document.querySelector('[data-mp-scroll="element"]') || document.scrollingElement; return e.scrollHeight - e.clientHeight })
+        const from = Math.max(0, top - height / 2), to = Math.min(end, top + tall - height / 4), n = Math.max(2, Math.min(10, Math.ceil((to - from) / (height / 2))))
+        film = { top, tall, stops: to - from < 40 ? [] : Array.from({ length: n + 1 }, (_, i) => Math.round(from + (to - from) * i / n)), x: last.clip.x, w: Math.round(last.clip.width) }
+        film.shots = []; for (const y of film.stops) film.shots.push(await still(y, ''))
+      }
+      if (!film.stops.length) return { why: 'there is no room to scroll here, so that could not be photographed' }
+      let best = null
+      for (const [i, y] of film.stops.entries()) { const a = film.shots[i], b = await still(y, css); if (a.height !== b.height) continue; const m = diff(a, b); if (m.score > (best?.m.score ?? 0)) best = { y, a, b, m } }
+      if (!best || best.m.score < NOOP * 2) return { looked: film.stops.length }
+      if (diff(best.a, await still(best.y, '')).score > best.m.score / 2) return { why: 'the section moves by itself while scrolling, so that could not be told apart' }
+      const from = Math.max(0, Math.round(film.top - best.y)); return { at: Math.round(best.y - film.top), a: best.a, b: best.b, m: best.m, box: { x: 0, y: from, w: film.w, h: Math.min(height, Math.round(film.top + film.tall - best.y)) - from } }
+    },
     close,
   }
 }
@@ -245,6 +286,8 @@ function pass(a, b, f, area) {
 const filler = s => { if (s.blank) return s.blank; const m = new Map(); for (let i = 0; i < s.px.length; i += 3 * 97) { const k = s.px[i] << 16 | s.px[i + 1] << 8 | s.px[i + 2]; m.set(k, (m.get(k) || 0) + 1) } const k = [...m].sort((a, b) => b[1] - a[1])[0]?.[0] || 0; return (s.blank = [k >> 16, k >> 8 & 255, k & 255]) }
 
 export const NOOP = 0.0004 // below this a change cannot be seen even when you know where to look
+/** What decides the order: how much shows in the picture that is judged, at rest or, where that is all there is, while scrolling. */
+const worth = d => (d.passing || d).m.score
 /** The box a text block has to stay inside, if any. */
 const container = b => { for (let q = b.el; q; q = q.parent) if (q.kind) return q.h; return null }
 /** Pictures that text could slide under. */
@@ -255,6 +298,7 @@ const lids = F => { const m = F.els.filter(e => (e.media || e.artRoot || e.tag =
  *   decisions  kept, by reach: {key, facet, title, …, reach, lift, shots:{with, without}, rival}
  *   idle       tried but nothing changed;  broken  the generic version did not hold together, so the comparison would be unfair
  *   bland      everything generic at once;  few  how much of the way back the strongest few take it
+ *              An idea of the caller's own that shows more while scrolling than at rest has `passing`, see stage(). `m` stays the one at rest
  *   floor      the most an untouched section changed by itself: looked at twice before, once between and once after.
  *              Anything but ~0 means the page is still moving and the numbers include its movement
  * `tries(F)` returns decisions of the caller's own, {list}. They are measured like the rest and never dropped. With `known`,
@@ -290,7 +334,7 @@ export async function ablate(page, handle, { rules, facets, top = 12, few = 5, r
       let { s, bad } = await undo(d); if (bad.length && d.instead) { Object.assign(d, d.instead); ({ s, bad } = await undo(d)) }
       if (bad.length && !d.own) { blame(d, bad[0]); continue }
       const shot = await st.shoot(), m = measure(base, shot, d); d.css = s.targets; if (bad.length) d.fault = bad[0].replace(/ [se]\d+.*/, '')
-      if (m.score < NOOP && !d.own) idle.push({ title: d.title, key: d.key }); else kept.push({ ...d, m, shot, none: m.score < NOOP })
+      if (m.score < NOOP && !d.own) idle.push({ title: d.title, key: d.key }); else kept.push({ ...d, m, shot, none: m.score < NOOP, scrolls: s.pins !== st.first.pins || m.score < NOOP && s.follows })
       if (kept.filter(k => k.shot && !k.own).length > top) { kept.sort((a, b) => b.m.score - a.m.score); delete kept.findLast(k => k.shot && !k.own).shot } // a picture is 4MB or more; only the strongest are shown
     }
     kept.sort((a, b) => b.m.score - a.m.score); await st.clear(); still.push(diff(base, await st.shoot()))
@@ -311,6 +355,9 @@ export async function ablate(page, handle, { rules, facets, top = 12, few = 5, r
       if (plain.length > few + 2) { await st.apply(but(lead)); back = { lead, shot: await st.shoot() } }
     }
     await st.clear(); still.push(diff(base, await st.shoot())); const floor = still.reduce((a, b) => (b.score > a.score ? b : a))
+    // An idea about what sticks shows little or nothing at rest. Its reach stays what it is there; the pair is taken while scrolling.
+    for (const d of kept.filter(d => d.own && d.scrolls)) { const p = await st.passing(cssOf(d.css)); if (!p.m) d.unseen = p; else if (p.m.score > d.m.score) { d.passing = p; d.none = false } }
+    kept.sort((a, b) => worth(b) - worth(a))
     const gap = s => diff(base, s, { parents }).score // each part compared with itself, wherever it now sits
     return { F, base, kept, idle, broken, clash, failed, floor, index, seconds: (Date.now() - t0) / 1000, cut: st.cut, tall: st.tall,
       bland: bland && { shot: bland, ...diff(base, bland), closed: back && { by: back.lead, share: 1 - gap(back.shot) / gap(bland), shot: back.shot } } }

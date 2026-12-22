@@ -73,7 +73,7 @@ magpie mix --colour spend-the-accent-once --composition one-off-centre-line "a b
 magpie similar booking.html
 ```
 
-`find` searches your moves. `mix` combines the ones your agent picks into one brief for whoever builds the page. It points out where they pull against each other, warns when more than two come from the same website, and puts them on one page together to see whether anything breaks: a picture that ends up over the headline, text that can no longer be read. `similar` compares the finished page with everything you studied and says whether it is inspired, leaning, or too close, and what to change. One drawing, photo or icon set taken from a source is too close by itself, even recoloured or resized.
+`find` searches your moves. `mix` combines the ones your agent picks into one brief for whoever builds the page. It points out where they pull against each other, warns when more than two come from the same website, and puts them on one page together to see whether anything breaks: a picture that ends up over the headline, text that can no longer be read, or words that disappear too soon while the page scrolls. `similar` compares the finished page with everything you studied and says whether it is inspired, leaning, or too close, and what to change. One drawing, photo or icon set taken from a source is too close by itself, even recoloured or resized.
 
 A few moves come with the project, so you can try this part straight away:
 
@@ -88,7 +88,7 @@ magpie find "a menu gets lost on the panel" --sheet
 
 - **Judge beauty.** magpie measures how much a decision changes, never whether the result is better. That takes eyes, yours or your agent's.
 - **Copy for you.** A move is refused if it carries over phrases, distinctive class names, pictures, drawings or fonts from the section it came from. Pages you capture are private study material and stay out of git.
-- **Promise you are in the clear.** `similar` catches copied words, pictures, icons and code, and a look taken from one source. It compares what a page loads, so it cannot judge canvas, video or the overall idea, and a picture that was cropped hard or redrawn by hand can slip past it. It is a second opinion, not legal advice.
+- **Promise you are in the clear.** `similar` catches copied words, pictures, icons and code, and a look taken from one source. It only knows the references you saved with `take`, and it says which ones it left out and what it could not measure. A section of only a few parts, such as a list of three short rows, is too little to recognise a layout by. It compares what a page loads, so it cannot judge canvas, video or the overall idea, and a picture that was cropped hard or redrawn by hand can slip past it. So can a layout that was mirrored or given other column widths. It is a second opinion, not legal advice.
 - **Get past closed doors.** It does not log in, and it does not disguise itself. Some sites turn it away, and it says so.
 - **See everything.** It waits for pictures that arrive late and names the sections that still look unfinished, but it can miss some. Some embedded frames can be photographed but not read. `magpie canvas` reads most WebGL and 2D canvases, but not how their 3D models and pictures were made, and it lists what it could not try. Timings written in CSS are exact. Motion driven by a script is estimated from the frames it saw, and on heavy pages `magpie motion` gives a range or says that it cannot tell.
 

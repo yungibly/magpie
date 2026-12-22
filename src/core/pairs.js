@@ -35,6 +35,25 @@ function densest(sum, W, H, w, h, rects) {
 const scale = text => Math.min(1, Math.max(text > 64 ? 0.28 : 0.42, 15 / text))
 const join = (p, q) => { const x = Math.min(p.x, q.x), y = Math.min(p.y, q.y); return { x, y, w: Math.max(p.x + p.w, q.x + q.w) - x, h: Math.max(p.y + p.h, q.y + q.h) - y } }
 /**
+ * What the things a decision moves are in line with in one version and not in the other: the nearest neighbour for every
+ * edge or middle they share. How things line up cannot be judged from a picture that leaves out what they line up with.
+ * `moved` and `things` are indexes into rects, `things` being all that one can see; `texts` as in frame(). Those in `turned`
+ * have their text set another way inside a box that stays.
+ */
+export function inLine(a, b, { moved, things, parents, texts = new Map(), turned = new Set() }) {
+  const at = (s, i) => { const [x, y, w, h] = s.rects.slice(i * 4, i * 4 + 4); if (!w || !h) return null; const t = texts.get(i)?.box; if (!t) return [x, y, w, h]
+    const top = Math.max(y, t[1] + y - a.rects[i * 4 + 1]); return [t[0] + x - a.rects[i * 4], top, t[2], Math.max(1, Math.min(y + h, t[1] + y - a.rects[i * 4 + 1] + t[3]) - top)] } // its letters rather than a box stretched around them, and no higher than their lines, which letters can reach past
+  const under = (i, k) => { for (let p = i; p >= 0; p = parents[p]) if (p === k) return true; return false }, out = new Set()
+  for (const [here, there] of [[a, b], [b, a]]) for (const i of moved) { const p = at(here, i), q = at(there, i); if (!p || !q) continue
+    for (const axis of [0, 1]) { const o = 1 - axis, reach = axis ? a.width : 240, turn = !axis && turned.has(i); if (turn && here === b) continue // the same height is seen right across a row, the same left edge only close by
+      for (const f of [0, 0.5, 1]) { const edge = r => r[axis] + r[axis + 2] * f; let best = null
+        if (Math.abs(edge(p) - edge(q)) <= 6 && !turn) continue
+        for (const k of things) { const m = at(here, k), n = at(there, k); if (!m || !n || Math.abs(edge(p) - edge(m)) > 2 || Math.abs(edge(q) - edge(n)) <= 6 && !turn) continue
+          const far = Math.max(p[o] - m[o] - m[o + 2], m[o] - p[o] - p[o + 2]); if (far >= 0 && far <= reach && far < (best?.far ?? 1e9) && !under(i, k) && !under(k, i)) best = { k, far } }
+        if (best) out.add(best.k) } } }
+  return [...out]
+}
+/**
  * Picks matching windows in the shots with (a) and without (b) a decision, and how far they may shrink: {a, b, scale}.
  * A change to the text is shown where it is strongest, large enough to see its details; a change to the layout is shown whole.
  * `targets` are indexes into rects; `texts` gives {size, box} for those that are text, since a heading's box is often far wider than its words, and `room`, the box of the button it is in.
