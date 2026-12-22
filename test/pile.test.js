@@ -25,10 +25,10 @@ test('all of a group are counted, also those of another size', () => {
 test('words in a row that others pile up on are read uncovered, wherever the page is scrolled', async () => {
   for (const y of [0, 1400, 2300]) {
     await onPage(undefined, `scrollTo(0, ${y})`); const { text, data } = await cli('why', '.row:nth-child(3) .words b')
-    assert.deepEqual(data.over, [], `scrolled to ${y}`); assert.doesNotMatch(text, /contrast on screen 1:1|do not show|covers them/)
+    assert.deepEqual(data.over, [], `scrolled to ${y}`); assert.doesNotMatch(text, /contrast on screen 1:1|left no trace|not known|covers them/)
   }
   const { data } = await cli('look', '.row:nth-child(3) .words'); assert.ok(await count(data.files.plain, [255, 255, 255]) > 60, 'and photographed uncovered')
-  const { text } = await cli('why', '#lost'), over = await idOf('.lost i'); assert.match(text, new RegExp(`its words do not show on the screen here.*${over} covers them`)); assert.doesNotMatch(text, /contrast on screen/)
+  const { text } = await cli('why', '#lost'), over = await idOf('.lost i'); assert.match(text, new RegExp(`its words left no trace in the picture.*${over} covers them`)); assert.doesNotMatch(text, /contrast on screen/)
 })
 
 test('look says what pins and where, and what cannot be seen at rest', async () => {

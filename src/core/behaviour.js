@@ -5,7 +5,7 @@ import sharp from 'sharp'
 import { freeze, settle, thaw } from './page.js'
 import { atRest } from './scroll.js'
 import { arrive } from './arrive.js'
-import { ATTR, resolve, sel } from './handles.js'
+import { ATTR, dehash, resolve, sel } from './handles.js'
 import { sheet } from './image.js'
 import { sleep, clip, UserError } from './util.js'
 
@@ -73,8 +73,7 @@ export const about = (page, handle) => page.evaluate(([s]) => {
   const plain = cls.filter(c => !/[:[\]()/@!]/.test(c))
   return { path: p.join(' > ') || e.localName, tag: e.localName, id: e.id, cls, name: e.localName + (e.id && !/\d{3}|:/.test(e.id) ? '#' + e.id : '') + plain.slice(0, 2).map(c => '.' + c).join(''), text: (e.innerText || e.getAttribute('aria-label') || e.alt || '').replace(/\s+/g, ' ').trim().slice(0, 80), y: Math.round(r.top + scrollY), h: Math.round(r.height), w: Math.round(r.width), scrollY }
 }, [sel(handle)])
-/** Class names without the build hash that CSS modules add. */
-export const dehash = s => String(s).replace(/\.[\w-]+/g, c => c.replace(/^\._?(?=[\w-]*[\dA-Z])[A-Za-z0-9][A-Za-z0-9_-]{4,6}_(?=[a-z])/, '.').replace(/-sc-[a-z0-9]+-\d+$/, '').replace(/__(?=[\w-]*[\dA-Z])(?![A-Z][a-z]+$)[A-Za-z0-9_-]{5,6}$/, ''))
+export { dehash }
 /** An element name short enough to read: id if it has one, otherwise one or two classes. */
 export const plain = name => { const s = dehash(name), c = s.split('.'); return c[0].includes('#') ? c[0] : s.length > 38 && c.length > 2 ? `${c[0]}.${c[1]}` : s }
 export const title = (handle, a) => `${handle} ${plain(a.name)}${a.text ? ` "${clip(a.text, 36)}"` : ''}`

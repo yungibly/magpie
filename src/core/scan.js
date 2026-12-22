@@ -41,6 +41,7 @@ function lib() {
    * Visible tree under root. Each node:
    *   e, tag, cs, box (clipped to what shows), full (unclipped), own (direct text), lines, media, kids, up
    *   bg [r,g,b,a]|null, bgImage, border, shadow   what it paints itself
+   *   mark                                         the part of its ink that is its own: words, picture or surface
    *   and, summed over the subtree: chars, count, area (media px), links, buttons, big (largest text), ink (extent of content)
    */
   const tree = (root = document.body, { text = true } = {}) => {
@@ -62,7 +63,7 @@ function lib() {
       const sides = ['Top', 'Right', 'Bottom', 'Left'].map(s => parseFloat(cs[`border${s}Width`]) > 0 && cs[`border${s}Style`] !== 'none' && rgba(cs[`border${s}Color`])[3] > 0.02 ? parseFloat(cs[`border${s}Width`]) : 0)
       n.border = !hidden && sides.some(Boolean) ? sides : null
       n.shadow = !hidden && cs.boxShadow !== 'none' ? cs.boxShadow : null
-      if (MEDIA.has(tag)) { if (!hidden && shown.w >= 2 && shown.h >= 2) { n.media = tag.toLowerCase(); n.area = shown.w * shown.h; n.imgs = 1; n.ink = shown } if (tag !== 'OBJECT') return n.media ? n : null }
+      if (MEDIA.has(tag)) { if (!hidden && shown.w >= 2 && shown.h >= 2) { n.media = tag.toLowerCase(); n.area = shown.w * shown.h; n.imgs = 1; n.ink = n.mark = shown } if (tag !== 'OBJECT') return n.media ? n : null }
       if (n.bgImage && /url\(/.test(n.bgImage) && shown.w >= 40 && shown.h >= 40) { n.media = 'background image'; n.area = shown.w * shown.h }
       if (tag === 'A' || cs.cursor === 'pointer' && e.getAttribute('role') === 'link') n.links = 1
       if (tag === 'BUTTON' || e.getAttribute('role') === 'button') n.buttons = 1
@@ -75,10 +76,10 @@ function lib() {
           t += c.data; tb = join(tb, r); lines = Math.max(lines, Math.round(range.getBoundingClientRect().height / (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2)) || 1)
         }
         if (tb) {
-          n.own = t.replace(/\s+/g, ' ').trim(); n.textBox = tb; n.lines = lines; n.chars = n.own.length; n.ink = join(n.ink, tb)
+          n.own = t.replace(/\s+/g, ' ').trim(); n.textBox = tb; n.lines = lines; n.chars = n.own.length; n.ink = n.mark = tb
           if (/[\p{L}\p{N}]{2}/u.test(n.own) || (n.own.length === 1 && /[\p{L}\p{N}]/u.test(n.own) && clean(e.closest('h1,h2,h3,h4,h5,h6,p,a,div:not([class*=letter]):not([class*=char])')?.textContent).length > 3)) n.big = { size: parseFloat(cs.fontSize), e, y: tb.y, len: n.own.length }
         }
-        if ((tag === 'INPUT' && e.type !== 'hidden') || tag === 'TEXTAREA' || tag === 'SELECT') { n.input = true; n.ink = shown }
+        if ((tag === 'INPUT' && e.type !== 'hidden') || tag === 'TEXTAREA' || tag === 'SELECT') { n.input = true; n.ink = n.mark = shown }
       }
       let laid = null
       const sr = window.__mp?.shadow ? window.__mp.shadow(e) : e.shadowRoot
@@ -91,7 +92,7 @@ function lib() {
       }
       n.ink ||= laid // a layer with words over nothing else is the content itself
       // A visible surface counts as content; side guides and full-bleed bands do not.
-      if ((n.shadow || n.bgImage || (n.bg && n.bg[3] > 0.03) || (n.border && n.border.filter(Boolean).length > 2)) && shown.w < vw * 0.92 && shown.h > 3 && shown.w > 3 && !(up && !n.shadow && shown.h > vh * 1.2 && shown.w > vw * 0.8)) n.ink = join(n.ink, shown)
+      if ((n.shadow || n.bgImage || (n.bg && n.bg[3] > 0.03) || (n.border && n.border.filter(Boolean).length > 2)) && shown.w < vw * 0.92 && shown.h > 3 && shown.w > 3 && !(up && !n.shadow && shown.h > vh * 1.2 && shown.w > vw * 0.8)) { n.ink = join(n.ink, shown); n.mark = join(n.mark, shown) }
       return n
     }
     return visit(root, null, null)

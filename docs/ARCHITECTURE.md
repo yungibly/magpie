@@ -40,6 +40,7 @@ captured code shows the cause without the effect. magpie joins them three ways:
 - `arrive.js`    arrive(page, target, {session, store, limit, fresh}) -> {ms, late, moves, empty, faint, timedOut, cached, text} or null. Brings a section into view, waits until nothing new turns up, and leaves the page frozen on it. Its header lists the fields.
   **Rule: call it after `visit()` and before photographing or measuring a section**, and pass on what it reports. A picture that mounts late is easily missed, and a score against an incomplete photo is worth nothing.
 - `handles.js`  resolve(page, handleOrSelector) -> handle; sel(handle); tagAll(page, rootSel).
+- `selector.js`  a selector for an element that matches once, both on the live page and in the HTML the server sends (`open` keeps that), or null.
 - `css.js`      openCss(page) -> {nodeId, nodeIds, authored, authoredAll, force, close, cdp}; cascade(); resolveVars(); substitute().
 - `image.js`    compare(a,b,{heat}) -> {changed, distance, structure, box, heat}; sheet(items); crop; fit; size; labelSvg.
 - `behaviour.js` what `sweep`, `act` and `motion` share: enter(ctx, usage, {live, settled}) (`visit` plus a page that is put back when the command is interrupted), putBack, beat, filmstrips, saving into a reference.

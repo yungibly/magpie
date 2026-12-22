@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Bell foundry</title><style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 sans-serif;background:#f3f1ea;color:#222}h1,h2,p{margin:0}h1{font-size:52px;line-height:1.1}h2{font-size:28px;line-height:1.2}
+header{display:flex;gap:30px;height:60px;padding:18px 170px}
+/* Every section sits in a frame: lines from its top to its bottom, squares on their corners, a ruled strip between two. */
+main>section{position:relative;display:flex}.line{position:relative;width:110px}.line i{position:absolute;top:0;bottom:0;left:0;width:1px;background:#c9c4b4}.line b{position:absolute;left:-4px;width:8px;height:8px;background:#c9c4b4}.line .t{top:-4px}.line .u{bottom:-4px}
+.in{flex:1;padding:50px 48px}.strip{height:14px;border-top:1px solid #c9c4b4;border-bottom:1px solid #c9c4b4}
+.pair{display:flex;gap:40px;margin-top:40px}.pair div{flex:1;height:360px;background:#fff;border:1px solid #ddd;padding:24px}.names{display:flex;gap:60px;margin-top:24px}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:40px}.four div{height:150px;background:#fff;border:1px solid #ddd;padding:16px}
+footer{background:#16181d;color:#ddd;padding:60px 170px;height:300px}footer a{color:#ddd;margin-right:24px}
+</style>
+<header><a href="#a">Bells</a><a href="#b">Tuning</a><a href="#c">Visits</a></header>
+<main id="main"></main>
+<footer><a href="#a">Bells</a><a href="#b">Tuning</a><a href="#c">Visits</a><a href="#d">Letters</a></footer>
+<script>
+const box = n => Array.from({ length: n }, (_, i) => `<div>${['Tenor', 'Treble', 'Curfew', 'Ship'][i % 4]} bell, cast in one pour and left in its pit for a week.</div>`).join(''), line = '<span class="line"><i></i><b class="t"></b><b class="u"></b></span>'
+const parts = [
+  `<h1>Bells that will outlast the tower</h1><div class="pair">${box(2)}</div>`,
+  '<h2>Rung every morning in</h2><div class="names"><span>Aldmoor</span><span>Kestrel Bay</span><span>Upper Fenn</span><span>Saint Orrin</span></div>',
+  `<h2>How a bell is poured</h2><p>Clay, horsehair and patience.</p><div class="four">${box(8)}</div>`,
+  `<h2>Tuned on the lathe</h2><p>Metal comes off the inside, never the outside.</p><div class="pair">${box(2)}</div>`,
+  '<h2>Come on a casting day</h2><p>The furnace is lit at five and the pour is over by noon. Bring shoes that you do not mind ruining, and ask before you touch anything.</p><div class="names"><a href="#v">Ask for a date</a></div>',
+]
+document.getElementById('main').innerHTML = parts.map(p => `<section>${line}<div class="in">${p}</div>${line}</section>`).join('<div class="strip"></div>')
+</script></html>

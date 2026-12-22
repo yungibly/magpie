@@ -21,6 +21,7 @@ import { lost, sayLost } from '../src/core/distil-lost.js'
 import { compare } from '../src/core/image.js'
 import { LIB_SOURCE } from '../src/core/distil-page.js'
 import { changedCells, better, asGood } from '../src/core/distil-lab.js'
+import { steady } from '../src/core/util.js'
 import sharp from 'sharp'
 
 const here = p => fileURLToPath(new URL(p, import.meta.url)), home = mkdtempSync(path.join(os.tmpdir(), 'magpie-distil-')), store = new Store(home)
@@ -114,7 +115,7 @@ test('a draft opened at the top looks like its shot, and its sticky parts still 
   try {
     // Right below the bar, and far down the page: as much room as the parts need, not as much as there is.
     for (const [n, w, room, first] of [['menu', 1200, 84, 0], ['menu', 600, 56, 0], ['teas', 1200, 60, 60]]) {
-      const page = await open(n, w), still = await tops(page, 0), shot = sharp(await page.screenshot()), m = await sharp(path.join(at(n), 'shots', `${w}.png`)).metadata(), box = { left: 0, width: Math.min(w, m.width), height: 500 }
+      const page = await open(n, w), still = await tops(page, 0), shot = sharp(await steady(() => page.screenshot())), m = await sharp(path.join(at(n), 'shots', `${w}.png`)).metadata(), box = { left: 0, width: Math.min(w, m.width), height: 500 }
       assert.equal(still.root, room, `${n} at ${w}`); assert.ok(still.parts.length); for (const p of still.parts) assert.ok(Math.abs(p.now - p.laid) < 1, `${n} at ${w}: ${JSON.stringify(p)}`)
       const [a, b] = await Promise.all([shot.extract({ ...box, top: room }), sharp(path.join(at(n), 'shots', `${w}.png`)).extract({ ...box, top: 0 })].map(s => s.removeAlpha().raw().toBuffer())); let off = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 40) off++
       assert.ok(off < a.length * 0.002, `${n} at ${w}: ${off} of ${a.length} values differ from the shot`)
@@ -195,7 +196,7 @@ test('a thin line and a dot between two cards are in the draft, and check sees w
   // Opened without magpie: the way has its size although the plan around it has lost its width, which nothing else needed, and the dot is whole although its svg is a single pixel.
   let at; try { const page = await browser.newPage({ viewport: { width: 1200, height: 1400 } }); await page.goto(pathToFileURL(path.join(dir, 'draft.html')).href)
     at = await page.evaluate(() => { const r = [...document.querySelectorAll('*')].find(e => e.offsetHeight === 170), b = r.getBoundingClientRect(), w = r.querySelector('img, svg').getBoundingClientRect(); return { box: { x: b.x, y: b.y, width: 360, height: 170 }, way: [w.width, w.height], rim: getComputedStyle(r.querySelector('svg:has(rect)')).position, root: document.querySelector('[data-ref-root]').getBoundingClientRect().y } })
-    assert.deepEqual(at.way, [80, 90]); const shot = await page.screenshot({ clip: at.box }), was = await sharp(path.join(dir, 'shots', '1200.png')).extract({ left: Math.round(at.box.x), top: Math.round(at.box.y - at.root), width: 360, height: 170 }).png().toBuffer(), c = await compare(was, shot); assert.ok(c.structure > 0.99, `${c.structure}`)
+    assert.deepEqual(at.way, [80, 90]); const shot = await steady(() => page.screenshot({ clip: at.box })), was = await sharp(path.join(dir, 'shots', '1200.png')).extract({ left: Math.round(at.box.x), top: Math.round(at.box.y - at.root), width: 360, height: 170 }).png().toBuffer(), c = await compare(was, shot); assert.ok(c.structure > 0.99, `${c.structure}`)
     const svg = (over, inset) => `<svg style="width: 140px; height: 42px; overflow: ${over}"><rect x="${inset}" y="${inset}" width="${140 - 2 * inset}" height="${42 - 2 * inset}" fill="none" stroke="#2f7d4f"/></svg>`
     await page.setContent(svg('visible', 0) + svg('hidden', 0) + svg('visible', 0.5)); at.half = await page.evaluate(`[...document.querySelectorAll('svg')].map(e => !!(${LIB_SOURCE}).drawn(e))`)
   } finally { await browser.close() }

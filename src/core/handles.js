@@ -18,8 +18,16 @@ export async function resolve(page, target) {
   }, [target, isHandle, ATTR])
   if (h?.bad) throw new UserError(`"${target}" is not a valid selector or handle.`)
   if (h?.gone) throw new UserError(gone(target, h.gone))
-  if (!h) throw new UserError(`Nothing matches "${target}".`)
+  if (!h) { const full = await inFull(page, target); if (full) return resolve(page, full); throw new UserError(`Nothing matches "${target}".`) }
   return h.handle
+}
+/** Class names without the build hash that CSS modules add. Other commands print them this way, so resolve() takes them too. */
+export const dehash = s => String(s).replace(/\.[\w-]+/g, c => c.replace(/^\._?(?=[\w-]*[\dA-Z])[A-Za-z0-9][A-Za-z0-9_-]{4,6}_(?=[a-z])/, '.').replace(/-sc-[a-z0-9]+-\d+$/, '').replace(/__(?=[\w-]*[\dA-Z])(?![A-Z][a-z]+$)[A-Za-z0-9_-]{5,6}$/, ''))
+/** A selector with shortened names (".hero" for ".index_hero__aB3dE") as the page has them, or null if it has no such names. */
+async function inFull(page, target) {
+  const all = await page.evaluate(() => [...new Set([...document.querySelectorAll('[class]')].flatMap(e => [...e.classList]))]), has = new Set(all); let hit = false
+  const css = target.replace(/\.(-?[A-Za-z_][\w-]*)/g, (m, n) => { const full = has.has(n) ? [] : all.filter(c => /^[\w-]+$/.test(c) && dehash('.' + c) === m); if (!full.length) return m; hit = true; return full.length > 1 ? `:is(${full.map(c => '.' + c).join(',')})` : '.' + full[0] })
+  return hit ? css : null
 }
 /** Why a handle does not answer, as far as that is known, and the command that gives new ones. */
 function gone(h, { lost, had, width, away, url, section }) {

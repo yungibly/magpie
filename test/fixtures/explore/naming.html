@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Tide office</title><style>
+body{margin:0;font:18px/1.5 sans-serif;background:#fff;color:#222}h1,h2,p{margin:0}main>*{padding:90px 120px}h1{font-size:60px}h2{font-size:34px}.trays{display:flex;gap:20px}.trays p{width:240px;height:160px;background:#e8eef2}#moon{width:400px;height:200px;background:#123}
+</style>
+<main>
+<section><h1>High water at six</h1><p>Low water follows as it always has.</p></section>
+<section class="Q7xkPz"><h2>What the office keeps</h2><div class="trays"><p>Ledgers</p><p>Lamps</p><p>Lead weights</p></div></section>
+<div class="harbour_soundings__aB3xZ"><h2>Soundings</h2><p>Taken by hand on the first of the month.</p></div>
+<section class="tide-table flex px-4"><h2>The table</h2><p>Printed once a year and posted to anyone who asks.</p></section>
+<section class="flex px-4 kUyDqE"><h2>Write to us</h2><p>By post, please.</p></section>
+</main>
+<script>
+// Once it runs, a notice stands before everything, the table has another class, and there is a drawing the server knows nothing of.
+document.querySelector('main').insertAdjacentHTML('afterbegin', '<section><p>The office is closed on Sundays.</p></section>'); document.querySelector('.tide-table').classList.add('ready-set')
+document.querySelector('.Q7xkPz').insertAdjacentHTML('beforeend', '<div id="moon"></div>')
+</script></html>
