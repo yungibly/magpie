@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Tea sheets</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { font: 16px/1.5 sans-serif; color: #22301f; background: #fff }
+  .before { height: 1400px }
+  .after { height: 1200px }
+  .teas { display: grid; grid-template-columns: 240px 1fr; gap: 40px; padding: 60px 40px; background: #f3f0e4 }
+  .teas__title { position: sticky; top: 120px; align-self: start; font-size: 32px; line-height: 1.1 }
+  .sheet { position: sticky; top: 90px; height: 420px; margin-bottom: 30px; padding: 32px; border-radius: 12px }
+  .sheet:nth-child(1) { background: #7a9e7e }
+  .sheet:nth-child(2) { background: #c9a66b }
+  .sheet:nth-child(3) { background: #8c5e58; color: #fff }
+  @media (max-width: 819px) { .teas { grid-template-columns: 1fr } .teas__title { position: static } }
+</style>
+<div class="before"></div>
+<section class="teas" id="teas">
+  <h2 class="teas__title">Three teas, one kettle</h2>
+  <div class="sheets">
+    <article class="sheet"><h3>Green</h3><p>Two minutes, no longer.</p></article>
+    <article class="sheet" id="second"><h3>Oolong</h3><p>Rinse the leaves first.</p></article>
+    <article class="sheet"><h3>Black</h3><p>It can wait for you.</p></article>
+  </div>
+</section>
+<div class="after"></div>
+</html>

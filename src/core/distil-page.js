@@ -51,7 +51,8 @@ export function pageLib(PROPS) {
     const read = c => props.map(p => s(c.getPropertyValue(p)))
     const b = root.getBoundingClientRect(), O = { x: b.left, y: b.top }, nodes = []
     const visit = (el, isAnc) => {
-      const id = idOf(el), cs = view.getComputedStyle(el), n = { id, tag: el.tagName, svg: el.namespaceURI === 'http://www.w3.org/2000/svg', rect: rectOf(el, O), cs: read(cs) }
+      const id = idOf(el), cs = view.getComputedStyle(el), n = { id, tag: el.tagName, svg: el.namespaceURI === 'http://www.w3.org/2000/svg', rect: rectOf(el, O) }, laid = el.hasAttribute(LAID)
+      if (laid) el.removeAttribute(LAID); n.cs = read(cs); if (laid) el.setAttribute(LAID, '') // placed as laid out, but still written down as sticky
       if (attrs) { n.attrs = {}; for (const a of el.attributes) if (!/^on|^data-(mp|n$)/.test(a.name)) n.attrs[a.name] = a.value.length > 4000 && a.name !== 'style' ? '' : a.value }
       if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') n.scroll = [el.scrollWidth, el.clientWidth, el.scrollHeight, el.clientHeight]
       if (el.tagName === 'IMG') { n.src = el.currentSrc || el.src; n.natural = [el.naturalWidth, el.naturalHeight] }
@@ -104,12 +105,33 @@ export function pageLib(PROPS) {
     return out
   }
 
+  // Sticky parts sit somewhere else for every scroll position. While laid, they are where they would be on a page never scrolled,
+  // so that boxes and shots agree wherever we stand. Scrolling to the top instead would switch off what is only drawn or shown in view.
+  const LAID = 'data-mp-laid'; let sheet
+  function lay() {
+    if (!sheet) { sheet = new CSSStyleSheet(); sheet.replaceSync(`[${LAID}]{position:relative!important;inset:auto!important;isolation:isolate!important;transition:none!important}`) }
+    const go = r => { if (!r.adoptedStyleSheets.includes(sheet)) r.adoptedStyleSheets = [...r.adoptedStyleSheets, sheet]
+      const list = []; for (const e of r.querySelectorAll('*')) { if (getComputedStyle(e).position === 'sticky') list.push(e); if (e.shadowRoot) go(e.shadowRoot) } for (const e of list) e.setAttribute(LAID, '') }
+    go(document)
+  }
+  function unlay() {
+    if (!sheet) return
+    const go = r => { for (const e of r.querySelectorAll('*')) { e.removeAttribute(LAID); if (e.shadowRoot) go(e.shadowRoot) } r.adoptedStyleSheets = r.adoptedStyleSheets.filter(s => s !== sheet) }
+    go(document)
+  }
+
   /** Puts running motion into a repeatable state: endless loops at their first frame, everything else at its end. */
   function rest(doc) {
     for (const a of doc.getAnimations()) try {
       const t = a.effect?.getComputedTiming()
-      if (t && t.iterations === Infinity) { a.pause(); a.currentTime = 0 } else a.finish()
+      if (t && t.iterations === Infinity) { a.pause(); a.currentTime = 0 }
+      // Tied to the scroll rather than to time: kept as it stands with the section in view.
+      else if (t && a.timeline !== doc.timeline) a.pause()
+      // Paused at the end: finish() would tell the page that it is done, and the page would go on to its next step.
+      else if (t && a.playState !== 'finished') { a.pause(); a.currentTime = t.endTime }
     } catch {}
+    // Animations written inside an svg have a clock of their own.
+    for (const e of doc.querySelectorAll('svg')) if (e.querySelector('animate,animateTransform,animateMotion,set') && !e.ownerSVGElement) try { e.__mpSmil ??= e.getCurrentTime(); e.pauseAnimations(); e.setCurrentTime(0) } catch {}
   }
 
   /** A standalone copy of an inline svg: styles that came from the page's CSS are written onto the shapes. */
@@ -126,7 +148,7 @@ export function pageLib(PROPS) {
         if (/^font|^text-anchor/.test(p) && !e.closest('text')) continue
         if (/^stop-/.test(p) && e.tagName !== 'stop') continue
         if (e.tagName === 'stop' && !/^stop-/.test(p)) continue
-        const v = c.getPropertyValue(p), base = INH.has(p) ? up.getPropertyValue(p) : P[p]
+        const v = c.getPropertyValue(p), base = INH.has(p) ? (/^font|^text-anchor/.test(p) && e.tagName === 'text' ? getComputedStyle(svg) : up).getPropertyValue(p) : P[p] // a font set on a group reaches the text only through the text itself
         const own = e.getAttribute(p)
         if (own !== null) { const probe = own.trim(); if (/^url|currentcolor|inherit|var\(/i.test(probe) || !/^(fill|stroke|stop-color|opacity)$/.test(p)) continue }
         else if (v === base || p === 'display') continue
@@ -140,6 +162,6 @@ export function pageLib(PROPS) {
     const rootStyle = getComputedStyle(svg)
     return { html: copy.outerHTML, defs, animated: !!svg.querySelector('animate,animateTransform,animateMotion') || (svg.getAnimations?.({ subtree: true }).length > 0), color: rootStyle.color }
   }
-  return { els, ids, idOf, snap, measure, match, vars, rest, svgSource, parentOf, kidsOf, textRect, rectOf, REPLACED }
+  return { els, ids, idOf, snap, measure, match, vars, rest, lay, unlay, svgSource, parentOf, kidsOf, textRect, rectOf, REPLACED }
 }
 export const LIB_SOURCE = `(${pageLib})(${JSON.stringify(PROPS)})`

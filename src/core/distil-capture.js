@@ -1,11 +1,13 @@
 // Reads a live section once per width: boxes, computed styles, text lines, the rules that apply, and a reference shot.
 // Nothing after this step needs the live site.
 import { LIB_SOURCE } from './distil-page.js'
+import { PHASE_SOURCE } from './distil-phase.js'
+import { arrive } from './arrive.js'
 import { parseSheets, subject, specificity } from './distil-css.js'
 import { freeze, thaw, frames } from './page.js'
 import { sel } from './handles.js'
 import { findScroller, scrollToY, position, shootBox } from './scroll.js'
-import { sleep, UserError } from './util.js'
+import { sleep, steady, UserError } from './util.js'
 import * as csstree from 'css-tree'
 import sharp from 'sharp'
 
@@ -16,12 +18,12 @@ const T = process.env.MAGPIE_TIME ? (l => { const n = Date.now(); console.error(
 T.at = Date.now()
 
 /** Leaves the page thawed, scrolled where it was, at the last width. The caller puts it back to the session's size and settles it. */
-export async function capture(page, handle, { widths, note = () => {} }) {
+export async function capture(page, handle, { widths, note = () => {}, session, store }) {
   const cdp = await page.context().newCDPSession(page), heads = []
   cdp.on('CSS.styleSheetAdded', e => heads.push(e.header))
-  await page.evaluate(`window.__mpLib = ${LIB_SOURCE}`)
+  await page.evaluate(`window.__mpLib = ${LIB_SOURCE}; window.__mpPhase = ${PHASE_SOURCE}`)
   const root = sel(handle), snaps = [], shots = {}, frozen = {}, svgs = {}, notes = []
-  let css, matched = [], names, before = await page.evaluate(() => [scrollX, scrollY])
+  let css, matched = [], names, moves = false, before = await page.evaluate(() => [scrollX, scrollY])
   try {
     await thaw(page) // an earlier command may have left it held
     await page.mouse.move(-50, -50) // or left the pointer on a card, which would then be photographed hovered
@@ -33,11 +35,21 @@ export async function capture(page, handle, { widths, note = () => {} }) {
       await page.setViewportSize({ width: w, height: viewportFor(w) })
       T('resize'); await calm(page, root, i ? 3000 : 5000); T('settle ' + w)
       if (!await page.evaluate(s => !!document.querySelector(s), root)) throw new UserError(`The section disappeared at ${w}px: the site renders different markup there. Try fewer widths, e.g. --widths ${widths.slice(0, i).join(',')}, or take its parent.`)
-      await reveal(page, root, scroll); T('reveal')
+      // The shared step waits for parts that only mount after seconds in view, and says what goes on moving. It leaves the page held.
+      const arrived = await arrive(page, handle, { session, store }); await thaw(page); T('arrive')
+      await reveal(page, root, scroll, arrived && !arrived.timedOut); T('reveal')
+      if (arrived?.moves.some(v => v.what !== 'states')) moves = true
+      // Which values move, so that they can be put back at the other widths. A still section needs only a glance, a tall one several places.
+      const watch = o => page.evaluate(([s, o]) => window.__mpPhase.watch(s, o), [root, o]), box = await pageBox(page, root), stops = !i && moves ? Math.min(4, Math.ceil(box.h / viewportFor() - 0.3)) : 1
+      for (let k = 0; stops > 1 && k < stops; k++) { await scrollToY(page, scroll, box.y + (box.h - viewportFor()) * k / (stops - 1), { dwell: 0 }); await watch({ min: 2500, max: 4000, quiet: 1500 }) }
+      if (stops > 1) await scrollToY(page, scroll, box.y - Math.max(0, (viewportFor() - box.h) / 2), { dwell: 60 })
+      await watch(i || stops > 1 ? { min: moves ? 600 : 400, max: 1500, quiet: 600 } : moves ? {} : { min: 400, max: 1500, quiet: 900 }); T('watch')
       const { snap, shot, warn } = await photograph(page, root, scroll); T('snap+shot')
       if (warn) notes.push({ what: `at ${w}px, ${warn}`, why: 'the shot and the measurements may disagree there' })
       shots[w] = shot
       if (!css) { css = await readCss(page, cdp, heads); names = null; T('css') }
+      if (arrived) snap.arrived = { late: arrived.late, moves: arrived.moves, empty: arrived.empty, timedOut: arrived.timedOut, text: arrived.text }
+      snap.moving = await page.evaluate(() => window.__mpPhase.report())
       snap.sig = snap.nodes.map(n => n.id + ':' + Object.entries(n.attrs).filter(([k]) => k !== 'style').map(([k, v]) => k + v).join('|')).join('\n')
       const same = snaps.find(s => s.sig === snap.sig)
       snap.hits = same ? same.hits : await matchRules(page, root, css, snap); T('match')
@@ -53,19 +65,21 @@ export async function capture(page, handle, { widths, note = () => {} }) {
       // Read right away: a page that re-renders itself may have replaced them by the next width.
       const ids = snap.nodes.filter(n => n.tag.toLowerCase() === 'svg' && !svgs[n.id]).map(n => n.id)
       Object.assign(svgs, await page.evaluate(ids => Object.fromEntries(ids.filter(i => window.__mpLib.els[i]).map(i => [i, window.__mpLib.svgSource(window.__mpLib.els[i])])), ids))
-      await thaw(page)
+      await release(page); await unlay(page); await thaw(page)
     }
-    const meta = await page.evaluate(() => ({ url: location.href, title: document.title, lang: document.documentElement.lang, htmlSize: getComputedStyle(document.documentElement).fontSize }))
-    const behind = await page.evaluate(([s, H]) => { const r = document.querySelector(s).getBoundingClientRect(), out = []
+    const meta = await page.evaluate(() => ({ url: location.href, title: document.title, lang: document.documentElement.lang, htmlSize: getComputedStyle(document.documentElement).fontSize, loaded: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/^["']|["']$/g, '')) }))
+    const behind = await page.evaluate(([s, H]) => { window.__mpLib.lay(); const r = document.querySelector(s).getBoundingClientRect(), out = []
       for (const e of document.querySelectorAll(`[${H}] canvas,[${H}] img,[${H}] video,canvas[${H}],img[${H}],video[${H}]`)) { const b = e.getBoundingClientRect(), a = Math.max(0, Math.min(r.right, b.right) - Math.max(r.left, b.left)) * Math.max(0, Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top)); if (a > r.width * r.height * 0.1) out.push(e.tagName.toLowerCase()) } return out }, [root, HIDE])
     if (behind.length) notes.push({ what: `${behind.join(', ')} overlapping this section`, why: 'belongs to a neighbouring section, so it is hidden in the reference shots' })
     return { ...meta, widths, vh: viewportFor(), snaps, css, svgs, shots, frozen, notes, cdp }
   } finally {
     await page.evaluate(H => { document.querySelectorAll(`[${H}]`).forEach(e => e.removeAttribute(H)); document.getElementById('mp-off')?.remove() }, HIDE).catch(() => {})
-    await thaw(page).catch(() => {})
+    await release(page).catch(() => {}); await unlay(page).catch(() => {}); await thaw(page).catch(() => {})
     if (before) await page.evaluate(([x, y]) => scrollTo(x, y), before).catch(() => {})
   }
 }
+
+const release = page => page.evaluate(() => window.__mpPhase?.release()), unlay = page => page.evaluate(() => window.__mpLib?.unlay())
 
 /** Waits for the section itself: a carousel elsewhere on the page must not hold us up. */
 async function calm(page, root, limit) {
@@ -85,13 +99,13 @@ const isolate = (page, root) => page.evaluate(([s, H]) => {
   document.head.append(st)
 }, [root, HIDE])
 
-/** The section's box in page coordinates, which stay the same however far we have scrolled. */
-const pageBox = async (page, root) => { const at = await position(page), r = await page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height } }, root); return { ...r, y: r.y + at } }
+/** The section's box in page coordinates, which stay the same however far we have scrolled, even if it is sticky or sits in something sticky. */
+const pageBox = async (page, root) => { const at = await position(page), r = await page.evaluate(s => { const L = window.__mpLib, held = document.querySelector('[data-mp-laid]'); if (!held) L.lay(); const r = document.querySelector(s).getBoundingClientRect(); if (!held) L.unlay(); return { x: r.left, y: r.top, w: r.width, h: r.height } }, root); return { ...r, y: r.y + at } }
 
 /** Walks through the section so lazy images load and entrance animations play out. */
-async function reveal(page, root, scroll) {
+async function reveal(page, root, scroll, walked) {
   const vh = viewportFor(), b = await pageBox(page, root)
-  for (let y = 0, i = 0; y < b.h && i < 12; y += vh * 0.7, i++) await scrollToY(page, scroll, b.y - 80 + y, { dwell: 200 })
+  if (!walked) for (let y = 0, i = 0; y < b.h && i < 12; y += vh * 0.7, i++) await scrollToY(page, scroll, b.y - 80 + y, { dwell: 200 })
   const c = await pageBox(page, root); await scrollToY(page, scroll, c.y - Math.max(0, (vh - c.h) / 2), { dwell: 60 })
   // Let one-shot animations finish, but do not wait on loops.
   for (let i = 0; i < 12; i++) {
@@ -112,8 +126,9 @@ async function photograph(page, root, scroll) {
   const look = () => page.evaluate(s => window.__mpLib.measure(document.querySelector(s)), root)
   let warn, out
   for (let go = 0; go < 3; go++) {
-    if (go) { await thaw(page); await sleep(500) }
-    await freeze(page); await page.evaluate(() => window.__mpLib.rest(document)); await frames(page)
+    if (go) { await release(page); await unlay(page); await thaw(page); await sleep(500) }
+    // Resting first, so that what is remembered is the resting value; again afterwards, because putting values back may start transitions.
+    await freeze(page); await page.evaluate(async () => { window.__mpLib.rest(document); await window.__mpPhase.hold(); window.__mpLib.rest(document); window.__mpLib.lay() }); await frames(page)
     const snap = await page.evaluate(s => window.__mpLib.snap(document.querySelector(s), { ancestors: true }), root), before = await look(), at = await position(page), box = await pageBox(page, root)
     if (box.w < 1 || box.h < 1) throw new UserError('That element has no visible box, so there is nothing to take.')
     const shot = await shootBox(page, scroll, { ...box, h: Math.min(box.h, MAX_H) }), during = await look()
@@ -122,7 +137,7 @@ async function photograph(page, root, scroll) {
     if (!shot) throw new UserError('The section could not be photographed: it cannot be scrolled into view.')
     snap.top = Math.round((box.y % 1) * 1000) / 1000 // text snaps to whole pixels depending on where the section starts
     out = { snap, shot }
-    if (!changed.n && drift < 1) { const linked = differ(before, during); if (linked.moved) out.warn = `${linked.moved} elements move with the scroll (sticky or parallax)`; return out }
+    if (!changed.n && drift < 1) { const linked = differ(before, during); if (linked.moved) out.warn = `${linked.moved} elements move with the scroll`; return out }
     warn = `the page kept changing while it was photographed: ${changed.n} elements differ${changed.by >= 1 ? `, by up to ${Math.round(changed.by)}px` : ''}${drift >= 1 ? `; the section itself moved ${Math.round(drift)}px` : ''}`
   }
   return { ...out, warn }
@@ -162,7 +177,7 @@ async function stills(page, root, scroll) {
       for (let y = 0; y < h;) { // one viewport at a time, like shootBox, but keeping transparency
         b = await where(); const top = await position(page) + b.t + dy + y; await scrollToY(page, scroll, h <= vh ? top - (vh - h) / 2 : top, { dwell: 60 })
         b = await where(); const sy = b.t + dy + y, part = Math.min(vh - sy, h - y); if (sy < -1 || part < 1) break
-        const clip = { x: b.x0, y: Math.max(0, sy), width: b.x1 - b.x0, height: part }, on = async c => { await page.evaluate(c => document.documentElement.style.setProperty('--mp-behind', c), c); return page.screenshot({ clip, animations: 'allow' }) }
+        const clip = { x: b.x0, y: Math.max(0, sy), width: b.x1 - b.x0, height: part }, on = async c => { await page.evaluate(c => document.documentElement.style.setProperty('--mp-behind', c), c); return steady(() => page.screenshot({ clip, animations: 'allow' })) }
         parts.push({ left: Math.max(0, Math.round(b.x0 - b.l)), top: dy + y, input: await unmatte(await on('#000'), await on('#fff')) }); y += part
       }
       if (parts.length && W * H < 4e7) out[id] = { width: W, height: H, png: await sharp({ create: { width: W, height: H, channels: 4, background: '#0000' } }).composite(await Promise.all(parts.map(async p => { const m = await sharp(p.input).metadata(); return { ...p, input: await sharp(p.input).extract({ left: 0, top: 0, width: Math.min(m.width, W - p.left), height: Math.min(m.height, H - p.top) }).toBuffer() } }))).png().toBuffer() }
@@ -178,7 +193,7 @@ async function readCss(page, cdp, heads) {
   const base = page.url(), sheets = (await Promise.all(heads.map(async (h, i) => {
     if (h.disabled || h.origin === 'injected' || h.origin === 'user-agent') return null
     const text = (await cdp.send('CSS.getStyleSheetText', { styleSheetId: h.styleSheetId }).catch(() => ({ text: '' }))).text
-    if (!text || (h.isInline && /^\[data-mp-off\]/.test(text))) return null
+    if (!text || /^\s*\[data-mp-/.test(text)) return null // our own, or that of another command
     let own = { media: '', at: h.isConstructed ? 1e6 : -1 }
     if (h.ownerNode) try {
       const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: h.ownerNode })

@@ -3,6 +3,8 @@ import { split } from './distil-css.js'
 
 const UTIL = /[:[\]()/!%@.]|^-|^(flex|grid|block|inline|inline-block|inline-flex|inline-grid|hidden|contents|relative|absolute|fixed|sticky|static|isolate|container|truncate|italic|underline|uppercase|lowercase|capitalize|antialiased|group|peer|prose|visible|invisible|grow|shrink|border|rounded|shadow|transition|transform|filter|blur|ring|outline|resize|appearance-none|not-prose|sr-only|clearfix|col|row)$|^(p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|w|h|size|min-w|min-h|max-w|max-h|gap|gap-x|gap-y|space-x|space-y|top|right|bottom|left|inset|inset-x|inset-y|start|end|z|order|col|col-span|col-start|col-end|row|row-span|row-start|row-end|grid-cols|grid-rows|grid-flow|auto-cols|auto-rows|flex|basis|grow|shrink|items|justify|content|self|place|text|font|leading|tracking|indent|align|whitespace|break|hyphens|line-clamp|list|decoration|underline-offset|bg|from|via|to|gradient|border|rounded|divide|outline|ring|shadow|opacity|mix-blend|blur|brightness|contrast|saturate|grayscale|backdrop|transition|duration|ease|delay|animate|scale|rotate|translate|translate-x|translate-y|skew|origin|perspective|cursor|select|resize|scroll|snap|touch|will|fill|stroke|object|overflow|overscroll|aspect|columns|float|clear|box|isolation|display|pointer-events|mask|hide|show|sm|md|lg|xl|u|is|has|js|gutter)-/
 const GENERIC = new Set('root wrapper wrap inner outer container content base component default main section div span element block item-wrapper module sc styled box layout'.split(' '))
+/** Modifiers that say which size, place or state, but not what the thing is. */
+const STATE = /^(xs|sm|md|lg|xl|xxl|\d.*|active|inactive|current|selected|open|closed|visible|hidden|default|primary|secondary|loaded|ready|animated|in|out|first|last|top|bottom|left|right|start|end|centre|center|centered|large|small|medium|full|wide|narrow|light|dark|desktop|mobile|tablet|horizontal|vertical|reverse|disabled|enabled|(is|has|no|with|on|at)-.*)$/
 const kebab = s => s.replace(/([a-z\d])([A-Z])/g, '$1-$2').replace(/[_\s]+/g, '-').toLowerCase().replace(/[^a-z\d-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '')
 /** Hash-like: digits mixed into letters, or no vowel rhythm. */
 const junk = w => !w || w.length < 2 || w.length > 34 || /\d[a-z]+\d|[a-z]\d[a-z]/i.test(w) || !/[aeiouy]/i.test(w) || /[bcdfghjklmnpqrstvwxz]{5}/i.test(w) || /^[a-z]*\d+$/i.test(w) && !/^(h\d|heading|title|text|card|col|step|level)/i.test(w)
@@ -53,4 +55,4 @@ export function namer() {
   const used = new Set()
   return (want, ...more) => { for (const w of [want, ...more].filter(Boolean)) if (!used.has(w)) { used.add(w); return w } const b = more.at(-1) || want; let i = 2; while (used.has(`${b}-${i}`)) i++; used.add(`${b}-${i}`); return `${b}-${i}` }
 }
-export { GENERIC, kebab, split }
+export { GENERIC, STATE, kebab, split }

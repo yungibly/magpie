@@ -1,11 +1,12 @@
 // Turns a capture into the smallest readable document that still renders the same.
 import { build, tokenDefs, byCond } from './distil-build.js'
 import { PROPS, INHERITED } from './distil-page.js'
-import { WHOLE } from './distil-css.js'
+import { WHOLE, split } from './distil-css.js'
 import { openLab, labShots, changedCells } from './distil-lab.js'
 import { serve } from './render.js'
 import { Assets, localise, fonts } from './distil-assets.js'
 import { keyframesText } from './distil-emit.js'
+import { gaps } from './distil-gaps.js'
 
 const T = process.env.MAGPIE_TIME ? (l => { const n = Date.now(); console.error('  ' + l.padEnd(16), n - T.at, 'ms'); T.at = n }) : () => {}
 
@@ -44,15 +45,20 @@ function expandPseudos(doc) {
 function group(list) {
   const keys = new Map(), rules = []
   for (const n of list) {
-    const live = n.decls.filter(d => !d.pseudo), by = new Map()
+    const live = n.decls.filter(d => !d.pseudo), by = new Map(), places = live.filter(d => d.prop === 'position')
+    // Where it sticks: those conditions. A part that is absolute or moved aside elsewhere needs its offsets there, so that one is judged by its looks.
+    const sticks = !n.root && !n.outer && places.every(d => /sticky|static/.test(d.text)) ? places.filter(d => /sticky/.test(d.text)).map(d => d.cond) : [], idle = d => !sticks.includes(d.cond) && sticks.every(c => live.some(x => x.prop === d.prop && x.cond === c))
     for (const d of live) (by.get(d.cond) ?? by.set(d.cond, []).get(d.cond)).push(d)
     const conds = [...by.keys()].sort(byCond)
     const k = LAB_TAG(n) + (n.pseudo || '') + (n.root ? 'root' : '') + (n.outer ? 'o' + n.id : '') + conds.map(c => c + '{' + by.get(c).map(d => d.prop + ':' + d.text).sort().join(';') + '}').join('')
-    if (!keys.has(k)) { const g = keys.size; keys.set(k, g); for (const c of conds.length ? conds : ['']) rules.push({ g, cond: c, decls: (by.get(c) || []).sort((a, b) => (WHOLE[b.prop] ? 1 : 0) - (WHOLE[a.prop] ? 1 : 0)).map(d => ({ prop: d.prop, text: d.text, unit: d.unit })) }) }
+    if (!keys.has(k)) { const g = keys.size; keys.set(k, g); for (const c of conds.length ? conds : ['']) rules.push({ g, cond: c, decls: (by.get(c) || []).sort((a, b) => (WHOLE[b.prop] ? 1 : 0) - (WHOLE[a.prop] ? 1 : 0)).map(d => ({ prop: d.prop, text: d.text, unit: d.unit, ...(sticks.length && stay(d, idle(d))) })) }) }
     n.g = keys.get(k)
   }
   return rules
 }
+
+/** Sticking shows only when somebody scrolls, so trying it out would find it useless. It is kept as written, and laid at rest in the lab. */
+const stay = (d, idle) => d.prop === 'position' ? { fixed: true, ...(/sticky/.test(d.text) && { at: 'relative' }) } : /^(top|right|bottom|left|inset.*)$/.test(d.prop) ? { fixed: !idle, at: 'auto' } : /^(align|justify)-self$/.test(d.prop) ? { fixed: true } : {} // a stretched part has no room to stick
 
 const cssTokens = (defs, rem) => { const by = new Map(), put = (c, l) => (by.get(c) ?? by.set(c, []).get(c)).push(l)
   for (const e of rem) put(e.cond, `font-size: ${e.text}`)
@@ -62,7 +68,7 @@ export const varsIn = t => [...t.matchAll(/var\((--[\w-]+)/g)].map(m => m[1])
 
 export async function distil(m, { dir, get, browser }) {
   T.at = Date.now()
-  const doc = build(m), assets = new Assets(dir, get), omitted = [...m.notes]; T('build')
+  const doc = build(m), assets = new Assets(dir, get), omitted = [...await gaps(m), ...m.notes]; T('build')
   // Stand-ins for things only a running page can draw.
   for (const n of doc.nodes.values()) if (n.frozen) {
     n.art = {}; const seen = m.widths.filter(w => m.frozen[w]?.[n.id])
@@ -74,9 +80,17 @@ export async function distil(m, { dir, get, browser }) {
   await localise(doc, assets); T('assets')
   const texts = []; m.snaps.forEach((s, wi) => { const P = i => s.pool[i], at = p => PROPS.indexOf(p); for (const n of s.nodes) { const t = (n.kids || []).filter(k => k.text).map(k => k.text).join('') + (n.value || '') + (n.attrs?.placeholder || ''); if (t.trim() && n.rect[2]) texts.push({ text: t, family: P(n.cs[at('font-family')]), weight: P(n.cs[at('font-weight')]), style: P(n.cs[at('font-style')]) }) 
     for (const p of Object.values(n.pseudo || {})) texts.push({ text: P(p[at('content')]), family: P(p[at('font-family')]), weight: P(p[at('font-weight')]), style: P(p[at('font-style')]) }) } })
+  // Lettering inside drawings names its font on the shapes, not in the page's styles.
+  for (const [id, v] of Object.entries(m.svgs)) { const n = m.snaps.map(s => [s, s.nodes.find(n => n.id === +id)]).find(x => x[1]); if (!n || !n[1].rect[2]) continue
+    const own = p => n[0].pool[n[1].cs[PROPS.indexOf(p)]], attr = (t, k) => [...t.matchAll(new RegExp(`${k}(?:="|:\\s*)([^";]+)`, 'g'))].map(x => x[1].replace(/&quot;/g, '"'))
+    for (const [t] of v.html.matchAll(/<text[\s>][\s\S]*?<\/text>/g)) { const say = (k, d) => { const l = attr(t, k); return l.length ? [...new Set(l)] : [d] }
+      for (const family of say('font-family', own('font-family'))) for (const weight of say('font-weight', own('font-weight'))) texts.push({ text: t.replace(/<[^>]*>/g, ''), family, weight: weight === 'bold' ? '700' : weight === 'normal' ? '400' : weight, style: 'normal' }) } }
   const ft = await fonts(m, texts, assets); T('fonts')
+  const plainName = f => f.trim().replace(/^["']|["']$/g, ''), saved = f => ft.css.some(c => c.includes(`"${ft.families.get(f)}"`)), used = new Set(texts.flatMap(t => split(t.family, ',').map(plainName)))
+  for (const f of new Set(m.loaded || [])) if (used.has(f) && !saved(f)) omitted.push({ what: `font ${f}`, why: 'the page loads it by script or from somewhere that could not be read; the next font of the stack stands in' })
   const rename = v => { for (const [a, b] of ft.families) if (a !== b) v = v.replaceAll(`"${a}"`, `"${b}"`).replaceAll(`'${a}'`, `"${b}"`).replaceAll(a, /\s/.test(b) ? `"${b}"` : b); return v }
   for (const n of doc.nodes.values()) for (const d of n.decls) if (d.prop === 'font-family') d.text = rename(d.text)
+  for (const v of Object.values(m.svgs)) v.html = v.html.replace(/font-family="([^"]*)"/g, (x, f) => `font-family="${rename(f.replace(/&quot;/g, '"')).replace(/"/g, '&quot;')}"`)
 
   const tags = new Set([...doc.nodes.values()].map(n => n.tag)); 
   const page = await openLab(browser, p => serve(p, dir, { 'lab.html': '<!doctype html><body></body>' }), INHERITED, Math.max(...m.widths)); if (process.env.MAGPIE_DEBUG) page.on('console', x => console.error('lab:', x.text())); T('lab open')
@@ -146,6 +160,8 @@ function repair(doc, m, labs) {
       const gone = V(a[PROPS.indexOf('display')]) === 'none'
       for (const [p, i] of COMPARE) {
         const va = V(a[i]), vb = L(x.cs[i]); if (va === vb || (gone && p !== 'display')) continue
+        if (/^background-/.test(p) && once(va) === once(vb)) continue // one value for all layers, or the same value once per layer
+        if (p === 'position' && va === 'sticky' && vb === 'relative') continue // see stay()
         if (near(va, vb) || (/-radius$/.test(p) && parseFloat(va) > 999 && parseFloat(vb) > 999)) continue
         if (INH.has(p) && ua && ub && V(ua[i]) === va && L(ub[i]) === vb) continue // the parent's fix will reach it
         if (p === 'font-family' || /url\(/.test(va) || (p === 'aspect-ratio' && /^auto /.test(va))) continue
@@ -161,6 +177,7 @@ function repair(doc, m, labs) {
   for (const f of wantsFix.values()) { if (f.p === 'line-height' || f.p === 'letter-spacing') f.v = tidy(f); doc.patch(f.node, f.pseudo, f.p, f.v); n++; if (process.env.MAGPIE_DEBUG) console.error('fix', f.node.tag, f.node.cls.slice(0, 40), f.pseudo, f.p, JSON.stringify(f.was), '->', JSON.stringify(f.v)) }
   return n
 }
+const once = v => [...new Set(split(v, ',').map(x => x.trim()))].join()
 const near = (a, b) => { const x = a.match(/-?[\d.]+/g), y = b.match(/-?[\d.]+/g); return !!x && !!y && x.length === y.length && a.replace(/-?[\d.]+/g, '#') === b.replace(/-?[\d.]+/g, '#') && x.every((v, i) => Math.abs(v - y[i]) < 0.02) }
 
 const textMoved = (a, x) => { const t = n => (n.kids || []).filter(k => k.r).map(k => k.r), p = t(a), q = t(x); return p.length === q.length && p.some((r, i) => r.some((v, j) => Math.abs(v - q[i][j]) > 0.6)) }
