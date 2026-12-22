@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three lamps</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: sans-serif; color: #1c2b22; background: #f3f1ea; }
+.lamps { max-width: 1200px; margin: 0 auto; padding: 40px 24px; }
+/* Each card gets its width from sharing the row, not from a line of its own. */
+.lamps__row { display: flex; gap: 16px; }
+.lamp { position: relative; flex: 1 1 0; height: 320px; border-radius: 10px; overflow: hidden; background: #fff; }
+/* The words sit in a wrapper that lifts them over the drawing, which covers the whole card. */
+.lamp__words { position: absolute; z-index: 2; top: 24px; left: 24px; }
+.lamp__title { font-size: 26px; line-height: 1.15; }
+.lamp__glow { position: absolute; inset: 0; z-index: 1; }
+.lamp__glow canvas { display: block; width: 100%; height: 100%; }
+@media (max-width: 700px) { .lamps__row { flex-direction: column; } .lamp { flex: none; } }
+</style>
+</head>
+<body>
+<section class="lamps">
+  <div class="lamps__row">
+    <article class="lamp"><div class="lamp__words"><h3 class="lamp__title">Harbour lamp</h3></div><div class="lamp__glow"><canvas width="400" height="320"></canvas></div></article>
+    <article class="lamp" id="middle"><div class="lamp__words"><h3 class="lamp__title">Reading lamp</h3></div><div class="lamp__glow"><canvas width="400" height="320"></canvas></div></article>
+    <article class="lamp"><div class="lamp__words"><h3 class="lamp__title">Garden lamp</h3></div><div class="lamp__glow"><canvas width="400" height="320"></canvas></div></article>
+  </div>
+</section>
+<script>
+for (const c of document.querySelectorAll('canvas')) { const g = c.getContext('2d'); g.fillStyle = '#ffe9b8'; g.fillRect(0, 0, 400, 320); g.fillStyle = '#f2b13c'; g.beginPath(); g.arc(280, 210, 70, 0, 7); g.fill() }
+</script>
+</body>
+</html>
