@@ -1,10 +1,12 @@
+import { inkText } from '../core/seen.js'
 import { writeFileSync, rmSync, existsSync, statSync } from 'node:fs'
 import path from 'node:path'
-import { settle, freeze, resize } from '../core/page.js'
+import { settle, freeze, resize, shootElement } from '../core/page.js'
 import { targetId } from '../core/browser.js'
 import { clearOverlays, waitForLoader } from '../core/overlays.js'
-import { findScroller, warmThrough } from '../core/scroll.js'
+import { findScroller, scrollToY, warmThrough } from '../core/scroll.js'
 import { findSections } from '../core/sections.js'
+import { arrive, canvases, unfinished } from '../core/arrive.js'
 import { overview } from '../core/overview.js'
 import { size } from '../core/image.js'
 import { UserError, clip, slug, table } from '../core/util.js'
@@ -72,20 +74,48 @@ async function visitUrl(ctx, url, name, view = {}) {
   await warmThrough(page, scroll); cleared.push(...await clearOverlays(page))
   await settle(page, { quiet: 300, limit: 2500 }); if (scroll.kind === 'document') scroll.height = await page.evaluate(() => document.documentElement.scrollHeight)
   await freeze(page); tick('warm')
-  const found = await findSections(page)
+  let found = await findSections(page); tick('sections')
+  const wait = await waitFor(page, scroll, found, height); found = wait.found; tick('arrived')
   rmSync(store.dir('sessions', name, 'shots'), { recursive: true, force: true })
   const file = path.join(store.dir('sessions', name, 'shots'), 'overview.png')
-  const sheet = await overview(page, { scroll, sections: found.sections, axis: found.axis, canvas: found.canvas, width, height: scroll.height, vh: height })
-  tick('photographed'); writeFileSync(file, sheet.buf)
+  const sheet = await overview(page, { scroll, sections: found.sections, axis: found.axis, canvas: found.canvas, width, height: scroll.height, vh: height, given: wait.given, canvases: await canvases(page, found.sections), again: wait.again })
+  tick('photographed'); await scrollToY(page, scroll, 0, { dwell: 60 }); await freeze(page); writeFileSync(file, sheet.buf)
   const s = store.saveSession({ name, url: page.url(), title, targetId: await targetId(page), viewport: { width, height }, openedAt: new Date().toISOString(),
-    height: scroll.height, scroll, axis: found.axis, base: found.base, canvas: found.canvas, sections: found.sections, overview: { file, ...(await size(sheet.buf)), scale: sheet.scale, moments: sheet.moments, unseen: sheet.unseen },
-    notes: [status >= 400 && `The server answered ${status}.`, loader === 'stuck' && 'A loading screen was still showing after 40 seconds, so what you see may be incomplete.', ...cleared.map(c => `Cleared a ${c.what}${c.said ? ` ("${c.said}…")` : ''}: ${c.how}.`)].filter(Boolean) })
+    height: scroll.height, scroll, axis: found.axis, base: found.base, canvas: found.canvas, sections: found.sections, overview: { file, ...(await size(sheet.buf)), scale: sheet.scale, moments: sheet.moments, unseen: sheet.unseen }, arrivals: wait.arrivals,
+    notes: [status >= 400 && `The server answered ${status}.`, loader === 'stuck' && 'A loading screen was still showing after 40 seconds, so what you see may be incomplete.', ...wait.notes, ...cleared.map(c => `Cleared a ${c.what}${c.said ? ` ("${c.said}…")` : ''}: ${c.how}.`)].filter(Boolean) })
   return report(ctx, s, reused ? 'reloaded' : '')
+}
+
+/** Waits where a section holds a place open for something that has not come yet, and says which are still without it. */
+async function waitFor(page, scroll, found, vh, { budget = 12000 } = {}) {
+  const t0 = Date.now(), session = { sections: found.sections }, given = {}, notes = [], arrivals = {}, list = found.axis === 'x' ? [] : await unfinished(page, found.sections)
+  // For a canvas that turns out blank in the photograph: wait for it, and photograph the section again.
+  let since = 0
+  const again = async handle => {
+    since ||= Date.now(); if (Date.now() - since > budget) { notes.push(`${handle}: its canvas shows next to nothing. "magpie look ${handle}" waits for it.`); return null }
+    const r = await arrive(page, handle, { session: { sections: session.sections, arrivals } }); notes.push(...(r?.text || []).filter(t => /arrived|missing|loading|canvas.*next to nothing/.test(t)).map(t => `${handle}: ${t}.`))
+    return r && !r.faint.length ? shootElement(page, `[data-mp="${handle}"]`) : null
+  }
+  for (const u of list) {
+    const over = Date.now() - t0 > budget, r = over ? null : await arrive(page, u.handle, { session }), sec = found.sections.find(s => s.handle === u.handle)
+    if (r?.late.length && sec.height <= vh * 2) given[u.handle] = await shootElement(page, `[data-mp="${u.handle}"]`)
+    const text = r?.text.filter(t => /arrived|missing|loading/.test(t)) || []
+    notes.push(...(r ? text.map(t => `${u.handle}: ${t}.`) : [`${u.handle} looks unfinished: ${u.w}x${u.h} with nothing in it, ${u.why}. "magpie look ${u.handle}" waits for it.`]))
+  }
+  if (!list.length) return { found, given, notes, arrivals, again }
+  await scrollToY(page, scroll, 0, { dwell: 60 }); await freeze(page)
+  // What came may have moved the rest, or changed what a section is. Handles are only given anew when the bands differ.
+  const now = await findSections(page), same = now.sections.length === found.sections.length && now.sections.every((s, i) => Math.abs(s.y - found.sections[i].y) < 4 && Math.abs(s.height - found.sections[i].height) < 4)
+  // A picture that stays is photographed with the page; one that leaves with its section was photographed when it was there.
+  const gone = same ? new Set((await unfinished(page, now.sections.filter(s => given[s.handle]))).map(u => u.handle)) : new Set()
+  if (same) Object.assign(arrivals, session.arrivals); else notes.splice(0, 99, ...notes.map(n => n.replace(/^s\d+: /, '')))
+  session.sections = now.sections
+  return { found: now, notes, arrivals, again, given: Object.fromEntries(Object.entries(given).filter(([h]) => gone.has(h))) }
 }
 
 export function report(ctx, s, lead) {
   const x = s.axis === 'x', b = s.base || {}
-  const out = [`${s.name}: ${s.title || 'untitled'}  ${s.url}${lead ? `  (${lead})` : ''}`, `${s.viewport.width} wide, ${s.height} tall. Body text ${b.body}px ${b.face} in ${b.ink} on ${b.bg}.`]
+  const out = [`${s.name}: ${s.title || 'untitled'}  ${s.url}${lead ? `  (${lead})` : ''}`, `${s.viewport.width} wide, ${s.height} tall. Body text ${b.body}px ${b.face} in ${inkText(b.ink, b.inkAs)} on ${b.bg}.`]
   const c = s.canvas
   if (c?.share > 0.6 && c.chars < 200) out.push(`This page is almost entirely drawn on a canvas (${Math.round(c.share * 100)}% of the first screen, ${c.chars} characters of real text). CSS will not explain it; use the pictures.`)
   else if (c?.share > 0.6) out.push(`A${c.fixed ? ' fixed' : ''} canvas fills ${Math.round(c.share * 100)}% of the first screen. What it draws has no CSS behind it.`)

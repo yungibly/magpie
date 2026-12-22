@@ -2,13 +2,21 @@
 import sharp from 'sharp'
 import { ATTR } from './handles.js'
 import { inPage } from './scan.js'
+import { inkText, look } from './seen.js'
 import { clip, round } from './util.js'
 
 /**
  * The design-relevant elements under `sel`, as a tree. Tags each with a handle.
  * Item: {handle, role, text, box:{x,y,w,h} (page coordinates), type?, surface?, layout?, media?, gap?, like?:[handle], hidden?, kids:[Item]}
  */
-export const outline = (page, sel, o = {}) => inPage(page, readOutline, { sel, ATTR, limit: 34, depth: 0, ...o })
+export async function outline(page, sel, o = {}) {
+  const r = await inPage(page, readOutline, { sel, ATTR, limit: 34, depth: 0, ...o }), types = [], go = l => { for (const i of l) { if (i.type?.tints) types.push(i.type); go(i.kids) } }; if (!r) return r; go(r.items)
+  // Colours are given as they are seen, with the authored one in `as`: {seen: "authored, why"}.
+  const tints = types.flatMap(t => t.tints.map(x => ({ t, x }))).sort((a, b) => b.t.size * b.t.w - a.t.size * a.t.w); const main = r.base?.tint; await look(page, [...(main ? [main] : []), ...tints.map(({ x }) => x)], { sel })
+  if (main) { delete r.base.tint; if (main.seen) Object.assign(r.base, { ink: main.seen, inkAs: `${main.ink}, ${main.why}` }) }
+  for (const { t, x } of tints) if (x.seen) { t.colours[x.at] = x.seen; (t.as ||= {})[x.seen] = `${x.ink}, ${x.why}` } for (const t of types) delete t.tints
+  return r
+}
 
 function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
   const { tree, walk, parts, rgba, hex, over, far } = L, el = document.querySelector(sel); let root = tree(el); if (!root) return null
@@ -21,7 +29,7 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
     for (const k of kids) k.up = root
   }
   base ||= L.base(tree(document.body))
-  { const own = L.base(root); base = { ...base, ink: own.ink, face: own.face, features: own.features, page: base.ink } } // colour and face are judged against the section's own
+  { const own = L.base(root); base = { ...base, ink: own.ink, face: own.face, features: own.features, page: base.ink, inkAs: undefined, ...(own.tint && { tint: own.tint }) } } // colour and face are judged against the section's own
   // Colours above the target, so contrast with the surroundings can be judged.
   let above = [255, 255, 255, 1]; { const c = []; for (let p = el.parentElement; p; p = p.parentElement) { const b = rgba(getComputedStyle(p).backgroundColor); if (b[3] > 0) c.push(b); if (b[3] > 0.98) break } if (!c.length || c.at(-1)[3] < 0.98) c.push(rgba(base.bg.replace(/\/.*/, ''))); above = c.reduceRight((a, b) => over(b, a), above) }
   const behind = n => L.behind(n, above), px = v => Math.round(parseFloat(v) * 100) / 100 || 0
@@ -41,6 +49,7 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
     if (/^(A|BUTTON)$/.test(n.tag) && n.chars <= 60 && sizesOf(n).size === 1 && n.box.h < 80) return true
     if (sizesOf(n).size > 1) return false
     if (ks.every(k => inline(k) && phrase(k) || inline(k) && k.own) && n.links < 2) return true
+    if (ks.some((k, i) => i && L.clean(k.e.textContent) === L.clean(ks[i - 1].e.textContent) && Math.abs(k.box.y - ks[i - 1].box.y) < 4 && Math.abs(k.box.x - ks[i - 1].box.x) < 4)) return false // one text laid over itself
     const s = px((n.big?.e && getComputedStyle(n.big.e).fontSize) || 0) // a headline split into lines
     return s >= body * 1.4 && n.chars < 220 && n.links === 0 && ks.every((k, i) => k.kids.length < 12 && (!i || Math.abs(k.box.y - ks[i - 1].box.y) < 4 || k.box.y - ks[i - 1].box.y - ks[i - 1].box.h < s * 0.35))
   }
@@ -48,9 +57,9 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
   const filled = e => { for (let p = e, i = 0; p && i < 6; p = p.parentElement, i++) { const c = getComputedStyle(p); if (/text/.test(c.webkitBackgroundClip || c.backgroundClip || '')) return true; if (rgba(getComputedStyle(e).webkitTextFillColor)[3] > 0.05) return false } return false }
   const typeOf = n => {
     let t = n; walk(n, k => { if (k.own && (!t.own || k.own.length > t.own.length * 1.01)) t = k }); let tb = null; walk(n, k => { tb = L.join(tb, k.textBox) })
-    const c = t.cs, size = px(c.fontSize), lh = c.lineHeight === 'normal' ? 1.2 : parseFloat(c.lineHeight) / size, inks = new Map(); walk(n, k => { if (k.own) { const x = hex(k.cs.color); inks.set(x, (inks.get(x) || 0) + k.own.length) } })
-    const colours = [...inks].filter(x => x[1] >= n.chars * 0.12).map(x => x[0]), lines = Math.max(1, Math.round(tb.h / (lh * size))), clipText = filled(t.e)
-    return { size, lh: Math.round(lh * 100) / 100, weight: +c.fontWeight, ls: c.letterSpacing === 'normal' ? 0 : Math.round(parseFloat(c.letterSpacing) / size * 1000) / 1000, face: c.fontFamily.split(',')[0].replace(/["']/g, '').trim(), colours: clipText ? ['gradient text'] : colours.slice(0, 3), upper: c.textTransform === 'uppercase', italic: c.fontStyle === 'italic', align: c.textAlign, wrap: /balance|pretty/.test(c.textWrap || c.textWrapStyle || '') ? (c.textWrapStyle || c.textWrap) : '', lines, measure: lines > 2 ? Math.round(n.chars / (lines - 0.4)) : 0, underline: /underline/.test(c.textDecorationLine), mono: /mono|code/i.test(c.fontFamily.split(',')[0]), features: c.fontFeatureSettings !== 'normal' ? c.fontFeatureSettings : c.fontVariantNumeric !== 'normal' ? c.fontVariantNumeric : '', w: tb.w }
+    const c = t.cs, size = px(c.fontSize), lh = c.lineHeight === 'normal' ? 1.2 : parseFloat(c.lineHeight) / size, inks = new Map(); walk(n, k => { if (k.own) { const x = hex(k.cs.color), l = inks.get(x) || { n: 0, most: 0 }; l.n += k.own.length; if (k.own.length > l.most) { l.most = k.own.length; l.e = k.e } inks.set(x, l) } })
+    const worn = [...inks].filter(x => x[1].n >= n.chars * 0.12).slice(0, 3), clipText = filled(t.e), tints = clipText ? [] : worn.map(([, l], at) => { const v = L.tint(l.e); return v && { at, ...v } }).filter(Boolean), lines = Math.max(1, Math.round(tb.h / (lh * size)))
+    return { size, lh: Math.round(lh * 100) / 100, weight: +c.fontWeight, ls: c.letterSpacing === 'normal' ? 0 : Math.round(parseFloat(c.letterSpacing) / size * 1000) / 1000, face: c.fontFamily.split(',')[0].replace(/["']/g, '').trim(), colours: clipText ? ['gradient text'] : worn.map(x => x[0]), ...(tints.length && { tints }), upper: c.textTransform === 'uppercase', italic: c.fontStyle === 'italic', align: c.textAlign, wrap: /balance|pretty/.test(c.textWrap || c.textWrapStyle || '') ? (c.textWrapStyle || c.textWrap) : '', lines, measure: lines > 2 ? Math.round(n.chars / (lines - 0.4)) : 0, underline: /underline/.test(c.textDecorationLine), mono: /mono|code/i.test(c.fontFamily.split(',')[0]), features: c.fontFeatureSettings !== 'normal' ? c.fontFeatureSettings : c.fontVariantNumeric !== 'normal' ? c.fontVariantNumeric : '', w: tb.w }
   }
   /** Visible shadow layers as "x y blur spread colour", strongest reach first. */
   const shadowOf = v => { const l = (v || '').split(/,(?![^(]*\))/).map(x => { const m = x.match(/(rgba?|color|oklab|oklch|lab|lch)\([^)]*\)|#\w+/), nums = x.replace(m?.[0] || '', '').match(/-?[\d.]+px/g)?.map(parseFloat) || [], c = rgba(m?.[0] || 'black'); return { c, nums, text: `${/inset/.test(x) ? 'inset ' : ''}${nums.slice(0, nums[3] ? 4 : 3).join(' ')} ${hex(c)}` } }).filter(x => x.c[3] > 0.004 && x.nums.some(Boolean)); return l.length ? { layers: l.length, list: l.sort((a, b) => Math.max(...b.nums) - Math.max(...a.nums)).map(x => x.text) } : null }
@@ -106,7 +115,7 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
     if (mockup(n)) return [item('mock', { count: n.count, surface: paints(n) ? surfaceOf(n) : null })]
     const line = (b.h <= 3 && b.w >= 40) || (b.w <= 3 && b.h >= 24)
     if (line && (n.bg || n.border || n.bgImage) && !n.chars) return [item('rule', { surface: surfaceOf(n), upright: b.w <= 3 })]
-    if (one && !(paints(n) && b.h > 60 && n.box.h > (n.textBox?.h || 0) * 2.5)) {
+    if (one && (!n.kids.some(k => !inline(k)) || !(paints(n) && b.h > 60 && n.box.h > (n.textBox?.h || 0) * 2.5))) {
       const t = typeOf(n), head = /^H[1-6]$/.test(n.tag), text = L.clean(n.e.innerText) || L.clean(n.e.textContent)
       if (paints(n) && b.h <= 48 && n.chars <= 40) return [item('badge', { text, type: t, surface: { ...surfaceOf(n), air: airOf(n) } })]
       let tb = null; walk(n, k => { tb = L.join(tb, k.textBox) })
@@ -215,7 +224,7 @@ export function typeFacts(t, b, { ratio = true } = {}) {
   if (ratio && Math.abs(r - 1) > 0.04) out.push(`${round(r, 2)}x body`)
   if (t.upper) out.push('caps'); if (t.italic) out.push('italic')
   if (t.face && t.face !== b.face) out.push(t.face)
-  const c = t.colours.filter(Boolean); if (c.length > 1) out.push(`${c[0]} then ${c[1]}`); else if (c[0] && c[0] !== b.ink) out.push(c[0])
+  const c = t.colours.filter(Boolean), as = x => inkText(x, t.as?.[x]); if (c.length > 1) out.push(`${as(c[0])} then ${as(c[1])}`); else if (c[0] && c[0] !== b.ink) out.push(as(c[0]))
   if (t.measure) out.push(`${t.lines} lines of ~${t.measure} chars`); else if (t.lines > 1) out.push(`${t.lines} lines`)
   if (t.wrap) out.push(t.wrap)
   if (t.features && t.features !== b.features && /tnum|tabular|ss\d|cv\d|zero/.test(t.features)) out.push(clip(t.features.replace(/"/g, ''), 24))

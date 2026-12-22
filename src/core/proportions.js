@@ -4,12 +4,16 @@ import sharp from 'sharp'
 import { inPage } from './scan.js'
 import { position, scrollerOf, scrollToY, shootBox, wake, withoutFloating } from './scroll.js'
 import { shootElement } from './page.js'
+import { inkText, lab, look } from './seen.js'
 import { round, clip } from './util.js'
 import { units } from './facts.js'
 
 /** Measurements for a selector, or the whole page when it is null. */
 export async function proportions(page, sel, base, session) {
-  const dom = await inPage(page, readDom, { sel, base })
+  const dom = await inPage(page, readDom, { sel, base }); if (!dom) return null
+  // Text colours as they are seen; what the stylesheet says goes into `as`.
+  const tinted = dom.text.filter(x => x.ex && x.n >= dom.chars * 0.02); await look(page, tinted.map(x => x.ex), { sel })
+  const inks = new Map(); for (const { k, n, ex } of dom.text) { const ink = ex?.seen || k.split(' ')[0], as = ex?.seen && `${ex.ink}, ${ex.why}`, id = ink + (as || ''), o = inks.get(id); if (o) o.n += n; else inks.set(id, { k: ink, n, ...(as && { as }) }) } dom.text = [...inks.values()].sort((a, b) => b.n - a.n)
   // Colour share comes from pixels, because gradients, images and canvases have no single declaration.
   let shots = []
   if (sel) { const b = await shootElement(page, sel, { maxHeight: 6000 }); if (b) shots.push(b) } else {
@@ -24,16 +28,19 @@ function readDom(L, { sel, base }) {
   if (!root) return null
   const px = v => Math.round(parseFloat(v) * 10) / 10 || 0, R = root.box, add = (m, k, v = 1, x) => { const o = m.get(k) || { n: 0, ex: x }; o.n += v; m.set(k, o) }, list = m => [...m].map(([k, o]) => ({ k, n: o.n, ex: o.ex })).sort((a, b) => b.n - a.n)
   const type = new Map(), text = new Map(), fills = new Map(), lines = new Map(), radii = new Map(), shadows = new Map(), borders = new Map(), gaps = new Map(), pads = new Map(), left = new Map(), right = new Map(), centre = new Map(); let chars = 0; const covered = []
-  const seen = new Set()
+  const seen = new Set(), said = new Set()
   walk(root, n => {
     const c = n.cs
     if (n.e.getAttribute('aria-hidden') === 'true' && n.count > 20) { covered.push(n.box); return false } // illustrations made of elements
     if (n.media && n.area > 900) covered.push(n.box)
-    if (n.own) {
+    // A copy laid over the same words is one text, seen once.
+    const twin = n.own && n.own.length > 3 && `${n.own}|${Math.round(n.textBox.x / 4)}|${Math.round(n.textBox.y / 4)}`
+    if (n.own && !(twin && said.has(twin))) {
+      if (twin) said.add(twin)
       const size = px(c.fontSize), k = [size, c.fontWeight, c.fontFamily.split(',')[0].replace(/["']/g, '').trim(), c.letterSpacing === 'normal' ? 0 : Math.round(parseFloat(c.letterSpacing) / size * 1000) / 1000, c.lineHeight === 'normal' ? 'normal' : Math.round(parseFloat(c.lineHeight) / size * 100) / 100, c.textTransform === 'uppercase' ? 'caps' : ''].join('|')
 
       let cut = false; if (rgba(c.webkitTextFillColor)[3] < 0.05) for (let p = n.e, i = 0; p && i < 6; p = p.parentElement, i++) if (/text/.test(getComputedStyle(p).webkitBackgroundClip || '')) cut = true // letters filled with a gradient have no colour of their own
-      if (cut || rgba(c.color)[3] > 0.04) { add(type, k, n.own.length, L.phraseText(n.e).slice(0, 60)); chars += n.own.length; add(text, cut ? 'gradient' : hex(c.color), n.own.length) }
+      if (cut || rgba(c.color)[3] > 0.04) { add(type, k, n.own.length, L.phraseText(n.e).slice(0, 60)); chars += n.own.length; const t = cut ? null : L.tint(n.e), ink = cut ? 'gradient' : hex(c.color) + (t ? ' ' + t.why : ''); add(text, ink, n.own.length, t); const o = text.get(ink); if (t && t.box.w > o.ex.box.w) o.ex = t }
     }
     // Where blocks start, end and centre. Only things a reader would line up by eye.
     const solid = n.bg || n.border || n.media, b = n.own ? n.textBox : solid && n.box.w < R.w * 0.96 && n.box.w > 24 ? n.box : null
@@ -55,7 +62,7 @@ function readDom(L, { sel, base }) {
   return { base, box: { w: Math.round(R.w), h: Math.round(R.h), x: Math.round(R.x) }, chars, media, type: list(type), text: list(text), fills: list(fills), radii: list(radii), shadows: list(shadows), borders: list(borders), gaps: list(gaps), pads: list(pads), left: list(left), right: list(right), centre: list(centre) }
 }
 
-const lab = ([r, g, b]) => { const f = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }, R = f(r), G = f(g), B = f(b), l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B), m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B), s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B); return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s] }
+const VIVID = 0.1 // OKLab chroma. Slate, forest green and pastels stay below it, brand blues and warning reds well above.
 const HUES = [[20, 'red'], [50, 'orange'], [80, 'amber'], [112, 'yellow'], [135, 'lime'], [165, 'green'], [200, 'teal'], [240, 'cyan'], [275, 'blue'], [300, 'violet'], [330, 'purple'], [355, 'pink'], [361, 'red']]
 async function colourShare(shots, dom) {
   const flat = new Map(), hues = new Map(); let total = 0, vivid = 0
@@ -64,11 +71,11 @@ async function colourShare(shots, dom) {
     for (let y = 0; y < info.height; y += step) for (let x = 0; x < info.width; x += step) { const i = (y * info.width + x) * 3, k = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2]; flat.set(k, (flat.get(k) || 0) + 1); total++ }
   }
   const labs = new Map()
-  for (const [k, n] of flat) { const c = [k >> 16, (k >> 8) & 255, k & 255], o = lab(c), C = Math.hypot(o[1], o[2]); labs.set(k, o); if (C > 0.07) { vivid += n; const h = (Math.atan2(o[2], o[1]) * 180 / Math.PI + 360) % 360, name = HUES.find(([d]) => h < d)[1]; hues.set(name, (hues.get(name) || 0) + n) } }
+  for (const [k, n] of flat) { const c = [k >> 16, (k >> 8) & 255, k & 255], o = lab(c), C = Math.hypot(o[1], o[2]); labs.set(k, o); if (C > VIVID) { vivid += n; const h = (Math.atan2(o[2], o[1]) * 180 / Math.PI + 360) % 360, name = HUES.find(([d]) => h < d)[1]; hues.set(name, (hues.get(name) || 0) + n) } }
   // Merge what the eye takes as one colour.
   const groups = []
   for (const [k, n] of [...flat].sort((a, b) => b[1] - a[1]).slice(0, 4000)) { const o = labs.get(k), g = groups.find(g => Math.hypot(g.o[0] - o[0], g.o[1] - o[1], g.o[2] - o[2]) < 0.025); if (g) g.n += n; else if (groups.length < 60) groups.push({ hex: '#' + k.toString(16).padStart(6, '0'), o, n }) }
-  const share = n => n / total, vividOf = o => Math.hypot(o[1], o[2]) > 0.07
+  const share = n => n / total, vividOf = o => Math.hypot(o[1], o[2]) > VIVID
   return { areas: groups.sort((a, b) => b.n - a.n).filter(g => share(g.n) >= 0.004).slice(0, 7).map(g => ({ hex: g.hex, share: round(share(g.n), 4), vivid: vividOf(g.o) })), vivid: round(share(vivid), 4), hues: [...hues].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([h, n]) => ({ hue: h, share: round(share(n), 4) })) }
 }
 
@@ -88,7 +95,7 @@ export function proportionsText(f) {
   const role = h => { const near = l => l.find(x => close(x.k, h)); return near(f.fills) ? (near(f.text) ? 'fill, also text' : 'fill') : near(f.text) ? 'text' : '' }
   out.push(aligned(c.areas.map((a, i) => [a.hex, pct(a.share), [i === 0 ? 'ground' : role(a.hex), a.vivid ? 'vivid' : ''].filter(Boolean).join(', ')])))
   out.push(`  vivid colour of any kind covers ${pct(c.vivid)}${c.vivid >= 0.001 && c.hues.length ? ` (${c.hues.map(h => `${h.hue} ${pct(h.share)}`).join(', ')})` : ''}; pictures, canvases and illustrations cover ${pct(f.media)}`)
-  const t = f.text.filter(x => x.n >= f.chars * 0.02).slice(0, 5); if (t.length) out.push(`  text is ${t.map(x => `${x.k} ${pct(x.n / f.chars)}`).join(', ')}`)
+  const t = f.text.filter(x => x.n >= f.chars * 0.02).slice(0, 5); if (t.length) out.push(`  text is ${t.map(x => `${inkText(x.k, x.as)} ${pct(x.n / f.chars)}`).join(', ')}`)
   const nums = (l, n = 7) => l.slice(0, n).map(x => `${units(+x.k, u)} x${x.n}`).join(', ')
   out.push('', `space  u = ${u}px`)
   if (f.gaps.length) { const mid = near(f.gaps); out.push(`  between things  ${mid.map(x => `${units(x.k, u)} x${x.n}`).join(', ')}`) }

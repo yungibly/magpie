@@ -4,10 +4,12 @@ import { freeze, shootElement } from '../core/page.js'
 import { resolve, sel } from '../core/handles.js'
 import { baseFor, visit } from '../core/visit.js'
 import { outline, outlineText, layoutFacts, units } from '../core/facts.js'
+import { arrive } from '../core/arrive.js'
 import { proportions, proportionsText } from '../core/proportions.js'
 import { marked } from '../core/marks.js'
 import { inPage } from '../core/scan.js'
 import { edgeColour, size } from '../core/image.js'
+import { inkText } from '../core/seen.js'
 import { UserError, clip } from '../core/util.js'
 import { report } from './open.js'
 
@@ -20,7 +22,8 @@ magpie look <handle> --width 390   the same at another viewport width
 magpie look [handle] --facts       proportions in use: type scale, colour share, spacing, radii, alignment
 
 The handle in the picture, the line in the outline and "magpie why <handle>" are the same element.
-In the outline "+24" is the space above an item, ">16" the space beside it, "8u" eight base units.`,
+In the outline "+24" is the space above an item, ">16" the space beside it, "8u" eight base units.
+"#41658c on screen (#81b81a, hard-light)" is the colour you see, then the one in the CSS and what changed it.`,
   flags: { bool: ['facts'], alias: { d: 'depth', w: 'width', f: 'facts' } },
   async run(ctx) {
     const { args, flags, store } = ctx, width = flags.width && +flags.width, depth = flags.depth ? +flags.depth : 0
@@ -35,11 +38,12 @@ async function look(ctx, { session, page, width: W, changed }, depth) {
   const { args, flags, store } = ctx
   const base = await baseFor(page, session, changed)
   if (flags.facts) {
-    const h = args[0] ? await resolve(page, args[0]) : null
+    const h = args[0] ? await resolve(page, args[0]) : null; if (h) await arrive(page, h, { session, store })
     const f = await proportions(page, h && sel(h), base, session), name = h ? `${h} ${labelOf(session, h)}` : `${session.name}, whole page`
     return ctx.print(`${name}  at ${W} wide\n${proportionsText(f)}`, { handle: h, width: W, ...f })
   }
   const handle = await resolve(page, args[0]), s = sel(handle), also = (session.sections.find(x => x.handle === handle)?.also || []).map(sel)
+  const come = await arrive(page, handle, { session, store })
   const box = await inPage(page, (L, s) => L.box(document.querySelector(s).getBoundingClientRect()), s)
   if (box.w < 2 || box.h < 2) throw new UserError(`${handle} has no visible size at ${W} wide. It may be collapsed, closed or hidden at this width.`)
   const pad = /^s/.test(handle) ? 0 : 24, shot = await shootElement(page, s, { pad, maxHeight: 6000, also })
@@ -54,8 +58,9 @@ async function look(ctx, { session, page, width: W, changed }, depth) {
   if (o.items.every(i => i.media?.kind === 'canvas')) text.push(await emptyReason(page, s))
   text.push('', `marked  ${files.marked}  (${z.width}x${z.height}${m.scale < 0.99 ? `, at ${Math.round(m.scale * 100) / 100} scale` : ''})`, `plain   ${files.plain}`)
   if (box.h > 6000) text.push(`Only the first 6000px of ${Math.round(box.h)} were photographed.`)
+  if (come?.text.length) text.splice(1, 0, ...come.text.map(t => `  ! ${t}`), '')
   const more = o.items.some(function deep(i) { return i.inside || i.kids.some(deep) }); if (more) text.push('[+n inside] can be opened with: magpie look <that handle>')
-  ctx.print(text.join('\n'), { ...o, width: W, files, scale: m.scale })
+  ctx.print(text.join('\n'), { ...o, width: W, files, scale: m.scale, arrival: come })
 }
 const labelOf = (s, h) => s.sections.find(x => x.handle === h)?.label || ''
 
@@ -65,6 +70,6 @@ function head(o, session, W) {
   if (c.w < box.w - 4) parts.push(Math.abs(inset - right) < 8 ? `content ${c.w} wide, ${units(inset, u)} each side` : `content ${c.w} wide, ${units(inset, u)} left, ${units(right, u)} right`)
   if (o.items.length) parts.push(`${units(Math.max(0, c.y - box.y), u)} above, ${units(Math.max(0, box.y + box.h - c.y - c.h), u)} below`)
   if (o.layout && o.layout.widths.filter(w => w > box.w * 0.12).length > 1) parts.push(layoutFacts(o.layout, u))
-  return `${o.handle} ${clip(l, 60)}${l ? '  ' : ''}${parts.join(', ')}\nat ${W} wide. Body ${b.body}px ${b.face}, ink ${b.ink}, u = ${b.unit}px. Type reads size/leading weight tracking; colour and face are given only where they differ.\n`
+  return `${o.handle} ${clip(l, 60)}${l ? '  ' : ''}${parts.join(', ')}\nat ${W} wide. Body ${b.body}px ${b.face}, ink ${inkText(b.ink, b.inkAs)}, u = ${b.unit}px. Type reads size/leading weight tracking; colour and face are given only where they differ.\n`
 }
 const emptyReason = (page, s) => page.evaluate(s => { const e = document.querySelector(s), c = e.matches('canvas') || [e, ...e.querySelectorAll('*')].some(k => k.matches('canvas') || window.__mp?.shadow?.(k)?.querySelector('canvas')), f = e.matches('iframe') ? e : e.querySelector('iframe'); return c ? '  Drawn on a canvas: nothing inside has CSS. Use the picture.' : f ? `  An embedded page (${new URL(f.src || 'about:blank', location.href).host}): its inside cannot be read from here.` : '  Nothing inside worth marking. Try "magpie why" on it, or look at its parent.' }, s)

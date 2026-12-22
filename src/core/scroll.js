@@ -93,6 +93,7 @@ export async function scrollToY(page, scroll, y, { dwell = 250, limit = 9000 } =
 
 /** Scrolls through once so lazy content and one-shot reveals have run, then returns to the top. */
 export async function warmThrough(page, scroll, { max = 40, dwell = 160 } = {}) {
+  if (scroll.kind === 'virtual') await scrollToY(page, scroll, 0, { dwell }) // finding out how it scrolls has moved it
   if (scroll.kind === 'virtual' || scroll.kind === 'none') return { stopped: false }
   const vh = await page.evaluate(() => innerHeight), top = y => scrollToY(page, scroll, y, { dwell })
   let y = 0, last = -1, i = 0
@@ -194,6 +195,12 @@ const keep = (page, on) => page.evaluate(on => {
 /** Runs fn with reveals allowed to arrive and stay. fn calls wake(page) wherever it stops. */
 export async function revealed(page, fn) { await keep(page, true); try { return await fn() } finally { await keep(page, false) } }
 
+/** The same at another scale, given a CDP session: letters are drawn again at that size, the page notices nothing. */
+export async function shootScaled(page, cdp, clip, scale) {
+  const at = await page.evaluate(() => [scrollX, scrollY]) // the protocol counts from the top of the document
+  return Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png', clip: { ...clip, x: clip.x + at[0], y: clip.y + at[1], scale }, optimizeForSpeed: true })).data, 'base64')
+}
+async function shootLarge(page, clip, scale) { const c = await page.context().newCDPSession(page); try { return await shootScaled(page, c, clip, scale) } finally { await c.detach().catch(() => {}) } }
 export const shootView = (page, clip) => page.screenshot({ ...(clip && { clip }), animations: 'allow', caret: 'hide' })
 
 /**
@@ -201,8 +208,9 @@ export const shootView = (page, clip) => page.screenshot({ ...(clip && { clip })
  * Use this instead of Playwright's fullPage or a clip past the viewport: for those Chromium resizes the page to 1x1
  * and back, which lays everything out again, replays transitions and catches accordions mid-flight.
  * Leaves the page scrolled; shootElement puts it back. With {wake: true} it first lets scroll-reveals finish.
+ * With {scale} the picture is enlarged; the box must then fit in one viewport.
  */
-export async function shootBox(page, scroll, box, { dwell = 60, wake: rouse = false } = {}) {
+export async function shootBox(page, scroll, box, { dwell = 60, wake: rouse = false, scale = 1 } = {}) {
   const { default: sharp } = await import('sharp')
   const { vw, vh } = await page.evaluate(() => ({ vw: innerWidth, vh: innerHeight }))
   const x = Math.max(0, Math.round(box.x)), width = Math.min(vw - x, Math.round(box.w)), height = Math.round(box.h), Y = Math.max(0, Math.round(box.y)), parts = []
@@ -214,7 +222,7 @@ export async function shootBox(page, scroll, box, { dwell = 60, wake: rouse = fa
     for (let y = 0; y < height;) {
       const at = Math.round(await go(y)); await hold(page)
       const top = Y + y - at, h = Math.min(vh - top, height - y); if (top < 0 || h < 1) break
-      parts.push({ left: 0, top: y, input: await shootView(page, { x, y: top, width, height: h }) }); y += h
+      parts.push({ left: 0, top: y, input: await (scale === 1 ? shootView(page, { x, y: top, width, height: h }) : shootLarge(page, { x, y: top, width, height: h }, scale)) }); y += h
     }
   }
   await (rouse ? revealed(page, shoot) : shoot())
