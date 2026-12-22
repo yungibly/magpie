@@ -76,6 +76,7 @@ async function visitUrl(ctx, url, name, view = {}) {
   await freeze(page); tick('warm')
   let found = await findSections(page); tick('sections')
   const wait = await waitFor(page, scroll, found, height); found = wait.found; tick('arrived')
+  if (await page.evaluate(NO_WEBGL)) wait.notes.push('This browser cannot draw WebGL at the moment, so 3D artwork on this page may be blank. If its graphics process crashed, this helps: magpie close, then open the page again.')
   rmSync(store.dir('sessions', name, 'shots'), { recursive: true, force: true })
   const file = path.join(store.dir('sessions', name, 'shots'), 'overview.png')
   const sheet = await overview(page, { scroll, sections: found.sections, axis: found.axis, canvas: found.canvas, width, height: scroll.height, vh: height, given: wait.given, canvases: await canvases(page, found.sections), again: wait.again })
@@ -84,6 +85,12 @@ async function visitUrl(ctx, url, name, view = {}) {
     height: scroll.height, scroll, axis: found.axis, base: found.base, canvas: found.canvas, sections: found.sections, overview: { file, ...(await size(sheet.buf)), scale: sheet.scale, moments: sheet.moments, unseen: sheet.unseen }, arrivals: wait.arrivals,
     notes: [status >= 400 && `The server answered ${status}.`, loader === 'stuck' && 'A loading screen was still showing after 40 seconds, so what you see may be incomplete.', ...wait.notes, ...cleared.map(c => `Cleared a ${c.what}${c.said ? ` ("${c.said}…")` : ''}: ${c.how}.`)].filter(Boolean) })
   return report(ctx, s, reused ? 'reloaded' : '')
+}
+
+/** In the page: is there a canvas of some size, and no WebGL to draw it with? Chromium withholds it after a few crashes and says nothing. */
+const NO_WEBGL = () => {
+  if (![...document.querySelectorAll('canvas')].some(c => { const r = c.getBoundingClientRect(); return r.width * r.height > 40000 })) return false
+  try { const gl = new OffscreenCanvas(1, 1).getContext('webgl'); gl?.getExtension('WEBGL_lose_context')?.loseContext(); return !gl } catch { return false }
 }
 
 /** Waits where a section holds a place open for something that has not come yet, and says which are still without it. */
