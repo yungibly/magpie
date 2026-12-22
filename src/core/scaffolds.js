@@ -72,6 +72,14 @@ ${GRID}
   .items li:nth-child(3) { animation-delay: calc(var(--step) * 3) }
   @media (prefers-reduced-motion: reduce) { .intro, .items li { animation: none } }`,
     knobs: { step: 'wait between one item and the next', rise: 'distance travelled', time: 'how long each takes' } },
+  scroll: { css: `  .part { display: grid; grid-template-columns: 1fr 2fr; align-items: start; gap: 32px; margin-top: 40px; padding-top: 24px; border-top: 1px solid #d5d8dc }
+  .part h2 { font-size: 30px; line-height: 1.2 } .name p { margin-top: 12px }
+  .plate { height: 220px; background: #e4e9e2 } .plate + .plate { margin-top: 20px; background: #b9c8b4 }`, phone: 'main { padding: 40px 20px } h1 { font-size: 30px } .part { grid-template-columns: 1fr 1fr; gap: 20px } .part h2 { font-size: 22px }',
+    body: `  <h1>A heading for the page</h1>\n${ITEMS.map(t => `  <section class="part">\n    <div class="name"><h2>${t}</h2><p>A short line about it, which stays in view as well.</p></div>\n    <div><div class="plate"></div><div class="plate"></div><div class="plate"></div></div>\n  </section>`).join('\n')}`,
+    move: `  /* Without the block everything simply scrolls past. The pair is photographed on the way down. */
+  :root { --hold: 32px }
+  .name { position: sticky; top: var(--hold) }`,
+    knobs: { hold: 'how far below the top of the window it stays' } },
   detail: { css: `${GRID}\n  table { width: 100%; margin-top: 40px; border-collapse: collapse }\n  td { padding: 12px 0; border-top: 1px solid #d5d8dc } td + td { text-align: right }`, phone: PHONE,
     body: `${intro()}\n  <table>\n${[['First line', '1,118.40'], ['Second line', '974.15'], ['Third line', '21,031.00'], ['Fourth line', '88.70']].map(r => `    <tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('\n')}\n  </table>`,
     move: `  :root { --rule: 2px; --quiet: #e9ebee }
@@ -80,15 +88,15 @@ ${GRID}
     knobs: { rule: 'weight of the line that opens the table', quiet: 'tone of the lines inside it' } },
 }
 
-/** Picks a starting page for a facet; a decision about pictures gets one with a picture in it. Returns {html, knobs, kind}. */
-export function scaffold(facet, about = '') {
-  const kind = facet === 'composition' && /art|picture|image|illustration|photo|drawing|behind/i.test(about) ? 'artwork' : KINDS[facet] ? facet : 'type', k = KINDS[kind], esc = s => s.replace(/-->/g, '')
+/** Picks a starting page for a facet; a decision about pictures gets one with a picture in it, one that shows only while scrolling something to scroll past. Returns {html, knobs, kind}. */
+export function scaffold(facet, about = '', { scrolls = false } = {}) {
+  const kind = scrolls ? 'scroll' : facet === 'composition' && /art|picture|image|illustration|photo|drawing|behind/i.test(about) ? 'artwork' : KINDS[facet] ? facet : 'type', k = KINDS[kind], esc = s => s.replace(/-->/g, '')
   return { kind, knobs: Object.entries(k.knobs).map(([name, note]) => ({ name, default: '', note: `${note}. Say what turning it too far does` })), html: `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Name of the move</title>
-<!-- Invent the content: a neutral subject, no brand, nothing from the source. Keep the page under about 900px tall.${about ? `\n     To show: ${esc(about)}` : ''} -->
+<!-- Invent the content: a neutral subject, no brand, nothing from the source. ${scrolls ? 'Keep it long enough to scroll.' : 'Keep the page under about 900px tall.'}${about ? `\n     To show: ${esc(about)}` : ''} -->
 <style>
   /* The ordinary version: what a competent page does by default. It has to stand on its own. */
 ${BASE}

@@ -15,13 +15,15 @@ import { sameShape, shape } from '../src/core/drawing.js'
 import { SCAFFOLDS, scaffold } from '../src/core/scaffolds.js'
 import { tryTogether } from '../src/core/trial.js'
 import { conflicts, intents, mergeCss, overdrawn, spacingClash, stacking } from '../src/commands/mix.js'
-import { likeness, print, verdict } from '../src/core/similarity.js'
+import { likeness, open, print, verdict } from '../src/core/similarity.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)), FIX = path.join(ROOT, 'test/fixtures/library'), EX = path.join(ROOT, 'examples/moves')
 const home = mkdtempSync(path.join(tmpdir(), 'magpie-lib-')), work = path.join(home, 'work'), store = new Store(home)
 const run = (...args) => new Promise(done => execFile(process.execPath, [path.join(ROOT, 'bin/magpie.js'), ...args], { env: { ...process.env, MAGPIE_HOME: home }, timeout: 120000 }, (e, out, err) => done({ code: e?.code || 0, out, err })))
+const SLOW = +process.env.MAGPIE_SLOW || 1 // MAGPIE_SLOW=4 holds the CPU back throughout, as on a busy build machine
+const held = b => { const open = b.newContext.bind(b); b.newContext = async o => { const c = await open(o), page = c.newPage.bind(c); c.newPage = async () => { const p = await page(); await (await c.newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: SLOW }); return p }; return c } }
 let browser
-before(async () => { mkdirSync(work, { recursive: true }); cpSync(path.join(FIX, 'refs'), path.join(home, 'refs'), { recursive: true }); browser = await privateBrowser() })
+before(async () => { mkdirSync(work, { recursive: true }); cpSync(path.join(FIX, 'refs'), path.join(home, 'refs'), { recursive: true }); browser = await privateBrowser(); if (SLOW > 1) held(browser) })
 after(async () => { await browser?.close(); rmSync(home, { recursive: true, force: true }) })
 const pool = async (list, n, f) => { const queue = [...list.entries()], out = []; await Promise.all(Array.from({ length: n }, async () => { for (let q; (q = queue.shift());) out[q[0]] = await f(q[1]) })); return out }
 
@@ -157,13 +159,53 @@ test('unfair, empty or copied demos are refused, each with its reason and whethe
   assert.equal(kept.code, 0, kept.err); assert.match(kept.out, /kept despite: with and without look the same/); assert.match(store.read('moves', 'no-change.json').forced.why, /heard/)
 })
 
+const plot = (say, css = '') => ({ base: `body{padding:0} main{padding:0 24px 24px} h1{height:78px;overflow:hidden;padding:20px 0;background:#fff;font-size:26px;white-space:nowrap} .plot{display:grid;grid-template-columns:1fr 1fr;gap:20px;height:300px;padding:16px 0;background:#fff;border-top:1px solid #999} .plot>i{background:#c9d7a8} .plot ul{list-style:none;padding:0;margin-top:12px} ${css}`, body: `<h1>In the beds</h1>${['Broad beans', 'Winter squash', 'Garden leeks', 'Red clover'].map((n, i) => `<section class="plot" style="--n:${i}"><i></i><div class="say"><div><h2>${n}</h2><p>${say}</p></div><ul><li>Bed number ${i + 1}</li></ul></div></section>`).join('')}` })
+const PILE = ':root{--title:78px;--lip:5px} h1{position:sticky;top:0;z-index:1} .plot{position:sticky;top:calc(var(--title) + var(--lip) * var(--n))}', sown = 'Sown under fleece and picked in May.'
+
+test('a move that shows only while scrolling is a motion move, photographed on the way down', async () => {
+  const r = await run('move', 'add', put('pile-up', demo({ ...plot(sown), move: PILE }), { facet: 'motion' }), put('stiff', demo(), { facet: 'motion' }), put('shy', demo({ ...plot(sown), move: PILE }), { facet: 'composition' })), part = n => r.err.split('\n\n').find(p => p.includes(`"${n}"`)) || ''
+  assert.match(r.out, /Added pile-up \(motion\)/); assert.doesNotMatch(r.err, /"pile-up"/); assert.ok(store.read('moves', 'pile-up.json').reach[1440].changed > 0.01)
+  assert.match(part('stiff'), /nothing moves with the block present, neither by itself nor while scrolling/); assert.match(part('shy'), /look the same until the page is scrolled[^\n]*set "facet" to "motion"/); await run('move', 'rm', 'pile-up')
+})
+
+test('moves that get in each other\'s way only while scrolling are caught, or it says that nobody looked', async () => {
+  const pile = { move: { id: 'pile', facet: 'motion' }, css: PILE.replace(/:root\{.*?\} /, ''), html: demo({ ...plot(sown), move: PILE }) }, foot = '.say{display:flex;flex-direction:column;justify-content:space-between}', root = ':root{--title:78px;--lip:5px}'
+  const caption = { move: { id: 'foot', facet: 'composition' }, css: foot, html: demo({ ...plot(sown, '.plot{background:#eef}'), move: foot }).replaceAll(/ style="--n:\d"/g, '') }
+  const r = await tryTogether(browser, [caption, pile], root); assert.equal(r.host, 'foot'); assert.deepEqual(r.acts, ['pile']); assert.deepEqual(r.unscrolled, [])
+  const early = r.problems.find(p => /words at its foot go first/.test(p.text)); assert.ok(early, JSON.stringify(r.problems)); assert.match(early.text, /"Bed number \d"/); assert.equal(early.cause, 'pile'); assert.equal(new Set(early.widths).size, early.widths.length)
+  // A heading that needs more room than the pile leaves for it is another fault, with another name.
+  const tall = await tryTogether(browser, [caption, pile], root.replace('78px', '20px')), under = tall.problems.find(p => /held partly under/.test(p.text)); assert.ok(under, JSON.stringify(tall.problems)); assert.match(under.text, /Hold it lower/)
+  // Without the facts at the foot the same pile is fine, and a hold that finds nothing to hold is owned up to.
+  const calm = { ...caption, move: { id: 'calm', facet: 'type' }, css: 'h2{font-weight:500}', html: caption.html.replace(foot, 'h2{font-weight:500}') }; assert.deepEqual((await tryTogether(browser, [calm, pile], root)).problems, [])
+  const holds = { move: { id: 'holds', facet: 'motion' }, css: '.frame{position:sticky;top:0} h1{font-weight:500}', html: demo({ body: '<div class="frame"><h1>A quiet heading for the page</h1><p>And a line below it.</p></div>', move: '.frame{position:sticky;top:0} h1{font-weight:500}' }) }
+  assert.deepEqual((await tryTogether(browser, [{ ...calm, move: { id: 'calm', facet: 'composition' } }, holds], root)).unscrolled, ['holds'])
+})
+
 test('every scaffold is a fair pair before anything is filled in', async () => {
-  const made = await pool(SCAFFOLDS, 3, async k => { const s = k === 'artwork' ? scaffold('composition', 'Artwork runs behind the text') : scaffold(k), r = await proveDemo(browser, s.html, { motion: k === 'motion', only: [] }); return { k, s, r } })
+  const made = await pool(SCAFFOLDS, 3, async k => { const s = k === 'artwork' ? scaffold('composition', 'Artwork runs behind the text') : scaffold(k === 'scroll' ? 'motion' : k, '', { scrolls: k === 'scroll' }), r = await proveDemo(browser, s.html, { motion: /^(motion|scroll)$/.test(k), only: [] }); return { k, s, r } })
   for (const { k, s, r } of made) { assert.equal(s.kind, k); assert.deepEqual([...r.problems, ...r.unfair, ...r.warnings, ...r.requests], [], k); assert.ok(s.knobs.every(n => r.knobs.some(q => q.name === n.name)), k) }
 })
 
+test('a decision that shows only while scrolling starts as a motion move, and says what its verdict rests on', async () => {
+  const ref = store.read('refs', 'tidewater', 'ref.json'), held = (id, more) => ({ id, key: id, origin: 'agent', facet: 'composition', title: `Nothing stays ${id}`, props: [{ prop: 'position', from: 'sticky', to: 'static' }], reach: { score: 0, changed: 0 }, verdict: null, ...more }), verdict = { pick: 'with', strength: 3, why: 'the name stays', at: '2026-12-03T09:00:00.000Z' }
+  store.write({ ...ref, decisions: [...ref.decisions, held('d41', { moment: { at: 640, reach: { score: 0.09 } } }), held('d42', { moment: { at: 640, reach: { score: 0.09 } }, verdict }), held('d43', { moment: { at: -120, reach: { score: 0.09 } }, reach: { score: 0.02, changed: 0.1 }, verdict: { ...verdict, pick: 'without' } })] }, 'refs', 'tidewater', 'ref.json')
+  try {
+    const made = await run('move', 'new', path.join(work, 'staying'), '--from', 'tidewater:d42'), file = path.join(work, 'staying.json'), j = JSON.parse(readFileSync(file, 'utf8'))
+    assert.match(made.out, /started for something that shows only while scrolling/); assert.match(made.out, /It shows only while scrolling\. Its verdict rests on one pair of pictures, taken 640px into the section/); assert.match(made.out, /against your own version "Nothing stays d42"/); assert.equal(j.facet, 'motion')
+    // The file it wrote is accepted as it stands, once the claim is filled in. Reach 0 at rest is no mark against it.
+    const { name, ...rest } = good; writeFileSync(file, JSON.stringify({ ...j, ...rest, facet: j.facet, name: 'name-stays' })); writeFileSync(path.join(work, 'staying-2.json'), JSON.stringify({ ...j, ...rest, facet: j.facet, name: 'name-stays-2', from: 'tidewater:d41' }))
+    const ok = await run('move', 'add', file, path.join(work, 'staying-2.json')); assert.equal(ok.code, 0, ok.err); assert.match(ok.out, /proof +d42 shows only while scrolling\. Its verdict rests on one pair/); assert.match(ok.out, /proof +d41 shows only while scrolling\. It has not been judged yet \(magpie judge tidewater --only d41\)/); assert.doesNotMatch(ok.out, /weak/); assert.match(ok.out, /of the picture changes where it differs most while scrolling/)
+    // One that shows at rest too keeps its facet, and a lost verdict is still a lost verdict.
+    const both = await run('move', 'new', path.join(work, 'both'), '--from', 'tidewater:d43'); assert.match(both.out, /started for a composition decision/); assert.match(both.out, /shows most while scrolling\.[^\n]*taken 120px before the section reaches the top/)
+    const lost = await run('move', 'add', put('lost-one', demo(), { from: 'tidewater:d43' })); assert.match(lost.out, /weak +d43 did not win/); assert.match(lost.out, /proof +d43 shows most while scrolling/)
+  } finally { store.write(ref, 'refs', 'tidewater', 'ref.json'); await run('move', 'rm', 'name-stays', 'name-stays-2', 'lost-one') }
+})
+
 test('a move from a reference keeps its source, and new writes a template that has to be filled in', async () => {
-  const ok = await run('move', 'add', put('held-together', demo(), { from: 'tidewater:d2', note: 'it looks stamped' }), put('sandy', demo(), { from: 'tidewater:d3' })); assert.equal(ok.code, 0, ok.err)
+  const kept = store.read('refs', 'tidewater', 'ref.json'), idea = kept.decisions.find(d => d.id === 'd4')
+  idea.verdict = { pick: 'without', strength: 2, why: 'more air', at: '2026-12-01T09:10:00.000Z' }; kept.ablation = { at: '2026-12-02T09:00:00.000Z' }; store.write(kept, 'refs', 'tidewater', 'ref.json')
+  const ok = await run('move', 'add', put('airy', demo(), { from: 'tidewater:d4' }), put('held-together', demo(), { from: 'tidewater:d2', note: 'it looks stamped' }), put('sandy', demo(), { from: 'tidewater:d3' })); assert.equal(ok.code, 0, ok.err)
+  assert.match(ok.out, /d4 did not win when it was judged: your own version, "Close rows", was better than the original \(more air\)[^\n]*But that was 2026-12-01 09:10, and tidewater has been ablated again since, so it may be outdated\. Ask again: magpie judge tidewater --only d4/); await run('move', 'rm', 'airy')
   assert.match(ok.out, /d2 did not win when it was judged: nobody saw a difference/); assert.match(ok.out, /d3 did not win[^\n]*another good choice was better, "a warm sand ground" \(sand is kinder\)\. Claim what the two have in common/)
   assert.deepEqual(store.read('moves', 'held-together.json').source, { url: 'https://www.tidewater.example/', ref: 'tidewater', decision: 'd2' })
   const made = await run('move', 'new', path.join(work, 'fresh'), '--from', 'tidewater:d1'); assert.match(made.out, /letter-spacing: -0\.043em, where a generic page has normal/); assert.match(made.out, /started for a type decision/)
@@ -176,10 +218,10 @@ test('originality: a repaint is too close, two facets lean, common practice pass
   const check = async (f, ...rest) => JSON.parse((await run('similar', path.join(FIX, f), ...rest, '--json')).out)
   const itself = await check('refs/tidewater/draft.html') // first, so that the reference's fingerprint is stored once
   const [clone, rounded, leaning, generic, twins] = await Promise.all([check('designs/clone.html'), check('designs/rounded-clone.html'), check('designs/leaning.html'), check('designs/generic.html'), check('designs/generic.html', '--ref', path.join(FIX, 'designs/generic-2.html'))])
-  assert.equal(itself.verdict, 'too close'); assert.ok(Object.values(itself.refs[0].facets).every(f => f.level !== 'far'))
+  assert.equal(itself.verdict, 'too close'); for (const [k, f] of Object.entries(itself.refs[0].facets)) assert.ok(f.score === 1 || f.score === null, `${k} ${f.score}`)
   assert.equal(clone.verdict, 'too close'); assert.match(clone.reason, /palette, type, layout and spacing/); assert.equal(clone.refs[0].facets.copy.level, 'far')
   assert.equal(rounded.verdict, 'too close', JSON.stringify(rounded.refs[0].facets)); assert.equal(rounded.refs[0].facets.layout.level, 'close') // rounder numbers, a stock typeface, one more line in the heading
-  assert.equal(leaning.verdict, 'leaning'); assert.deepEqual(Object.entries(leaning.refs[0].facets).filter(([, f]) => f.level !== 'far').map(([k]) => k), ['palette', 'type'])
+  assert.equal(leaning.verdict, 'leaning'); assert.deepEqual(Object.entries(leaning.refs[0].facets).filter(([, f]) => f.level === 'close' || f.level === 'near').map(([k]) => k), ['palette', 'type'])
   assert.equal(generic.verdict, 'inspired'); assert.equal(twins.verdict, 'inspired', JSON.stringify(twins.refs[0].facets))
   assert.ok(existsSync(path.join(home, 'refs/tidewater/print.json')))
 })
@@ -195,6 +237,34 @@ test('a drawing, picture or icon set from a source is too close on its own, howe
   const [set, usual, own, painted] = await pool([['set', icons], ['usual', plain + icon(blob(3, 8, 9, 10, 9))], ['own', other], ['painted', swatches]], 3, ([n, b]) => pageOf(n, b))
   assert.equal(likeness(set, five).verdict, 'too close'); assert.equal(likeness(usual, five).verdict, 'inspired', JSON.stringify(likeness(usual, five).facets.assets)); assert.equal(likeness(own, file).verdict, 'inspired', JSON.stringify(likeness(own, file).facets.assets))
   assert.equal(likeness(painted, file).facets.assets.score, 0); assert.notEqual(likeness(painted, file).facets.palette.level, 'far') // the colours were only ever in the drawing
+})
+
+/** A list of works as rows that pile up: a picture, a few words with facts at their foot, a name at the right. */
+const works = ({ names = ['Low barge', 'Reed punt', 'Tar boat', 'Tall sloop'], text = 'Built on the slip behind the shed over one long winter, then tarred twice and left out in the rain to settle.', ink = '#d8c9a4', ground = '#1b120c', columns = 'span 7,span 3,span 2', pic = i => scene([...HUES.slice(i), ...HUES.slice(0, i)]), css = '' }) => { const [a, b, c] = columns.split(','); return `<!doctype html><meta charset="utf-8"><title>Works</title><style>*{box-sizing:border-box;margin:0;padding:0} body{background:${ground};color:${ink};font:600 19px/1.05 sans-serif;letter-spacing:-.022em} section{padding:0 18px} h2{padding:52px 0 26px;font-size:79px;line-height:.9;letter-spacing:-.043em} .row{position:sticky;top:120px;display:grid;grid-template-columns:repeat(12,1fr);gap:14px;padding:14px 0;border-top:1px solid;background:${ground}} .pic{grid-column:${a};aspect-ratio:16/9;overflow:hidden} .pic>*{display:block;width:100%;height:100%} .say{grid-column:${b};display:flex;flex-direction:column;justify-content:space-between} h3{grid-column:${c};justify-self:end;font-size:37px;line-height:.92;letter-spacing:-.041em;white-space:nowrap} ${css}</style><section><h2>From the slip</h2>${names.map((n, i) => `<article class="row"><div class="pic">${pic(i)}</div><div class="say"><p>${text}</p><b>Larch, ${i + 4} metres</b></div><h3>${n}</h3></article>`).join('')}</section>` }
+const flat = () => '<div style="background:#4a7f9c"></div>', worksPage = async (name, o) => { const f = path.join(work, `${name}.html`); writeFileSync(f, works(o)); return print(browser, pathToFileURL(f).href, { offline: true }) }
+
+test('a rebuilt layout is recognised, and what cannot be measured is never called zero', async () => {
+  const other = { text: 'Glazed in the wood kiln at the end of the garden, which is lit four times a year whatever the weather does.', ink: '#c3d2ee', ground: '#0f1830', pic: flat }, pots = ['Wide bowl', 'Salt jar', 'Tea cup', 'Oil jug', 'Egg dish']
+  const [source, clone, three, five, honest, bare] = await pool([['w-source', {}], ['w-clone', { ...other, names: pots.slice(0, 4) }], ['w-three', { ...other, names: pots.slice(0, 3) }], ['w-five', { ...other, names: pots }],
+    ['w-honest', { ...other, names: pots.slice(0, 4), columns: 'span 5,span 4,span 3', css: 'body{font:400 17px/1.5 sans-serif;letter-spacing:0} h2{font-size:40px;line-height:1.2;letter-spacing:0} .pic{order:3} .say{order:2} h3{order:1;justify-self:start;font-size:24px;line-height:1.3;letter-spacing:0}' }]], 3, ([n, o]) => worksPage(n, o)).then(async l => [...l, await pageOf('w-bare', '')])
+  // A page equals itself on every facet, or the facet says that it cannot tell.
+  for (const [n, p] of Object.entries({ source, clone, three, honest, bare })) for (const [k, f] of Object.entries(likeness(p, p).facets)) assert.ok(f.score === 1 ? f.level === 'close' : f.score === null && f.level === 'unmeasured' && f.why, `${n} ${k}: ${f.score}`)
+  assert.equal(likeness(source, source).facets.layout.score, 1); assert.equal(likeness(bare, bare).facets.layout.score, null); assert.match(likeness(bare, source).facets.layout.why, /too few parts.*your page/)
+  for (const [n, p] of Object.entries({ clone, five })) { const r = likeness(p, source); assert.equal(r.facets.layout.level, 'close', `${n}: ${r.facets.layout.score} ${r.facets.layout.why}`); assert.equal(r.verdict, 'leaning', n); assert.match(r.reason, /type and layout/) }
+  // Three small rows prove nothing about the layout, and with the type this close that leaves the question open.
+  const few = likeness(three, source); assert.equal(few.facets.layout.level, 'unmeasured'); assert.equal(few.verdict, 'inspired'); assert.ok(open(few.facets))
+  const fair = likeness(honest, source); assert.ok(!open(fair.facets)); assert.equal(fair.verdict, 'inspired'); assert.equal(fair.facets.type.score, 0); // plain type took nothing, and boxes that stand elsewhere are another layout, however few
+  assert.equal(fair.facets.layout.level, 'far', fair.facets.layout.why)
+  // The verdict names the references it could not compare with, and the table never shows an unmeasured facet as 0.00.
+  store.write({ name: 'glimpse', url: 'https://glimpse.example/', handle: 's2', decisions: [] }, 'refs', 'glimpse', 'ref.json')
+  const said = await run('similar', path.join(work, 'w-bare.html')); rmSync(path.join(home, 'refs/glimpse'), { recursive: true })
+  assert.match(said.out, /^Verdict: INSPIRED AS FAR AS IT GOES\.[^\n]*Compared with 1 of 2 references, not with glimpse; judged on \d of 7 facets\./); assert.match(said.out, /layout +not measured/); assert.match(said.out, /Not measured: [^\n]*layout, too few parts/); assert.match(said.out, /glimpse has no saved code yet \(magpie take s2 --as glimpse\)/)
+})
+
+test('two sites with the same customers share their logos, not a design', async () => {
+  const word = seeds => `<svg width="140" height="24" viewBox="0 0 141 25">${seeds.map((s, i) => `<path d="${blob(s, 8, 14 + i * 28, 12, 11)}"/>`).join('')}</svg>`
+  const [a, b] = [await pageOf('logos-a', word([71, 73, 79, 83, 89]), true), await pageOf('logos-b', word([71, 73, 79, 97, 101]))], r = likeness(b, a)
+  assert.equal(r.verdict, 'inspired', JSON.stringify(r.facets.assets))
 })
 
 test('a picture that did not load is reported, and one behind a redirect is still compared', async () => {

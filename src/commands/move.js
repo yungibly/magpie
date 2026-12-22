@@ -3,6 +3,7 @@ import path from 'node:path'
 import { UserError, slug, clip, table, round } from '../core/util.js'
 import { privateBrowser } from '../core/browser.js'
 import { proveDemo, splitDemo } from '../core/demo.js'
+import { NOOP } from '../core/ablate.js'
 import { scaffold } from '../core/scaffolds.js'
 import { FACETS, STARTER_HINT, facetName, facts, getMove, leaks, listMoves, moveFile, normValue, removeMove, saveMove, sourceOf, whole, words } from '../core/library.js'
 
@@ -64,7 +65,7 @@ async function addOne(item, store, browser) {
   const facet = facetName(item.facet), id = slug(name), html = readFileSync(item.demo, 'utf8'), problems = [], warnings = lint({ claim, effect, fails })
   if (/^\W*(none|never|n\/?a|nothing|no)\W*$/i.test(fails) || words(fails).length < 4) problems.push('"fails" has to name a real situation where this move is the wrong choice.')
 
-  const source = await readSource(item, store, html, problems, warnings)
+  const proof = [], source = await readSource(item, store, html, problems, warnings, proof)
   const f = facts(html), { css } = splitDemo(html)
   if (f.embedded.length) problems.push(`the demo embeds ${[...new Set(f.embedded)].join(', ')}. Use system fonts, CSS and simple inline SVG only.`)
   if (/@font-face/i.test(f.css)) problems.push('the demo loads a font file. Use a system font stack.')
@@ -86,13 +87,14 @@ async function addOne(item, store, browser) {
   const pct = w => `${round(p.reach[w].changed * 100, 1)}% at ${w}`
   return { move, text: [
     `${old ? 'Replaced' : 'Added'} ${id} (${facet}), from ${sourceOf(move) || source.basis}`,
-    `  reach  ${pct(1440)}, ${pct(390)} of the picture changes${p.reach[1440].distance / p.reach[1440].changed < 0.03 ? ', by a slight shift in tone' : ''} (how much, not how well)`,
+    `  reach  ${pct(1440)}, ${pct(390)} of the picture changes${p.reach[1440].distance / p.reach[1440].changed < 0.03 ? ', by a slight shift in tone' : ''}${p.scrolls ? ' where it differs most while scrolling' : ''} (how much, not how well)`,
     `  knobs  ${knobs.map(k => `--${k.name}`).join(', ')}`,
+    ...proof.map(x => `  proof  ${x}`),
     ...warnings.concat(p.warnings).map(w => `  weak   ${w}`),
     `  pair   ${moveFile(store, id, 'pair.png')}`].join('\n') }
 }
 
-async function readSource(item, store, html, problems, warnings) {
+async function readSource(item, store, html, problems, warnings, proof) {
   if (!item.from) {
     if (!item.basis) problems.push('say where this comes from: --from <ref>[:decision], or --basis "general knowledge" if no site taught it to you.')
     return { url: null, ref: null, decision: null, basis: item.basis || null }
@@ -100,7 +102,8 @@ async function readSource(item, store, html, problems, warnings) {
   const [refName, decision = null] = item.from.split(':'), ref = store.ref(refName)
   const d = decision && ref.decisions?.find(x => x.id === decision)
   if (decision && !d) problems.push(`${refName} has no decision ${decision}. It has: ${(ref.decisions || []).map(x => x.id).join(', ') || 'none; run magpie ablate ' + refName}`)
-  if (d?.verdict && d.verdict.pick !== 'with') warnings.push(`${decision} did not win when it was judged: ${{ rival: `another good choice was better${d.rival?.title ? `, "${clip(d.rival.title, 60)}"` : ''}`, same: 'nobody saw a difference' }[d.verdict.pick] || 'the version without it was better'}${d.verdict.why ? ` (${clip(d.verdict.why, 80)})` : ''}. ${d.verdict.pick === 'rival' ? 'Claim what the two have in common, or make the move about the winner.' : 'A move should be something that won.'}`)
+  if (d?.verdict && d.verdict.pick !== 'with') warnings.push(lost(d, ref, refName))
+  if (d?.moment) proof.push(`${d.id} ${scrolled(d, refName)}`)
   const read = f => { const x = f && path.join(store.home, 'refs', refName, f); return x && existsSync(x) ? readFileSync(x, 'utf8') : null }
   const draft = read(ref.draft || 'draft.html'), clean = read(ref.clean)
   if (!draft && !clean) warnings.push(`${refName} has no draft or clean file, so copying could not be checked.`)
@@ -111,6 +114,21 @@ async function readSource(item, store, html, problems, warnings) {
     if (same.length) warnings.push(`uses the source's exact colour${same.length > 1 ? 's' : ''} ${same.slice(0, 4).join(', ')}. Keep the relationship, pick your own.`)
   }
   return { url: ref.url, ref: refName, decision }
+}
+
+/** Does a decision change nothing until the section is scrolled? Its reach at rest is then 0, which says nothing about how much it matters. */
+const onlyScrolled = d => !!d.moment && !((d.reach?.score || 0) >= NOOP)
+/** What a decision that shows while scrolling was judged on. */
+function scrolled(d, name) {
+  const { at } = d.moment, where = at < 0 ? `${-at}px before the section reaches the top` : `${at}px into the section`
+  return `shows ${onlyScrolled(d) ? 'only' : 'most'} while scrolling. ${d.verdict ? 'Its verdict rests on' : `It has not been judged yet (magpie judge ${name} --only ${d.id}). There is`} one pair of pictures, taken ${where}, not on the movement itself.`
+}
+
+/** A decision that did not win, and what that is worth: it may have been an idea of the agent's own, or judged on pictures that have been taken again since. */
+function lost(d, ref, name) {
+  const { pick, why, at } = d.verdict, own = d.origin === 'agent' && clip(d.title, 50), old = at && Date.parse(ref.ablation?.at) > Date.parse(at)
+  const how = pick === 'same' ? `nobody saw a difference${own ? ` between the original and your own version, "${own}"` : ''}` : pick === 'rival' ? `another good choice was better${d.rival?.title ? `, "${clip(d.rival.title, 60)}"` : ''}` : own ? `your own version, "${own}", was better than the original` : 'the version without it was better'
+  return `${d.id} did not win when it was judged: ${how}${why ? ` (${clip(why, 80)})` : ''}. ${pick === 'rival' ? 'Claim what the two have in common, or make the move about the winner.' : 'A move should be something that won.'}${old ? ` But that was ${at.slice(0, 16).replace('T', ' ')}, and ${name} has been ablated again since, so it may be outdated. Ask again: magpie judge ${name} --only ${d.id}` : ''}`
 }
 
 /** Knob defaults come from the CSS, so the note and the code cannot drift apart. */
@@ -163,14 +181,15 @@ function create({ args, flags, store, print }) {
   if (!args[0]) throw new UserError('Where to? magpie move new <file>')
   const base = path.resolve(args[0]).replace(/\.(html|json)$/, ''), files = [`${base}.html`, `${base}.json`]
   for (const f of files) if (existsSync(f)) throw new UserError(`${f} already exists. Pick another name, or edit it.`)
-  let hint = '', about = '', facet = flags.facet ? facetName(flags.facet) : ''
+  let hint = '', about = '', scrolls = false, facet = flags.facet ? facetName(flags.facet) : ''
   if (flags.from) {
     const [name, id] = flags.from.split(':'), ref = store.ref(name), d = id && ref.decisions?.find(x => x.id === id)
     if (id && !d) throw new UserError(`${name} has no decision ${id}. It has: ${(ref.decisions || []).map(x => x.id).join(', ') || 'none yet'}`)
-    if (d) { facet ||= facetName(d.facet); about = d.title; hint = `\nThe decision: ${d.title}${d.why ? `\n  ${d.why}` : ''}\n${d.props.slice(0, 8).map(p => `  ${p.prop}: ${clip(p.from, 60)}, where ${d.origin === 'agent' ? 'your version without it had' : 'a generic page has'} ${clip(p.to, 60)}`).join('\n')}\nKeep the relationship. Choose your own values, names and words.` }
+    // What shows only while scrolling can only be stored as motion: at rest its pair would look the same.
+    if (d) { scrolls = onlyScrolled(d) && (!facet || facet === 'motion'); facet ||= scrolls ? 'motion' : facetName(d.facet); about = d.origin === 'agent' ? `what the source does, against your own version "${d.title}"` : d.title; hint = `\nThe decision: ${about}${d.moment ? `\n  It ${scrolled(d, name)}` : ''}${d.why ? `\n  ${d.why}` : ''}\n${d.props.slice(0, 8).map(p => `  ${p.prop}: ${clip(p.from, 60)}, where ${d.origin === 'agent' ? 'your version without it had' : 'a generic page has'} ${clip(p.to, 60)}`).join('\n')}\nKeep the relationship. Choose your own values, names and words.` }
   }
   mkdirSync(path.dirname(base), { recursive: true })
-  const start = scaffold(facet || 'type', about); writeFileSync(files[0], start.html)
+  const start = scaffold(facet || 'type', about, { scrolls }); writeFileSync(files[0], start.html)
   writeFileSync(files[1], JSON.stringify({ name: '', facet, claim: '', effect: '', fails: '', knobs: start.knobs, ...(flags.from ? { from: flags.from } : { basis: '' }), note: '', demo: path.basename(files[0]) }, null, 2) + '\n')
-  print(`${files[0]}   demo, started for ${start.kind === 'artwork' ? 'a picture beside words' : `a ${start.kind} decision`}: edit the content, the base style and the one <style data-move> block\n${files[1]}   the claim: what it causes, what is seen, where it fails${hint}\nThen: magpie move add ${files[1]}`, { files })
+  print(`${files[0]}   demo, started for ${start.kind === 'artwork' ? 'a picture beside words' : start.kind === 'scroll' ? 'something that shows only while scrolling' : `a ${start.kind} decision`}: edit the content, the base style and the one <style data-move> block\n${files[1]}   the claim: what it causes, what is seen, where it fails${hint}\nThen: magpie move add ${files[1]}`, { files })
 }

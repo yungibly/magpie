@@ -8,14 +8,14 @@ import sharp from 'sharp'
 import { ablate, compose, diff } from '../src/core/ablate.js'
 import { RULES } from '../src/core/bland.js'
 import { privateBrowser } from '../src/core/browser.js'
-import { decide, read, survey } from '../src/core/decisions.js'
+import { decide, lab, read, survey, unlab } from '../src/core/decisions.js'
 import { resolve, tagAll, sel } from '../src/core/handles.js'
 import { freeze } from '../src/core/page.js'
 import { PAGE_RUNTIME } from '../src/core/runtime.js'
 import { frame } from '../src/core/pairs.js'
 import { Store } from '../src/core/store.js'
 import ablateCommand from '../src/commands/ablate.js'
-import { parseTries } from '../src/core/tries.js'
+import { compile, parseTries } from '../src/core/tries.js'
 import { steady } from '../src/core/util.js'
 import judgeCommand, { parseAnswers } from '../src/commands/judge.js'
 
@@ -135,6 +135,47 @@ test('an idea of your own is measured beside the rest, and what cannot be tried 
   assert.match(next.text, /"colr: red" is not valid CSS/); assert.match(next.text, /nothing in "h1" has a colour near #00ff00/); await assert.rejects(go('ghost: .nope { color: red }'), /matches nothing/)
   const kept = store.ref('garden').decisions; assert.equal(kept.filter(d => d.origin === 'agent').length, 4)
   const again = await command(ablateCommand, ['garden'], { max: '3' }); assert.equal(again.data.decisions.filter(d => d.origin === 'agent').length, 4, 'a full run keeps the ideas'); assert.match(again.text, /Changed nothing: .*corners/); assert.equal(again.data.decisions.find(d => d.title === 'No panel').id, own.id)
+})
+
+const KILN = [[46, 111, 149], [214, 178, 63], [147, 64, 90], [77, 140, 92]] // the four pictures in pile.html
+/** How many pixels of a picture have this colour. */
+const count = ({ data, info }, c) => { let n = 0; for (let i = 0; i < data.length; i += info.channels) if (Math.abs(data[i] - c[0]) + Math.abs(data[i + 1] - c[1]) + Math.abs(data[i + 2] - c[2]) < 6) n++; return n }
+
+test('sticky parts are photographed where they are laid out, in a section that scrolls or is pinned itself', async () => {
+  for (const pinned of [false, true]) {
+    const { page, handle } = await open('pile'); if (pinned) await page.addStyleTag({ content: '.shelf { position: sticky; top: 0 }' })
+    const r = await ablate(page, handle, { rules: [], tries: pinned ? undefined : compile(page, sel(handle), parseTries('no pile: .pin { position: static } sticky words: .words p { position: sticky; top: 300px }'), { lab, unlab }) })
+    const { base } = r, shot = { data: base.px, info: { channels: 3 } }, drawn = await page.evaluate(() => document.querySelector('.pic').clientWidth * 420)
+    for (const c of KILN) assert.equal(count(shot, c), drawn, 'every picture is there once, and whole')
+    for (const d of r.kept) assert.ok(d.m.score < 1e-6, `"${d.title}" changes nothing at rest, but was given ${d.m.score}`)
+    assert.equal(r.floor.score, 0); assert.equal(r.floor.changed, 0)
+    if (!pinned) { const p = r.kept.find(d => d.title === 'No pile').passing; assert.ok(p?.m.score > 0.02 && p.at > 0, 'differs while scrolling')
+      assert.equal(count({ data: p.a.px, info: { channels: 3 } }, KILN[0]) > 0 || count({ data: p.a.px, info: { channels: 3 } }, KILN[1]) > 0, true); assert.notDeepEqual(p.a.px, p.b.px) }
+    assert.equal(await page.evaluate(() => document.querySelectorAll('[data-mp-still],[data-mp-away]').length + [...document.querySelectorAll('.pin')].filter(e => getComputedStyle(e).position !== 'sticky').length), 0, 'left as it was')
+    await page.close()
+  }
+})
+
+test('rows cut alike are one decision, whatever their texts measure', async () => {
+  const { page, handle } = await open('pile'), { decisions, failed } = decide(read(await survey(page, handle)), RULES), list = decisions.filter(d => d.key.startsWith('columns'))
+  await page.addStyleTag({ content: '.pic, .words, .name { grid-column: span 4 } .words { width: 200px }' }); const even = decide(read(await survey(page, handle)), RULES).decisions.filter(d => d.key.startsWith('columns')); await page.close()
+  assert.deepEqual(even.map(d => d.title), [], 'columns are even though the texts in them are not')
+  assert.deepEqual(failed, []); assert.deepEqual(list.map(d => d.count), [4]); assert.match(list[0].title, /58 \/ 24 \/ 16/); assert.equal(list[0].targets.filter(t => t.css.display === 'grid').length, 4, 'and undoing it undoes all four')
+})
+
+test('what shows only while scrolling is said and can be judged, and a pair shows what things line up with', async () => {
+  const dir = path.join(home, 'refs', 'pile'), draw = async f => { const { data, info } = await sharp(path.join(dir, f)).removeAlpha().raw().toBuffer({ resolveWithObject: true }); return { data, info } }
+  mkdirSync(dir, { recursive: true }); writeFileSync(path.join(dir, 'clean.html'), readFileSync(path.join(FIX, 'pile.html'), 'utf8').replace(/<footer>.*<\/footer>/, '')); writeFileSync(path.join(dir, 'ref.json'), JSON.stringify({ name: 'pile', clean: 'clean.html', decisions: [] }))
+  const tries = ['no pile: .pin { position: static }', 'nothing: .row { opacity: 1 }', 'tags follow: .words { justify-content: flex-start; gap: 16px }', 'names in the middle: h3 { align-self: center }']
+  const { text, data } = await command(ablateCommand, ['pile'], { facet: 'composition', try: tries }), get = t => data.decisions.find(d => d.title === t)
+  assert.doesNotMatch(text, /WARNING/, 'nothing in it moves by itself'); assert.match(text, /stayed identical/)
+  const pile = get('No pile'); assert.equal(pile.reach.score, 0); assert.ok(pile.moment.at > 0 && pile.moment.reach.score > 0.02); assert.equal(pile.props[0].from, 'sticky')
+  assert.match(text, new RegExp(`${pile.id}: at rest nothing changes; this shows only while scrolling`)); assert.match(text, /"Nothing": matches 4, but nothing you could see changes, at rest or at the \d+ places looked at while scrolling past/)
+  const [a, b] = [await draw(pile.pair.with), await draw(pile.pair.without)]; assert.equal(a.info.height, 900); assert.notDeepEqual(a.data, b.data)
+  for (const t of ['Tags follow', 'Names in the middle', 'Heading starts at the left edge, not centred']) { const p = await draw(get(t).pair.with), w = p.info.width; assert.ok(count(p, KILN[0]) > 420 * 700, `"${t}" shows the picture (${w} wide)`) }
+  const round = (await command(judgeCommand, ['pile'], { only: pile.id })).data.questions.map(q => q.q), key = store.read('refs', 'pile', 'judge', 'round.json').items, mine = key.find(i => !i.control)
+  const said = await command(judgeCommand, ['pile'], { answers: round.map(q => (q === mine.q ? `${q}=${'AB'[mine.order.indexOf('with')]}:3:the pile` : `${q}=same`)).join('; ') }); assert.match(said.text, /original beat your version/)
+  assert.equal(store.ref('pile').decisions.find(d => d.id === pile.id).verdict.pick, 'with')
 })
 
 test('answers can be written by hand or as JSON', () => {

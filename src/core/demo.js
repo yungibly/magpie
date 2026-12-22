@@ -2,6 +2,7 @@
 import sharp from 'sharp'
 import { compare, sheet, size } from './image.js'
 import { legible } from './legible.js'
+import { apart, between, scrollOn } from './scrolled.js'
 import { UserError, clip, round, steady } from './util.js'
 
 const BLOCK = /<style\b[^>]*\bdata-move\b[^>]*>([\s\S]*?)<\/style>\s*/gi
@@ -24,7 +25,7 @@ const PAUSE = '<style data-mp-pause>*,*::before,*::after{animation-play-state:pa
  */
 export async function proveDemo(browser, html, { motion = false, only } = {}) {
   const { css, without } = splitDemo(html), out = { css, shots: { with: {}, without: {} }, reach: {}, problems: [], unfair: [], warnings: [], requests: new Set() }
-  const health = {}, frames = {}
+  const health = {}, frames = {}, still = []
   const jobs = WIDTHS.map(async width => {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 })
     try {
@@ -33,29 +34,34 @@ export async function proveDemo(browser, html, { motion = false, only } = {}) {
       const [pw, po] = [await load(hold(html)), await load(hold(without))]
       if (motion) {
         const ends = await Promise.all([pw, po].map(p => p.evaluate(HOLD))), end = Math.min(4000, Math.max(...ends))
-        if (!ends[0]) out.problems.push('nothing moves with the block present. Motion demos need a CSS animation or transition (put data-move-hover on the element to hover).')
-        const times = FRAMES.map(f => Math.round(end * f / 10) * 10)
-        for (const [k, p] of [['with', pw], ['without', po]]) {
-          const list = []; for (const t of times) { await p.evaluate(SEEK, t); list.push({ buf: await steady(async () => p.screenshot({ clip: await clipOf(p, width), fullPage: true, scale: 'css' })), label: `${k}, ${t} ms` }) }
-          (frames[width] ??= {})[k] = list
-          out.shots[k][width] = await sheet(list, { cols: width > 600 ? 3 : 6 })
-        }
+        if (ends[0]) {
+          const times = FRAMES.map(f => Math.round(end * f / 10) * 10)
+          for (const [k, p] of [['with', pw], ['without', po]]) {
+            const list = []; for (const t of times) { await p.evaluate(SEEK, t); list.push({ buf: await steady(async () => p.screenshot({ clip: await clipOf(p, width), fullPage: true, scale: 'css' })), label: `${k}, ${t} ms` }) }
+            (frames[width] ??= {})[k] = list
+          }
+        } else { const film = await onTheWay(ctx, load, html, without); if (!film) still.push(width); else out.scrolls = true; frames[width] = film || Object.fromEntries(await Promise.all([['with', pw], ['without', po]].map(async ([k, p]) => [k, [{ buf: await photograph(p, width), label: `${k}, at rest` }]]))) }
+        for (const k of ['with', 'without']) out.shots[k][width] = await sheet(frames[width][k], { cols: width > 600 ? 3 : 6 })
       } else for (const [k, p] of [['with', pw], ['without', po]]) out.shots[k][width] = await photograph(p, width)
       for (const [k, p] of [['with', pw], ['without', po]]) health[`${k}@${width}`] = await inspect(p, width)
       if (width === 1440) Object.assign(out, await describe(pw), { knobTest: motion ? {} : await testKnobs(pw, only, width) })
     } finally { await ctx.close() }
   })
   await Promise.all(jobs)
+  if (still.length === WIDTHS.length) out.problems.push('nothing moves with the block present, neither by itself nor while scrolling. A motion demo needs a CSS animation or transition (put data-move-hover on the element to hover), or something that answers to scrolling.')
 
   for (const width of WIDTHS) {
     const list = motion ? frames[width].with.map((f, i) => [f.buf, frames[width].without[i].buf]) : [[out.shots.with[width], out.shots.without[width]]]
     const r = await Promise.all(list.map(([a, b]) => compare(a, b, { threshold: SEEN }))), avg = k => round(r.reduce((s, x) => s + x[k], 0) / r.length, 4)
-    out.reach[width] = { changed: avg('changed'), distance: avg('distance'), structure: avg('structure') }
+    // On the way down, what counts is where the two differ most: before something sticks and after it lets go, both halves are the same.
+    const most = [...r].sort((a, b) => b.changed - a.changed)[0], of = k => out.scrolls ? round(most[k], 4) : avg(k)
+    out.reach[width] = { changed: of('changed'), distance: of('distance'), structure: of('structure') }
   }
   // Two ways to be visible: a clear change somewhere, or a slight one over a large area. A quiet tint is the second kind.
   const pct = w => `${round(out.reach[w].changed * 100, 1)}%`, faint = w => out.reach[w].changed < 0.003 || out.reach[w].distance < 0.0008
-  if (WIDTHS.every(faint)) out.unfair.push(`with and without look the same (${pct(1440)} of the picture changes at 1440, ${pct(390)} at 390, by next to nothing). The demo has to show the decision at work.`)
-  else if (out.reach[1440].changed < 0.01) out.warnings.push(`only ${pct(1440)} of the picture changes at 1440. Crop the demo closer to the decision.`)
+  if (!motion && WIDTHS.every(faint) && await onlyScrolled(browser, html, without)) out.unfair.push('with and without look the same until the page is scrolled. That makes it a motion move: set "facet" to "motion", and it is photographed on the way down.')
+  else if (WIDTHS.every(faint)) out.unfair.push(`with and without look the same (${pct(1440)} of the picture changes at 1440, ${pct(390)} at 390, by next to nothing). The demo has to show the decision at work.`)
+  else if (out.reach[1440].changed < 0.01 && !out.scrolls) out.warnings.push(`only ${pct(1440)} of the picture changes at 1440. Crop the demo closer to the decision.`)
   else if (faint(390)) out.warnings.push('the move does nothing at 390. Adapt it, or say so in --fails.')
   for (const list of ['unfair', 'warnings']) {
     const said = new Map()
@@ -63,7 +69,7 @@ export async function proveDemo(browser, html, { motion = false, only } = {}) {
     for (const { side, at, text } of said.values()) out[list].push(`"${side}" at ${at.join(' and ')}: ${text}`)
   }
   for (const w of WIDTHS) if (health[`without@${w}`].chars < 0.6 * health[`with@${w}`].chars) out.unfair.push(`"without" at ${w} hides text that "with" shows. Removing the block must leave a working page.`)
-  if (health['with@1440'].height > 1700) out.warnings.push(`the demo is ${health['with@1440'].height}px tall at 1440. Under 1000 keeps the pair readable.`)
+  if (health['with@1440'].height > 1700 && !out.scrolls) out.warnings.push(`the demo is ${health['with@1440'].height}px tall at 1440. Under 1000 keeps the pair readable.`)
   if (out.declarations > 26) out.warnings.push(`the block has ${out.declarations} declarations. That is usually several decisions; keep the one that carries the claim.`)
   for (const [k, v] of Object.entries(out.knobTest || {})) if (v < 0.0002) out.warnings.push(`turning --${k} changes nothing visible at 1440. Drop it or make the demo show it.`)
   out.requests = [...out.requests]
@@ -74,6 +80,20 @@ export async function proveDemo(browser, html, { motion = false, only } = {}) {
   out.pair = motion ? await sheet([...frames[1440].with, ...frames[1440].without], { cols: 3 })
     : await join([await sheet(pair(1440), { cols: 1, width: 804 }), await sheet(await phones(), { cols: 2, width: 796 })])
   return out
+}
+
+/** Six moments on the way down, taken where the block does something of its own. Null when it does not answer to scrolling. */
+async function onTheWay(ctx, load, html, without) {
+  const [a, b] = [await load(html), await load(without)]
+  try {
+    const own = await apart(a, b); if (!own) return null
+    const film = {}; for (const [k, p] of [['with', a], ['without', b]]) { film[k] = []; for (const y of between(own.from, own.to, 6)) { await scrollOn(p, own.at, y); film[k].push({ buf: await steady(() => p.screenshot({ scale: 'css' })), label: `${k}, scrolled ${y}px` }) } }
+    return film
+  } finally { await Promise.all([a.close(), b.close()]) }
+}
+async function onlyScrolled(browser, html, without) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light' })
+  try { return !!await apart(await loadDemo(ctx, html), await loadDemo(ctx, without)) } finally { await ctx.close() }
 }
 
 /** OKLab distance from which a difference is counted. Half of what the eye picks up side by side. */
@@ -178,6 +198,8 @@ export async function inspect(page, width) {
   else if (dim && dim.worst < dim.need) warnings.push({ key: 'dim', share: dim.worst / dim.need, text: `${quote(dim.text)} has a contrast of ${at(dim.worst)}${dim.best > dim.worst * 1.15 ? ` at its worst spot ("${dim.at}", ${at(dim.best)} at its best)` : ''}. Text this size needs ${dim.need}:1` })
   return { unfair: problems, warnings, chars: r.chars, height: h }
 }
+/** Words lying on words in the window as it stands now, without touching its size or place. */
+export const collisions = async page => (await page.evaluate(INSPECT)).overlaps
 const INSPECT = () => {
   const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), cache = new Map()
   const rgba = c => { if (!cache.has(c)) { cv.clearRect(0, 0, 1, 1); cv.fillStyle = '#000'; cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; cache.set(c, [d[0], d[1], d[2], d[3] / 255]) } return cache.get(c) }
