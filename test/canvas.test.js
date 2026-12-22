@@ -16,9 +16,11 @@ import { reason } from '../src/commands/canvas.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)), FIX = path.join(ROOT, 'test/fixtures/canvas'), home = mkdtempSync(path.join(tmpdir(), 'magpie-canvas-')), store = new Store(home), at = name => path.join(FIX, name + '.html')
 const run = (...args) => new Promise(done => { const p = spawn(process.execPath, [path.join(ROOT, 'bin/magpie.js'), ...args], { env: { ...process.env, MAGPIE_HOME: home } }); let out = '', err = ''; p.stdout.on('data', d => { out += d }); p.stderr.on('data', d => { err += d }); p.on('close', code => done({ code, out, err })) })
-const ask = async (...args) => { const r = await run('canvas', ...args, '--json'); assert.equal(r.code, 0, r.err); return JSON.parse(r.out) }
-// The reason comes first, so that a log that is cut off still has it.
+const ask = async (...args) => { const r = await run('canvas', ...args, '--json'); assert.equal(r.code, 0, r.err); return { ...JSON.parse(r.out), err: r.err } }
+// The reason comes first, so that a log that is cut off still has it. With a long limit, a slow machine gets to everything as well.
 const canvas = async (...args) => { const d = await ask(...args); assert.ok(d.passes || d.drawing, `${d.why || 'no reason given'} [${args.slice(1).join(' ')}]`); return d }
+/** Where every control went, for the message of a failed check: one that is not ranked has to be somewhere else. */
+const where = d => JSON.stringify({ ranked: d.decisions.map(q => [q.title, q.to, ...(q.like || []).map(l => l.title)]), notPictured: d.notPictured, noEffect: d.noEffect, onlyHides: d.onlyHides, notTried: d.notTried, notes: d.notes, err: d.err })
 // Pages mostly wait, so they are read side by side.
 const jobs = {}
 before(async () => {
@@ -75,7 +77,7 @@ test('undoes a two-pass drawing one control at a time, though its names say noth
   const d = await jobs.sheet, to = Object.fromEntries(d.decisions.map(q => [q.title, q.to])), img = f => path.join(home, 'refs/sheet', f)
   assert.equal(d.passes.length, 2); assert.match(d.passes[0].draws[0].shape, /49x17/); assert.ok(d.passes[1].whole)
   assert.equal(d.noise.changed, 0); assert.equal(d.noise.distance, 0); assert.ok(d.matchesSite.changed < 0.002, `${d.matchesSite.changed}`)
-  assert.equal(to.a, '0'); assert.equal(to.b, '1'); assert.equal(to.c, '0'); assert.equal(to.d, '0'); assert.equal(to.e, '0'); assert.ok(!('g' in to) && d.leftAlone.some(q => q.name === 'g'), 'already neutral'); assert.ok(d.decisions.some(q => q.kind === 'texture')); assert.ok(d.decisions.some(q => q.kind === 'pass' || q.like?.some(l => /^pass/.test(l.title))), 'leaving out the grain pass is the same as taking out all its grain')
+  assert.equal(to.a, '0', where(d)); assert.equal(to.b, '1', where(d)); assert.equal(to.c, '0'); assert.equal(to.d, '0'); assert.equal(to.e, '0'); assert.ok(!('g' in to) && d.leftAlone.some(q => q.name === 'g'), 'already neutral'); assert.ok(d.decisions.some(q => q.kind === 'texture')); assert.ok(d.decisions.some(q => q.kind === 'pass' || q.like?.some(l => /^pass/.test(l.title))), 'leaving out the grain pass is the same as taking out all its grain')
   const inputs = Object.fromEntries(d.programs.flatMap(p => p.uniforms).filter(u => u.input).map(u => [u.name, u.input.kind])); assert.equal(inputs.t0, 'time'); assert.match(inputs.m, /pointer/)
   assert.ok(d.films.time.at(-1).changed > 0.01); assert.ok(d.films.pointer.some(f => f.changed > 0.002))
   for (const f of [...d.sheets, d.time, d.pointer, d.original, ...d.shaders.map(s => s.file), ...d.decisions.map(q => q.pair.without)]) assert.ok(existsSync(img(f)), f); assert.ok((await size(readFileSync(img(d.sheets[0])))).width <= 1600)
@@ -96,7 +98,7 @@ test('waits once more for a scene that has not begun, and says so when it never 
   const d = await jobs.begins, found = d.decisions.map(q => q.title), black = await jobs.black
   assert.equal(d.passes.length, 2, 'read before it began: the shelves are not drawn yet'); assert.match(JSON.stringify(d.passes[0].draws), /"?30/)
   // A slow machine may run out of time before it gets to k. Then it has to say that something is left.
-  assert.ok(found.includes('k') || d.notTried > 0 || d.notPictured.some(t => t.title === 'k'), `k is missing without a word: ${JSON.stringify([found, d.notTried, d.notPictured])}`)
+  assert.ok(found.includes('k') || d.notTried > 0 || d.notPictured.some(t => t.title === 'k'), `k is missing without a word: ${where(d)}`)
   assert.equal(black.code, 0, black.err); assert.match(black.out, /BUT this frame is nearly one flat colour/); assert.doesNotMatch(black.out, /only hide or flip/) // there is nothing there to hide
 })
 test('never takes a canvas that lost its context for a blank one', async () => {
