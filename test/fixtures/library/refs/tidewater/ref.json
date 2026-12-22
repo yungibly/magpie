@@ -9,7 +9,15 @@
     { "id": "d2", "facet": "surface", "title": "Hard line under the button", "selector": ".deck-button", "count": 1,
       "props": [{ "prop": "box-shadow", "from": "0 1.5px 0 #0b2a33", "to": "none" }],
       "code": null, "reach": { "changed": 0.002, "distance": 0.001, "structure": 0.99 }, "lift": null, "pair": { "with": "", "without": "", "heat": "" },
-      "verdict": { "pick": "same", "strength": 1, "why": "cannot tell them apart", "at": "2026-12-01T09:12:00.000Z" } }
+      "verdict": { "pick": "same", "strength": 1, "why": "cannot tell them apart", "at": "2026-12-01T09:12:00.000Z" } },
+    { "id": "d3", "facet": "colour", "title": "Ground in sea green, not white", "selector": "section", "count": 1,
+      "props": [{ "prop": "background-color", "from": "#dfe9e4", "to": "#ffffff" }],
+      "code": null, "reach": { "changed": 0.4, "distance": 0.05, "structure": 0.99 }, "lift": null, "pair": { "with": "", "without": "", "heat": "" },
+      "rival": { "title": "a warm sand ground", "picture": "", "reach": { "changed": 0.4, "distance": 0.05, "structure": 0.99 } },
+      "verdict": { "pick": "rival", "strength": 2, "why": "sand is kinder", "at": "2026-12-01T09:14:00.000Z" } },
+    { "id": "d4", "facet": "space", "title": "Close rows", "selector": "li", "count": 5, "origin": "agent", "source": "close rows: li { padding: 40px }",
+      "props": [{ "prop": "padding", "from": "9px", "to": "40px" }],
+      "code": null, "reach": { "changed": 0.2, "distance": 0.04, "structure": 0.8 }, "lift": null, "pair": { "with": "", "without": "", "heat": "" }, "verdict": null }
   ],
   "behaviour": {}
 }

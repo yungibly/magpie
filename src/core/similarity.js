@@ -7,9 +7,10 @@ import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import { settle, warm } from './page.js'
-import { COMMON_FONTS, distinctiveName, normPath, normValue, words } from './library.js'
+import { COMMON_FONTS, distinctiveName, normValue, words } from './library.js'
+import { READ_PICTURES, edgeLikeness, plainEdges, sameShape, shape, shapesIn } from './drawing.js'
 
-export const VERSION = 1
+export const VERSION = 3
 export const LOOK = ['palette', 'type', 'layout', 'spacing'], LITERAL = ['copy', 'assets', 'code']
 export const NEAR = 0.45, CLOSE = 0.7
 
@@ -21,7 +22,7 @@ export async function print(browser, url, { offline = false, width = 1440, root 
   try {
     const page = await ctx.newPage(), bodies = new Map(), css = []
     if (offline) await page.route(/^https?:/, r => r.abort())
-    page.on('response', r => { const t = r.request().resourceType(); if (t === 'image') bodies.set(r.url(), r); else if (t === 'stylesheet') css.push(r.text().catch(() => '')) })
+    page.on('response', r => { const t = r.request().resourceType(); if (t === 'image') for (let q = r.request(); q; q = q.redirectedFrom()) bodies.set(q.url(), r); else if (t === 'stylesheet') css.push(r.text().catch(() => '')) })
     const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 })
     if (res && res.status() >= 400) throw new Error(`${url} answered ${res.status()}`)
     await settle(page, { quiet: 500, limit: offline ? 3000 : 8000 })
@@ -29,32 +30,48 @@ export async function print(browser, url, { offline = false, width = 1440, root 
     await page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish() } catch {} })
     if (root) await page.evaluate(s => document.querySelector(s).setAttribute('data-ref-root', ''), root)
     const raw = await page.evaluate(COLLECT)
-    const hashes = []
-    for (const im of raw.images.slice(0, 80)) { const h = await hashImage(im, bodies, url).catch(() => null); if (h) hashes.push(h) }
+    const pictures = await readPictures(ctx, raw.pictures, bodies)
+    for (const p of pictures) if (!p.mark) for (const [hex, share] of p.flat) raw.colours.push({ hex, role: 'drawing', weight: Math.min(p.w, raw.size.w) * p.h * share * 0.4 })
     const text = (await Promise.all(css)).join('\n') + raw.css
     const names = new Set([...raw.classes, ...(text.match(/--[a-zA-Z][\w-]+(?=\s*:)/g) || [])].filter(distinctiveName))
     const easings = new Set((text.match(/cubic-bezier\([^)]*\)|linear\([^)]{20,}\)/g) || []).map(normValue).filter(e => !COMMON_EASE.has(e)))
-    const { images, classes, css: _, paths, ...rest } = raw
-    return { v: VERSION, url, ...rest, images: hashes, names: [...names].slice(0, 4000), easings: [...easings], paths: paths.map(p => ({ h: sha(normPath(p.d)), len: p.d.length, icon: p.icon })) }
+    // A picture that did not load was not compared. Whoever reads the verdict has to know.
+    const unread = [...new Set([...pictures.filter(p => p.unread).map(p => p.unread), ...(await Promise.all(raw.broken.map(async u => await bytes(u, bodies).catch(() => null) ? null : u))).filter(Boolean)])]
+    const { classes, css: _, broken, ...rest } = raw
+    return { v: VERSION, url, ...rest, unread, pictures: pictures.map(({ flat, unread, ...p }) => p), names: [...names].slice(0, 4000), easings: [...easings] }
   } finally { await ctx.close() }
 }
 const sha = s => createHash('sha1').update(s).digest('hex').slice(0, 14)
 const COMMON_EASE = new Set(['.4,0,.2,1', '.4,0,1,1', '0,0,.2,1', '.25,.1,.25,1', '.42,0,.58,1', '.42,0,1,1', '0,0,.58,1', '.16,1,.3,1', '.22,1,.36,1', '.19,1,.22,1', '.215,.61,.355,1', '.165,.84,.44,1', '.23,1,.32,1', '.65,0,.35,1', '.645,.045,.355,1', '.77,0,.175,1', '.87,0,.13,1', '.76,0,.24,1', '.33,1,.68,1', '.25,1,.5,1', '.5,1,.89,1', '.34,1.56,.64,1', '.2,0,0,1', '0,0,0,1', '.25,.46,.45,.94', '.455,.03,.515,.955', '1,0,0,1', '0,0,1,1', '.5,0,.75,0', '.32,0,.67,0', '.4,0,.6,1', '.2,0,.38,.9', '.6,0,.2,1', '.55,.085,.68,.53', '.55,.055,.675,.19', '.895,.03,.685,.22', '.755,.05,.855,.06', '.86,0,.07,1', '.95,.05,.795,.035', '.6,.04,.98,.335', '.075,.82,.165,1', '.785,.135,.15,.86', '.6,-.28,.735,.045', '.175,.885,.32,1.275', '.68,-.55,.265,1.55', '.32,.72,0,1', '.65,.05,.36,1', '.2,.8,.2,1', '.8,0,1,1', '.215,.61,.355,1', '.12,0,.39,0', '.61,1,.88,1', '.11,0,.5,0', '.64,0,.78,0', '.83,0,.17,1', '.7,0,.84,0', '0,.55,.45,1', '.85,0,.15,1', '.36,0,.66,-.56', '.68,-.6,.32,1.6', '.47,0,.745,.715', '.39,.575,.565,1', '.445,.05,.55,.95'].map(x => `cubic-bezier(${x})`))
 
-async function hashImage(im, bodies, base) {
-  let buf
-  if (im.src.startsWith('data:')) { const i = im.src.indexOf(','), head = im.src.slice(0, i); buf = /;base64/.test(head) ? Buffer.from(im.src.slice(i + 1), 'base64') : Buffer.from(decodeURIComponent(im.src.slice(i + 1))) }
-  else if (im.src.startsWith('file:')) { const f = fileURLToPath(im.src.split(/[?#]/)[0]); if (existsSync(f)) buf = readFileSync(f) }
-  else buf = await bodies.get(im.src)?.body()
-  const out = { key: /^https?:/.test(im.src) ? sha(im.src.split(/[?#]/)[0]) : null, w: im.w, h: im.h }
-  if (!buf) return out.key ? out : null
-  const img = sharp(buf, { limitInputPixels: 1e8 }).flatten({ background: '#fff' })
-  const g = await img.clone().greyscale().resize(17, 16, { fit: 'fill' }).raw().toBuffer(), sd = Math.sqrt(g.reduce((s, x) => s + x * x, 0) / g.length - (g.reduce((s, x) => s + x, 0) / g.length) ** 2)
-  let bits = ''; for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) bits += g[y * 17 + x] > g[y * 17 + x + 1] + 2 ? 1 : 0
-  const ones = [...bits].filter(b => b === '1').length / 256
-  if (sd < 14 || ones < 0.1 || ones > 0.9) return out // too plain to identify
-  return { ...out, bits, thumb: [...await img.clone().resize(4, 4, { fit: 'fill' }).toColourspace('srgb').removeAlpha().raw().toBuffer()] }
+/** Every picture on the page, inline or loaded: its outlines if it is drawn, where its edges fall, and its flat colours. */
+async function readPictures(ctx, list, bodies) {
+  const out = [], queue = [], seen = new Map(); let shapes = 0
+  for (const im of list) {
+    const { src, svg, d, video, ...p } = im, data = src ? await bytes(src, bodies).catch(() => null) : null, text = svg || (data && /^\s*(<\?xml|<!--|<!doctype|<svg)/i.test(data.subarray(0, 200).toString()) ? data.toString() : null)
+    const same = `${data ? sha(data) : d ? d.join() : src} ${p.mark}`, first = seen.get(same); if (first) { if (p.w * p.h > first.w * first.h) Object.assign(first, { w: p.w, h: p.h }); continue }
+    seen.set(same, p); p.key = /^https?:/.test(src) ? sha(src.split(/[?#]/)[0]) : null; p.file = data ? sha(data) : null
+    // Lines in a hand-drawn illustration can run to thousands; the ones that say most are enough.
+    p.shapes = (d ? d.map(shape) : text ? shapesIn(text) : []).filter(Boolean).sort((a, b) => b.weight - a.weight).filter((s, i, all) => !all.slice(Math.max(0, i - 40), i).some(o => sameShape(s, o))).slice(0, Math.max(0, Math.min(300, 1200 - shapes))); shapes += p.shapes.length
+    if (!d && text) p.lib = p.lib || library(text)
+    if (src && !video) p.unread = src // until something can be made of it, below
+    out.push(p)
+    const raster = !text && data && await sharp(data, { limitInputPixels: 1e8 }).resize(384, 384, { fit: 'inside', withoutEnlargement: true }).png().toBuffer().catch(() => data)
+    if (text && text.length < 6e5) queue.push([p, `data:image/svg+xml;base64,${Buffer.from(text).toString('base64')}`]); else if (raster && raster.length < 2e6) queue.push([p, `data:image/png;base64,${raster.toString('base64')}`])
+  }
+  const lab = await ctx.newPage()
+  try { for (let i = 0; i < queue.length; i += 12) { const part = queue.slice(i, i + 12), read = await lab.evaluate(READ_PICTURES, part.map(([p, src]) => ({ src, w: p.w, h: p.h }))); part.forEach(([p], k) => Object.assign(p, read[k])) } } finally { await lab.close() }
+  // One ink and hardly any height: a logo, whatever the box around it says.
+  for (const p of out) if (p.edges || p.flat || p.shapes.length) delete p.unread
+  return out.map(p => ({ flat: [], ...p, edges: p.edges && !plainEdges(p.edges) ? p.edges : null, mark: p.mark || (p.h <= 100 && p.flat?.length > 0 && p.flat.length <= 2) }))
 }
+async function bytes(src, bodies) {
+  if (src.startsWith('data:')) { const i = src.indexOf(','); return /;base64/.test(src.slice(0, i)) ? Buffer.from(src.slice(i + 1), 'base64') : Buffer.from(decodeURIComponent(src.slice(i + 1))) }
+  if (src.startsWith('file:')) { const f = fileURLToPath(src.split(/[?#]/)[0]); return existsSync(f) ? readFileSync(f) : null }
+  return await bodies.get(src)?.body() || null
+}
+/** Drawn like the public icon sets: a standard grid and short numbers. Two sites sharing those have a library in common, not a designer. */
+const library = text => /viewBox=["']0 (-960|0) (\d+) (15|16|20|24|32|48|256|512|640|960|1024)["']/.test(text) && !/\d\.\d{4}/.test(text)
 
 /* Runs in the page. Reads the section marked data-ref-root if there is one, otherwise the body. */
 const COLLECT = () => {
@@ -68,9 +85,27 @@ const COLLECT = () => {
   const ownText = e => { let t = ''; for (const n of e.childNodes) if (n.nodeType === 3) t += n.data; return t.replace(/\s+/g, ' ').trim() }
 
   const colours = new Map(), addColour = (c, role, weight) => { const v = rgba(c); if (v[3] < 0.5 || weight <= 0) return; const k = hex(v) + role, o = colours.get(k); o ? o.weight += weight : colours.set(k, { hex: hex(v), role, weight }) }
-  const type = new Map(), spacing = new Map(), recipes = new Map(), shadows = new Set(), gradients = new Set(), classes = new Set(), paths = [], images = [], text = []
+  const type = new Map(), spacing = new Map(), recipes = new Map(), shadows = new Set(), gradients = new Set(), classes = new Set(), pictures = [], text = [], loaded = new Set()
   const space = (role, prop, v) => { const n = px(v); if (n > 1 && n < 400) { const k = `${role} ${prop} ${n}`; spacing.set(k, (spacing.get(k) || 0) + 1) } }
   let count = 0
+  /** Icons, badges and logo-row logos: small, or low and narrow. */
+  const mark = r => Math.max(r.width, r.height) <= 64 || (Math.min(r.width, r.height) <= 48 && Math.max(r.width, r.height) <= 220)
+  const load = (src, r, video) => { if (!src || src === 'none' || /^(#|about:)/.test(src) || r.width < 12 || r.height < 12) return; const u = new URL(src, document.baseURI).href, m = mark(r), k = u + m; if (loaded.has(k) || pictures.length >= 160) return; loaded.add(k); pictures.push({ src: u, w: Math.round(r.width), h: Math.round(r.height), mark: m, ...(video && { video }) }) }
+  const loadFrom = (s, r) => { for (const v of [s.backgroundImage, s.maskImage, s.webkitMaskImage, s.content]) for (const m of (v || '').matchAll(/url\("((?:[^"\\]|\\.)*)"\)/g)) load(m[1].replace(/\\(["\\])/g, '$1'), r) }
+  const target = u => { const id = /^#(.+)/.exec(u.getAttribute('href') || u.getAttribute('xlink:href') || '')?.[1]; return id && u.getRootNode().getElementById?.(id) || (id && document.getElementById(id)) }
+  const parts = (e, depth = 0) => [...e.querySelectorAll('*')].flatMap(k => { if (k.closest('defs,clipPath,mask,symbol') && !depth) return []; if (k.localName !== 'use') return [k]; const t = depth < 4 && target(k); return t ? [t, ...parts(t, depth + 1)] : [] })
+  const outline = p => { const l = p.localName, d = l === 'path' ? p.getAttribute('d') : l === 'polygon' || l === 'polyline' ? `M${p.getAttribute('points')}${l === 'polygon' ? 'Z' : ''}` : null; return d && d.length > 8 ? d : null }
+  /** A drawing as a file of its own: <use> written out, styles from the page turned into attributes. */
+  const standalone = (e, r) => {
+    const paint = (from, to, depth) => {
+      if (from.localName === 'use') { const t = depth < 4 && target(from), g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); if (t) { let c = t.cloneNode(true); paint(t, c, depth + 1); if (t.localName === 'symbol') { const v = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); if (t.getAttribute('viewBox')) v.setAttribute('viewBox', t.getAttribute('viewBox')); v.append(...c.childNodes); c = v } for (const a of ['width', 'height']) if (from.getAttribute(a)) c.setAttribute(a, from.getAttribute(a)); g.append(c) } g.setAttribute('transform', `${from.getAttribute('transform') || ''} translate(${parseFloat(from.getAttribute('x')) || 0} ${parseFloat(from.getAttribute('y')) || 0})`); to.replaceWith(g); return }
+      const s = getComputedStyle(from), a = [...from.children], b = [...to.children]
+      for (const [n, v] of [['fill', s.fill], ['stroke', s.stroke], ['stop-color', s.stopColor]]) if (v && v !== 'none' && !v.startsWith('url')) { const c = rgba(v); to.setAttribute(n, c[3] ? hex(c) : 'none') } else if (v === 'none') to.setAttribute(n, 'none')
+      to.removeAttribute('class'); to.setAttribute('style', `stroke-width:${s.strokeWidth};opacity:${s.opacity};fill-opacity:${s.fillOpacity};${s.display === 'none' && !depth ? 'display:none;' : ''}${s.transform !== 'none' ? `transform:${s.transform};transform-origin:${s.transformOrigin};transform-box:${s.transformBox}` : ''}`)
+      a.forEach((k, i) => paint(k, b[i], depth))
+    }
+    const c = e.cloneNode(true); paint(e, c, 0); c.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); c.setAttribute('width', r.width); c.setAttribute('height', r.height); c.setAttribute('style', ''); return new XMLSerializer().serializeToString(c)
+  }
   const visit = (e, inText) => {
     if (count > 9000) return; const s = getComputedStyle(e), r = e.getBoundingClientRect()
     if (s.display === 'none') return
@@ -81,15 +116,15 @@ const COLLECT = () => {
       const area = Math.min(r.width, W) * r.height
       if (bg[3] > 0.5) addColour(s.backgroundColor, 'surface', area - list.reduce((n, k) => { const q = k.getBoundingClientRect(); return n + (rgba(getComputedStyle(k).backgroundColor)[3] > 0.5 ? Math.min(q.width * q.height, area) : 0) }, 0))
       if (s.backgroundImage.includes('gradient(')) { const g = s.backgroundImage.replace(/url\([^)]*\)/g, ''); gradients.add(g); const cs = g.match(/(?:rgba?|oklch|oklab|lab|lch|color|hsla?)\([^()]*\)/g) || []; for (const c of cs) addColour(c, 'surface', area / cs.length) }
-      const url = /url\(["']?(.*?)["']?\)/.exec(s.backgroundImage)?.[1]; if (url && r.width > 40 && r.height > 40) images.push({ src: url, w: Math.round(r.width), h: Math.round(r.height) })
+      loadFrom(s, r); for (const p of ['::before', '::after']) { const q = getComputedStyle(e, p); if (q.content !== 'none' && q.content !== 'normal') loadFrom(q, r) }
       if (parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== 'none') addColour(s.borderTopColor, 'line', (r.width + r.height) * parseFloat(s.borderTopWidth))
       if (s.boxShadow !== 'none') shadows.add(s.boxShadow)
       const t = ownText(e), isMedia = /^(img|svg|video|canvas|picture|iframe)$/.test(e.localName)
-      if (e.localName === 'img' && (e.currentSrc || e.src) && r.width > 40 && r.height > 24) images.push({ src: e.currentSrc || e.src, w: Math.round(r.width), h: Math.round(r.height) })
-      if (e.localName === 'svg') {
-        const vb = e.viewBox?.baseVal, icon = Math.max(r.width, r.height) <= 40 && (!vb || Math.abs(vb.width - vb.height) < 1)
-        for (const p of e.querySelectorAll('path')) { const d = p.getAttribute('d'); if (d && d.length > 40 && paths.length < 1500) paths.push({ d, icon }) }
-        for (const p of [...e.querySelectorAll('*')].slice(0, 40)) { const f = getComputedStyle(p).fill; if (/^(path|rect|circle|polygon|ellipse)$/.test(p.localName) && f !== 'none' && !f.startsWith('url')) { const b = p.getBoundingClientRect(); addColour(f, 'drawing', b.width * b.height * 0.4) } }
+      if (/^(img|video|object)$/.test(e.localName)) load(e.currentSrc && e.localName === 'img' ? e.currentSrc : e.poster || e.data || e.src, r, e.localName === 'video' && !e.poster)
+      if (e.localName === 'svg' && r.width >= 12 && r.height >= 12 && pictures.length < 160) {
+        const all = parts(e), d = all.map(outline).filter(Boolean), small = mark(r), big = !small && all.length < 3000 && standalone(e, r), nums = d.join(' '), box = (e.getAttribute('viewBox') || (e.querySelector('use') && target(e.querySelector('use'))?.getAttribute('viewBox')) || '').split(/[\s,]+/)
+        if (d.length || !small) pictures.push({ d: d.slice(0, 1500), w: Math.round(r.width), h: Math.round(r.height), mark: small, lib: /^(15|16|20|24|32|48|256|512|640|960|1024)$/.test(box[3]) && !/\d\.\d{4}/.test(nums), ...(big && big.length < 6e5 && { svg: big }) })
+        if (small) for (const p of all.slice(0, 20)) { const f = getComputedStyle(p).fill; if (/^(path|rect|circle|polygon|ellipse)$/.test(p.localName) && f !== 'none' && !f.startsWith('url')) { const b = p.getBoundingClientRect(); addColour(f, 'drawing', Math.min(b.width * b.height, r.width * r.height) * 0.4) } }
       }
       const size = parseFloat(s.fontSize), role = /^(section|header|footer|main|nav)$/.test(e.localName) || (r.width > 0.9 * W && r.height > 160) ? 'section' : /^(a|button)$/.test(e.localName) ? 'action' : t ? 'text' : /^(li|article)$/.test(e.localName) ? 'item' : 'box'
       if (t && !isMedia) {
@@ -145,7 +180,8 @@ const COLLECT = () => {
   return {
     size: { w: Math.round(R.width), h: Math.round(R.height) }, colours: [...colours.values()], type: [...type].map(([k, chars]) => { const [family, size, weight, ls, lh] = k.split('|'); return { family, size: +size, weight: +weight, ls: +ls, lh: +lh, chars } }),
     spacing: Object.fromEntries(spacing), recipes: Object.fromEntries([...recipes].sort((a, b) => b[1] - a[1]).slice(0, 500)), shadows: [...shadows], gradients: [...gradients].slice(0, 200), text,
-    sections: split(root).map(reduce).filter(s => s.leaves.length >= 3), classes: [...classes], paths, images, css,
+    sections: split(root).map(reduce).filter(s => s.leaves.length >= 3), classes: [...classes], pictures, css,
+    broken: [...root.querySelectorAll('img')].filter(i => i.complete && !i.naturalWidth && (i.currentSrc || i.getAttribute('src')) && getComputedStyle(i).display !== 'none').map(i => i.currentSrc || i.src),
   }
 }
 
@@ -261,13 +297,25 @@ function copy(a, b) {
   return { score: Math.min(1, shared / 18), shared, why: shared ? `${shared} words run the same as the source: "${hits.sort((x, y) => y.length - x.length)[0].slice(0, 70)}"` : 'no phrase in common' }
 }
 
-const ham = (x, y) => { let n = 0; for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) n++; return n }
-function assets(a, b) {
-  const tint = (x, y) => x.reduce((s, v, i) => s + Math.abs(v - y[i]), 0) / x.length
-  const pics = a.images.filter(x => b.images.some(y => (x.key && x.key === y.key) || (x.bits && y.bits && ham(x.bits, y.bits) <= 22 && tint(x.thumb, y.thumb) < 26 && Math.abs(Math.log((x.w / x.h) / (y.w / y.h))) < 0.7))).length
-  const B = new Map(b.paths.map(p => [p.h, p])), same = [...new Map(a.paths.filter(p => B.has(p.h)).map(p => [p.h, p])).values()], drawn = same.filter(p => !p.icon).length, big = same.filter(p => !p.icon && p.len > 120).length, icons = same.length - drawn
-  return { score: Math.min(1, pics * 0.75 + big * 0.5 + (drawn - big) * 0.25 + Math.min(0.5, icons * 0.06)), why: [pics && `${pics} image${pics > 1 ? 's' : ''}`, drawn && `${drawn} drawing${drawn > 1 ? 's' : ''}`, icons && `${icons} icon${icons > 1 ? 's' : ''}`].filter(Boolean).join(', ').replace(/$/, ' in common').replace(/^ in common$/, 'nothing in common') }
+/**
+ * Pictures. One recognisable drawing or image is enough to be too close, however it was recoloured, scaled or embedded.
+ * Small marks (icons, logos in a row) count as a set: everyone has a chevron and the same three social logos.
+ */
+export function assets(a, b) {
+  const theirs = b.pictures, outlines = theirs.flatMap(y => y.shapes.filter(s => s.weight)), big = [], marks = []
+  for (const x of a.pictures) {
+    const own = x.shapes.filter(s => s.weight), ink = own.reduce((s, q) => s + q.weight, 0), rough = x.shapes.reduce((s, q) => s + q.n, 0)
+    const got = own.filter(s => outlines.some(o => sameShape(s, o))).reduce((s, q) => s + q.weight, 0)
+    const twin = theirs.find(y => (x.key && x.key === y.key) || (x.file && x.file === y.file) || (x.edges && y.edges && edgeLikeness(x.edges, y.edges) > ALIKE && Math.abs(Math.log(x.ratio / y.ratio)) < 0.12) || (x.shapes.length > 0 && rough > 4 && x.shapes.length === y.shapes.length && x.shapes.every(s => y.shapes.some(o => sameShape(s, o)))))
+    if (x.mark && (twin ? twin.mark : got > 0.7 * ink && theirs.every(y => y.mark || !y.shapes.some(o => own.some(s => sameShape(s, o)))))) marks.push(x)
+    else if (twin || got) big.push({ x, proof: twin && (twin.edges || ink) ? 0.8 : twin ? 0.3 : Math.min(0.8, 0.75 * got) })
+  }
+  const all = a.pictures.filter(p => p.mark), count = marks.reduce((s, m) => s + (m.lib ? 0.25 : 1), 0), set = count && steps(count, [0, 0.12, 0.3, 0.5, 0.72, 0.8, 0.9, 1]) * (0.4 + 0.6 * marks.length / all.length)
+  const drawn = 1 - big.reduce((s, p) => s * (1 - p.proof), 1), most = big.sort((p, q) => q.proof - p.proof || q.x.w * q.x.h - p.x.w * p.x.h)[0]?.x
+  return { score: 1 - (1 - drawn) * (1 - set), why: [big.length && `${big.length} picture${big.length > 1 ? 's' : ''} from the source (${big.length > 1 ? 'the clearest ' : ''}${most.w}x${most.h}px on your page)`, marks.length && `${marks.length} of your ${all.length} icons or small logos${big.length ? '' : ' also in the source'}`].filter(Boolean).join(', ') || 'nothing in common' }
 }
+const ALIKE = 0.9
+const steps = (n, list) => { const i = Math.floor(n), v = k => list[Math.min(k, list.length - 1)]; return v(i) + (v(i + 1) - v(i)) * (n - i) }
 
 const geometry = s => s.replace(/(rgba?|oklch|oklab|color|lab)\([^()]*\)/g, '').replace(/\s+/g, ' ').trim()
 const stockShadow = s => { const layers = s.split(/,(?![^(]*\))/).map(geometry).filter(l => !/^0px 0px 0px 0px$/.test(l)); return !layers.length || layers.length === 1 && layers[0].match(/-?[\d.]+(?=px)/g)?.every(n => Number.isInteger(+n)) || layers.every(l => /^0px (1px 2px 0px|1px 3px 0px|1px 2px -1px|4px 6px -1px|2px 4px -[12]px|10px 15px -3px|4px 6px -[24]px|20px 25px -5px|8px 10px -6px|10px 10px -5px|25px 50px -12px|0px 0px \dpx)( inset)?$/.test(l)) }
@@ -288,10 +336,10 @@ export function likeness(a, b) {
 /** Material may never be shared. Of the four things that make a look, two from one source is the limit, as in mix. */
 export function verdict(f) {
   const at = (list, l) => list.filter(k => f[k].level === l), taken = at(LITERAL, 'close'), brushed = at(LITERAL, 'near'), close = at(LOOK, 'close'), near = at(LOOK, 'near')
-  const and = l => l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0]
-  const look = (close.length >= 3 || (close.length === 2 && near.length)) && `${and([...close, ...near])} all come from this one source`, stolen = taken.length && `${and(taken)} ${taken.length > 1 ? 'match' : 'matches'} it too well to be yours`
+  const and = l => l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0], thing = l => l.map(k => ({ copy: 'words', assets: 'pictures', code: 'code' })[k])
+  const look = (close.length >= 3 || (close.length === 2 && near.length)) && `${and([...close, ...near])} all come from this one source`, stolen = taken.length && `its ${and(thing(taken))} ${taken.length > 1 || taken[0] !== 'code' ? 'are' : 'is'} in your page`
   if (look || stolen) return { verdict: 'too close', reason: [look, stolen].filter(Boolean).join(', and ') }
-  if (brushed.length) return { verdict: 'leaning', reason: `some ${and(brushed)} matches it` }
+  if (brushed.length) return { verdict: 'leaning', reason: `some of its ${and(thing(brushed))} ${brushed.length > 1 || brushed[0] !== 'code' ? 'are' : 'is'} in your page` }
   if (close.length === 2 || (close.length === 1 && near.length >= 2) || near.length >= 3) return { verdict: 'leaning', reason: `${and([...close, ...near])} lean on this one source` }
   return { verdict: 'inspired', reason: close.length ? `only its ${close[0]} is close, which is within bounds` : 'nothing is close to it' }
 }

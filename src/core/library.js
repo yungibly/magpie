@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import * as csstree from 'css-tree'
 import { UserError } from './util.js'
+import { sameShape, shapesIn } from './drawing.js'
 
 export const FACETS = ['type', 'colour', 'space', 'composition', 'surface', 'motion', 'detail']
 const FACET_ALIAS = { typography: 'type', font: 'type', color: 'colour', palette: 'colour', spacing: 'space', layout: 'composition', shadow: 'surface', depth: 'surface', animation: 'motion', details: 'detail' }
@@ -36,9 +37,17 @@ export function removeMove(store, id) {
   rmSync(path.join(store.home, 'moves', `${id}.json`)); rmSync(path.join(store.home, 'moves', id), { recursive: true, force: true })
 }
 export const EXAMPLES = fileURLToPath(new URL('../../examples/moves', import.meta.url))
-export const STARTER_HINT = `Six starter moves ship with magpie: magpie move add ${EXAMPLES}/*.json`
+export const STARTER_HINT = `Starter moves ship with magpie: magpie move add ${EXAMPLES}/*.json`
 /** Where a move came from, for counting how much one source supplies. Null for general knowledge. */
-export const sourceOf = m => { try { return m.source?.url ? new URL(m.source.url).hostname.replace(/^www\./, '') : m.source?.ref || null } catch { return m.source.url } }
+export const sourceOf = m => { try { return m.source?.url ? new URL(m.source.url).hostname.replace(/^www\./, '') || m.source.ref || m.source.url : m.source?.ref || null } catch { return m.source.url } }
+
+/** Shortens text to whole sentences. If even the first is too long it drops the reason ("…, because") or stays as it is; it never cuts mid-thought. */
+export function whole(s, n) {
+  const all = String(s || '').trim().split(/(?<=[.!?])\s+(?=["“'A-Z])/); let out = all[0]
+  for (const x of all.slice(1)) { if (out.length + x.length + 1 > n) break; out += ' ' + x }
+  if (out.length <= n) return out
+  const why = out.search(/[,;:]? because\b/); return why > 30 ? out.slice(0, why) + '.' : out
+}
 
 // ---------- css helpers
 
@@ -85,8 +94,6 @@ export function distinctiveName(name) {
 export const words = s => String(s).toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu) || []
 const decode = s => s.replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&(quot|#34);/g, '"').replace(/&(apos|#39|rsquo);/g, "'")
 const hash = s => createHash('sha1').update(s).digest('hex').slice(0, 16)
-/** Path data rounded, so the same drawing exported twice still matches. */
-export const normPath = d => d.replace(/-?\d*\.?\d+(?:e-?\d+)?/gi, n => String(Math.round(+n * 10) / 10)).replace(/[\s,]+/g, ' ').trim()
 /** Static facts, read from HTML text without a browser. */
 export function facts(html) {
   const css = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1]).join('\n')
@@ -103,22 +110,23 @@ export function facts(html) {
     families: new Set([...allCss.matchAll(/font(?:-family)?\s*:\s*([^;}]+)/gi)].flatMap(m => m[1].split(',')).map(f => f.replace(/^.*?\d\S*\s+/, '').replace(/["'!]|important/g, '').trim().toLowerCase()).filter(f => f && !/[()\d/]/.test(f))),
     data: new Set(urls.filter(u => u.startsWith('data:')).map(hash)), urls: urls.filter(u => !u.startsWith('data:') && !u.startsWith('#')),
     embedded: urls.filter(u => /^data:(font|application\/(x-)?font|image\/(?!svg))/i.test(u)).map(u => u.slice(5, u.indexOf(';'))),
-    paths: new Set(attr('d').map(normPath).filter(d => d.length > 24)),
   }
 }
 export const shingles = (ws, k) => { const s = new Map(); for (let i = 0; i + k <= ws.length; i++) s.set(ws.slice(i, i + k).join(' '), i); return s }
 
-/** Anything in a demo that came literally from the source. Returns plain sentences; empty means clean. */
-export function leaks(demoHtml, sourceHtmls, { url } = {}) {
-  const d = facts(demoHtml), out = [], q = a => a.slice(0, 5).map(x => `"${x}"`).join(', ') + (a.length > 5 ? ` and ${a.length - 5} more` : '')
-  for (const s of sourceHtmls.map(facts)) {
-    const theirs = new Set(s.blocks.flatMap(b => [...shingles(words(b), 5).keys()])), whole = new Set(s.blocks.map(b => words(b).join(' ')).filter(b => b.split(' ').length >= 3))
-    const copy = d.blocks.filter(b => whole.has(words(b).join(' ')) || [...shingles(words(b), 5).keys()].some(g => theirs.has(g)))
+/** Anything in a demo that came literally from the source. files: its SVG files, as text. Returns plain sentences; empty means clean. */
+export function leaks(demoHtml, sourceHtmls, { url, files = [] } = {}) {
+  const d = facts(demoHtml), sources = sourceHtmls.map(facts), out = [], q = a => a.slice(0, 5).map(x => `"${x}"`).join(', ') + (a.length > 5 ? ` and ${a.length - 5} more` : '')
+  const drawn = shapesIn(demoHtml).filter(s => s.weight), theirs = drawn.length ? [...sourceHtmls, ...files].flatMap(shapesIn).filter(s => s.weight) : []
+  const traced = drawn.filter(s => theirs.some(t => sameShape(s, t))).length, pics = traced || [...d.data].filter(h => sources.some(s => s.data.has(h))).length
+  if (pics) out.push(`${pics} drawing${pics > 1 ? 's' : ''} or image${pics > 1 ? 's' : ''} from the source${traced ? ' (known by outline, whatever the size or colour)' : ''}`)
+  for (const s of sources) {
+    const grams = new Set(s.blocks.flatMap(b => [...shingles(words(b), 5).keys()])), whole = new Set(s.blocks.map(b => words(b).join(' ')).filter(b => b.split(' ').length >= 3))
+    const copy = d.blocks.filter(b => whole.has(words(b).join(' ')) || [...shingles(words(b), 5).keys()].some(g => grams.has(g)))
     if (copy.length) out.push(`copy from the source: ${q(copy)}`)
     const cls = [...d.classes].filter(c => s.classes.has(c) && distinctiveName(c)); if (cls.length) out.push(`class names from the source: ${q(cls)}`)
     const vars = [...d.vars].filter(v => s.vars.has(v) && distinctiveName(v)); if (vars.length) out.push(`variable names from the source: ${q(vars)}`)
     const fam = [...d.families].filter(f => s.fonts.has(f) && !COMMON_FONTS.has(f)); if (fam.length) out.push(`the source's font: ${q(fam)}`)
-    const pics = [...d.data].filter(h => s.data.has(h)).length + [...d.paths].filter(p => s.paths.has(p)).length; if (pics) out.push(`${pics} drawing${pics > 1 ? 's' : ''} or image${pics > 1 ? 's' : ''} from the source`)
   }
   const brand = url && brandOf(url)
   if (brand && brand.length > 2) { const hay = [...d.blocks, ...d.comments, ...d.classes, ...d.vars].filter(t => new RegExp(`(^|[^a-z])${brand}([^a-z]|$)`, 'i').test(t)); if (hay.length) out.push(`the source's name: ${q(hay)}`) }
@@ -129,7 +137,10 @@ export const COMMON_FONTS = new Set('inter,inter variable,inter display,intervar
 
 // ---------- search: BM25 over weighted fields, light stemming, a small design thesaurus. No embeddings.
 
-const STOP = new Set('a an the of for to and or in on with that this is are be it its as at by from how i my we our you your want need make makes making more so very not when which than then into out one like get got feel look page site website web screen design nobody anybody something nothing good better nice too much people them they their have has should could would can does do nicer just some any'.split(' '))
+const STOP = new Set(('a an the of for to and or in on with that this these those there here is are was were be been being am it its it\'s as at by from how i me my we us our you your he she his her him who whom whose what why where want wants need needs make makes making made more most less least so very not no nor when while which than then into onto out off up down one ones like get gets got getting feel feels look looks page pages site website web screen design ' +
+  'nobody anybody somebody everybody something nothing anything everything good better best nice nicer too much many few people person them they their theirs have has had should could would can cannot will shall may might must does do did done doing just some any all both each every other another same such own only also even still already yet again ever never always often about across after before beyond during through without within against along because since until if else whether though although however really quite rather almost enough way ways thing things kind sort lot lots bit say says said tell tells give gives take takes put puts go goes going come comes keep keeps let lets seem seems try use uses using used help helps show shows new').split(' '))
+/** Worth searching for, but no reason for a warning on their own. */
+const WEAK = new Set('over under behind between around small big large long short full first last whole content edge side line top bottom'.split(' '))
 export function stem(w) {
   w = w.replace(/['’]s$/, '').replace(/colour/, 'color').replace(/centre/, 'center').replace(/^gr[ea]ys?$/, 'grey')
   if (w.length > 4) w = w.replace(/ies$/, 'y').replace(/(us|ss|sh|ch|x)es$/, '$1').replace(/([^su])s$/, '$1'); else w = w.replace(/([^su])s$/, '$1')
@@ -163,7 +174,7 @@ export function search(moves, need, { facet, n = 5 } = {}) {
     // Someone said in their own words why this mattered: that outranks a text match of similar strength.
     score *= (0.5 + 0.5 * coverage) * (m.note ? 1.25 : 1)
     // Words of the need that appear only where the move says it fails.
-    const caution = ask.filter(a => f.fails.includes(a.t) && !['note', 'name', 'claim', 'effect', 'facet'].some(k => f[k].includes(a.t))).map(a => a.w)
+    const caution = ask.filter(a => !WEAK.has(a.w) && f.fails.includes(a.t) && !['note', 'name', 'claim', 'effect', 'facet'].some(k => f[k].includes(a.t))).map(a => a.w)
     return { move: m, score, matched: ask.filter(a => hit.has(a.t)).map(a => a.w), caution: caution.length ? caution : null }
   }).filter(r => r.score > 0.05).sort((a, b) => b.score - a.score || (b.move.note ? 1 : 0) - (a.move.note ? 1 : 0)).slice(0, n)
 }

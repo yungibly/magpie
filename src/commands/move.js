@@ -1,17 +1,20 @@
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { UserError, slug, clip, table, round } from '../core/util.js'
 import { privateBrowser } from '../core/browser.js'
 import { proveDemo, splitDemo } from '../core/demo.js'
-import { FACETS, STARTER_HINT, facetName, facts, getMove, leaks, listMoves, moveFile, normValue, removeMove, rules, saveMove, sourceOf, words } from '../core/library.js'
+import { scaffold } from '../core/scaffolds.js'
+import { FACETS, STARTER_HINT, facetName, facts, getMove, leaks, listMoves, moveFile, normValue, removeMove, saveMove, sourceOf, whole, words } from '../core/library.js'
 
 const usage = `magpie move new <file> [--from <ref>[:decision]] [--facet type]
-    Writes <file>.html (a demo to edit) and <file>.json (the claim to fill in).
+    Writes <file>.html (a demo to edit, laid out for that facet or decision) and <file>.json (the claim to fill in).
 magpie move add <file.json>…
 magpie move add --demo demo.html --name … --facet … --claim … --effect … --fails …
     [--from <ref>[:decision] | --basis "where it comes from"] [--knob name=default:note]… [--note "the human's words"]
-    Renders the demo with and without its <style data-move> block, refuses unfair pairs and anything copied from the source.
-    --force "why"   keep a demo whose two halves fail a fairness check (recorded in the move; never covers copying)
+    Renders the demo with and without its <style data-move> block, measures the contrast of its text as painted,
+    and refuses unfair pairs and anything copied from the source.
+    --force "why"   keep a demo that fails a check on the pair itself: halves that look alike, text cut off, covered or faint
+                    (recorded in the move). It never covers copying or missing parts. Every refusal says whether it applies.
 magpie move list [--facet type]
 magpie move show <id>
 magpie move rm <id>…
@@ -47,7 +50,7 @@ async function add({ args, flags, store, print, note }) {
   const browser = await privateBrowser(), lines = [], done = [], failed = []
   try {
     const results = [], queue = items.map((item, i) => [item, i])
-    await Promise.all([0, 1, 2].map(async () => { for (let q; (q = queue.shift());) results[q[1]] = await addOne(q[0], store, browser).catch(e => { if (!(e instanceof UserError)) throw e; return { error: e.message } }) }))
+    await Promise.all([0, 1, 2].map(async () => { for (let q; (q = queue.shift());) results[q[1]] = await addOne(q[0], store, browser).catch(e => { if (!(e instanceof UserError)) throw e; return { error: /--force/.test(e.message) ? e.message : `${e.message}\n  --force does not cover this.` } }) }))
     for (const r of results) if (r.error) failed.push(r.error); else { done.push(r.move); lines.push(r.text) }
   } finally { await browser.close() }
   if (done.length) print(lines.concat(items.length > 1 ? [] : ['Open the pair. Is "without" what a competent generic page would do? Can you name the difference in one breath? If not, fix the demo.']).join('\n'), { moves: done, refused: failed })
@@ -70,8 +73,10 @@ async function addOne(item, store, browser) {
   if (p.requests.length) problems.push(`the demo asks the network for ${p.requests.slice(0, 3).join(', ')}. It must stand alone.`)
   problems.push(...p.problems)
   const { knobs, issues } = settleKnobs(item.knobs, p.knobs, css); problems.push(...issues)
-  if (item.force) { if (p.unfair.length) warnings.push(`kept despite: ${p.unfair.join('; ')}`) } else problems.push(...p.unfair)
-  if (problems.length) throw new UserError(`Refused "${name}":\n${problems.map(x => `  - ${x}`).join('\n')}${warnings.concat(p.warnings).map(x => `\n  (also: ${x})`).join('')}`)
+  const excusable = item.force ? [] : p.unfair, bullets = l => l.map(x => `  - ${x}\n`).join('')
+  if (item.force && p.unfair.length) warnings.push(`kept despite: ${p.unfair.join('; ')}`)
+  if (problems.length || excusable.length) throw new UserError((`Refused "${name}":\n` + (problems.length ? `${bullets(problems)}  ${problems.length > 1 ? 'These have' : 'This has'} to be fixed; --force does not cover ${problems.length > 1 ? 'them' : 'it'}.\n` : '')
+    + (excusable.length ? `${bullets(excusable)}  Fix ${excusable.length > 1 ? 'these' : 'this'}, or if the move needs it so, keep it with --force "why".\n` : '') + warnings.concat(p.warnings).map(x => `  (also: ${x})\n`).join('')).trimEnd())
 
   const old = store.read('moves', `${id}.json`)
   const move = saveMove(store, {
@@ -81,7 +86,7 @@ async function addOne(item, store, browser) {
   const pct = w => `${round(p.reach[w].changed * 100, 1)}% at ${w}`
   return { move, text: [
     `${old ? 'Replaced' : 'Added'} ${id} (${facet}), from ${sourceOf(move) || source.basis}`,
-    `  reach  ${pct(1440)}, ${pct(390)} of pixels change (how much, not how well)`,
+    `  reach  ${pct(1440)}, ${pct(390)} of the picture changes${p.reach[1440].distance / p.reach[1440].changed < 0.03 ? ', by a slight shift in tone' : ''} (how much, not how well)`,
     `  knobs  ${knobs.map(k => `--${k.name}`).join(', ')}`,
     ...warnings.concat(p.warnings).map(w => `  weak   ${w}`),
     `  pair   ${moveFile(store, id, 'pair.png')}`].join('\n') }
@@ -95,11 +100,12 @@ async function readSource(item, store, html, problems, warnings) {
   const [refName, decision = null] = item.from.split(':'), ref = store.ref(refName)
   const d = decision && ref.decisions?.find(x => x.id === decision)
   if (decision && !d) problems.push(`${refName} has no decision ${decision}. It has: ${(ref.decisions || []).map(x => x.id).join(', ') || 'none; run magpie ablate ' + refName}`)
-  if (d?.verdict && d.verdict.pick !== 'with') warnings.push(`the judgement on ${decision} was "${d.verdict.pick}"${d.verdict.why ? ` (${clip(d.verdict.why, 80)})` : ''}. A move should be something that won.`)
+  if (d?.verdict && d.verdict.pick !== 'with') warnings.push(`${decision} did not win when it was judged: ${{ rival: `another good choice was better${d.rival?.title ? `, "${clip(d.rival.title, 60)}"` : ''}`, same: 'nobody saw a difference' }[d.verdict.pick] || 'the version without it was better'}${d.verdict.why ? ` (${clip(d.verdict.why, 80)})` : ''}. ${d.verdict.pick === 'rival' ? 'Claim what the two have in common, or make the move about the winner.' : 'A move should be something that won.'}`)
   const read = f => { const x = f && path.join(store.home, 'refs', refName, f); return x && existsSync(x) ? readFileSync(x, 'utf8') : null }
   const draft = read(ref.draft || 'draft.html'), clean = read(ref.clean)
   if (!draft && !clean) warnings.push(`${refName} has no draft or clean file, so copying could not be checked.`)
-  for (const l of leaks(html, [draft, clean].filter(Boolean), { url: ref.url })) problems.push(`${l}. Rewrite it: a move carries the decision, never the material.`)
+  const dir = path.join(store.home, 'refs', refName, 'assets'), files = existsSync(dir) ? readdirSync(dir, { recursive: true }).filter(f => /\.svg$/i.test(f)).map(f => readFileSync(path.join(dir, String(f)), 'utf8')) : []
+  for (const l of leaks(html, [draft, clean].filter(Boolean), { url: ref.url, files })) problems.push(`${l}. Rewrite it: a move carries the decision, never the material.`)
   if (draft) {
     const colours = h => new Set((facts(h).css.match(/#[0-9a-f]{3,8}\b|(?:rgb|hsl|oklch|oklab|lab)a?\([^()]*\)/gi) || []).map(normValue).filter(c => !/^#(.)\1+$|^#(..)\2\2$|,?0?\)$/.test(c))), theirs = colours(draft), same = [...colours(html)].filter(c => theirs.has(c))
     if (same.length) warnings.push(`uses the source's exact colour${same.length > 1 ? 's' : ''} ${same.slice(0, 4).join(', ')}. Keep the relationship, pick your own.`)
@@ -135,7 +141,7 @@ function list({ flags, store, print }) {
   const facet = flags.facet && facetName(flags.facet), moves = listMoves(store).filter(m => !facet || m.facet === facet)
   if (!moves.length) return print(facet ? `No ${facet} moves yet.` : `No moves yet. ${STARTER_HINT}`, [])
   const empty = facet ? [] : FACETS.filter(f => !moves.some(m => m.facet === f))
-  print(`${moves.length} move${moves.length > 1 ? 's' : ''}\n${table([['id', 'facet', 'source', 'claim'], ...moves.map(m => [m.id, m.facet, sourceOf(m) || '-', clip(m.claim, 90)])])}${empty.length ? `\nNothing yet for: ${empty.join(', ')}` : ''}`, moves)
+  print(`${moves.length} move${moves.length > 1 ? 's' : ''}\n${table([['id', 'facet', 'source', 'claim'], ...moves.map(m => [m.id, m.facet, sourceOf(m) || '-', whole(m.claim, 110)])])}${empty.length ? `\nNothing yet for: ${empty.join(', ')}` : ''}`, moves)
 }
 
 function show({ args, store, print }) {
@@ -157,53 +163,14 @@ function create({ args, flags, store, print }) {
   if (!args[0]) throw new UserError('Where to? magpie move new <file>')
   const base = path.resolve(args[0]).replace(/\.(html|json)$/, ''), files = [`${base}.html`, `${base}.json`]
   for (const f of files) if (existsSync(f)) throw new UserError(`${f} already exists. Pick another name, or edit it.`)
-  let hint = '', facet = flags.facet ? facetName(flags.facet) : ''
+  let hint = '', about = '', facet = flags.facet ? facetName(flags.facet) : ''
   if (flags.from) {
     const [name, id] = flags.from.split(':'), ref = store.ref(name), d = id && ref.decisions?.find(x => x.id === id)
     if (id && !d) throw new UserError(`${name} has no decision ${id}. It has: ${(ref.decisions || []).map(x => x.id).join(', ') || 'none yet'}`)
-    if (d) { facet ||= facetName(d.facet); hint = `\nThe decision: ${d.title}${d.why ? `\n  ${d.why}` : ''}\n${d.props.slice(0, 8).map(p => `  ${p.prop}: ${clip(p.from, 60)}, where a generic page has ${clip(p.to, 60)}`).join('\n')}\nKeep the relationship. Choose your own values, names and words.` }
+    if (d) { facet ||= facetName(d.facet); about = d.title; hint = `\nThe decision: ${d.title}${d.why ? `\n  ${d.why}` : ''}\n${d.props.slice(0, 8).map(p => `  ${p.prop}: ${clip(p.from, 60)}, where ${d.origin === 'agent' ? 'your version without it had' : 'a generic page has'} ${clip(p.to, 60)}`).join('\n')}\nKeep the relationship. Choose your own values, names and words.` }
   }
   mkdirSync(path.dirname(base), { recursive: true })
-  writeFileSync(files[0], TEMPLATE)
-  writeFileSync(files[1], JSON.stringify({ name: '', facet, claim: '', effect: '', fails: '', knobs: [{ name: 'lead', default: '', note: 'what turning it up or down does' }], ...(flags.from ? { from: flags.from } : { basis: '' }), note: '', demo: path.basename(files[0]) }, null, 2) + '\n')
-  print(`${files[0]}   demo: edit the content, the base style and the one <style data-move> block\n${files[1]}   the claim: what it causes, what is seen, where it fails${hint}\nThen: magpie move add ${files[1]}`, { files })
+  const start = scaffold(facet || 'type', about); writeFileSync(files[0], start.html)
+  writeFileSync(files[1], JSON.stringify({ name: '', facet, claim: '', effect: '', fails: '', knobs: start.knobs, ...(flags.from ? { from: flags.from } : { basis: '' }), note: '', demo: path.basename(files[0]) }, null, 2) + '\n')
+  print(`${files[0]}   demo, started for ${start.kind === 'artwork' ? 'a picture beside words' : `a ${start.kind} decision`}: edit the content, the base style and the one <style data-move> block\n${files[1]}   the claim: what it causes, what is seen, where it fails${hint}\nThen: magpie move add ${files[1]}`, { files })
 }
-
-const TEMPLATE = `<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Name of the move</title>
-<!-- Invent the content: a neutral subject, no brand, nothing from the source. Keep the page under about 900px tall. -->
-<style>
-  /* The generic version: what a competent page does by default. It has to stand on its own. */
-  * { box-sizing: border-box; margin: 0 }
-  body { font: 17px/1.5 Inter, "Helvetica Neue", Arial, sans-serif; color: #1d1f1e; background: #fff }
-  main { max-width: 1120px; margin: 0 auto; padding: 72px 32px }
-  h1 { font-size: 40px; line-height: 1.2; font-weight: 700 }
-  .intro p { margin-top: 16px; max-width: 34em; color: #555 }
-  .items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin: 48px 0 0; padding: 0; list-style: none }
-  .items h2 { font-size: 19px; line-height: 1.35; font-weight: 600 }
-  .items p { color: #555 }
-  @media (max-width: 640px) { main { padding: 40px 20px } h1 { font-size: 30px } .items { grid-template-columns: 1fr } }
-</style>
-<style data-move>
-  /* The whole move, and nothing else. Values that carry the decision are knobs on :root. */
-  :root { --lead: 1.02 }
-  h1 { line-height: var(--lead) }
-</style>
-<body>
-<main>
-  <section class="intro">
-    <h1>A heading long enough to wrap on to a second line at this size</h1>
-    <p>One or two sentences of ordinary explanation, about as long as real ones are.</p>
-  </section>
-  <ul class="items">
-    <li><h2>First thing</h2><p>A short line about it.</p></li>
-    <li><h2>Second thing</h2><p>A short line about it.</p></li>
-    <li><h2>Third thing</h2><p>A short line about it.</p></li>
-  </ul>
-</main>
-</body>
-</html>
-`
