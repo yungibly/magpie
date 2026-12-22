@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Made-up tiles in mixed sizes, one with a panel inside, one with a picture running out</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0 }
+  body { font: 16px/1.5 sans-serif; color: #20262e; background: #fff }
+  section { padding: 80px 0 }
+  h1 { font-size: 72px; line-height: 1.05; font-weight: 400; text-align: center }
+  .grid { width: 1200px; margin: 64px auto 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px }
+  .tile { position: relative; overflow: hidden; border-radius: 20px; background: #eef1ec }
+  .tall { grid-row: span 2 }
+  .tile h2 { font-size: 17px; line-height: 24px; font-weight: 600; padding: 0 24px }
+  .tile p { padding: 0 24px 20px }
+  .art { height: 140px }
+  .tall .art { height: 444px; padding: 24px }
+  .panel { height: 380px; border-radius: 32px; background: #1c2a20 }
+  .run .art div { width: 460px; height: 100px; margin: 24px 0 0 -30px; background: repeating-linear-gradient(90deg, #d8462b 0 40px, #f2b544 40px 80px) }
+</style>
+<section data-ref-root>
+  <h1>Seeds for small gardens</h1>
+  <div class="grid">
+    <div class="tile tall"><div class="art"><div class="panel"></div></div><h2>Keep</h2><p>A tin that stays dry on the shelf.</p></div>
+    <div class="tile"><div class="art"></div><h2>Sow</h2><p>One line on when to start.</p></div>
+    <div class="tile"><div class="art"></div><h2>Water</h2><p>One line on how much.</p></div>
+    <div class="tile run"><div class="art"><div></div></div><h2>Pick</h2><p>One line on what is ready.</p></div>
+    <div class="tile"><div class="art"></div><h2>Share</h2><p>One line on seed swaps.</p></div>
+  </div>
+</section>
+</html>

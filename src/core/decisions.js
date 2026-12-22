@@ -9,7 +9,7 @@ const PROPS = {
   display: 'block', position: 'static', 'flex-direction': 'row', 'justify-content': 'normal', 'align-items': 'normal', 'align-content': 'normal', 'text-align': 'start',
   'grid-template-columns': 'none', 'grid-column-start': 'auto', 'grid-column-end': 'auto', 'grid-row-start': 'auto', 'grid-row-end': 'auto', 'row-gap': 'normal', 'column-gap': 'normal',
   'margin-top': '0px', 'margin-right': '0px', 'margin-bottom': '0px', 'margin-left': '0px', 'padding-top': '0px', 'padding-right': '0px', 'padding-bottom': '0px', 'padding-left': '0px',
-  'max-width': 'none', transform: 'none', translate: 'none', rotate: 'none', scale: 'none', 'z-index': 'auto', 'overflow-x': 'visible', 'pointer-events': 'auto',
+  'max-width': 'none', isolation: 'auto', transform: 'none', translate: 'none', rotate: 'none', scale: 'none', 'z-index': 'auto', 'overflow-x': 'visible', 'pointer-events': 'auto',
   'font-family': '', 'font-size': '', 'font-weight': '', 'line-height': 'normal', 'letter-spacing': 'normal', 'text-transform': 'none', 'font-style': 'normal', 'text-wrap-style': 'auto',
   'font-variant-numeric': 'normal', 'font-feature-settings': 'normal', color: '', 'text-decoration-line': 'none', 'text-underline-offset': 'auto', 'text-decoration-thickness': 'auto', 'text-decoration-color': '', 'text-decoration-style': 'solid',
   'text-indent': '0px', 'hanging-punctuation': 'none', '-webkit-text-fill-color': '', 'background-clip': 'border-box', 'text-shadow': 'none', 'white-space-collapse': 'collapse', 'text-wrap-mode': 'wrap',
@@ -68,7 +68,11 @@ export async function survey(page, handle, { limit = 4000 } = {}) {
     let bg = [255, 255, 255, 1]; for (let e = root; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3] > 0.5) { bg = c; break } }
     // Is Inter installed or loaded here? If not, the generic face is whatever the system offers, and we should say so.
     const wide = f => { g.font = `40px ${f}`; return g.measureText('Generic Rag 0129').width }, inter = ['monospace', 'serif'].every(f => wide(`Inter, ${f}`) !== wide(f))
-    return { inter, root: { w: Math.round(rr.width), h: Math.round(rr.height), y: Math.round(rr.top + scrollY), bg }, vw: innerWidth, vh: innerHeight, els, runs, fonts, skipped }
+    // Weight numbers do not travel between fonts, so measure how thick a stem each one draws: the l, across its middle, in em.
+    const ink = document.createElement('canvas'); ink.width = 160; ink.height = 24; const ig = ink.getContext('2d', { willReadFrequently: true }), stem = font => { ig.clearRect(0, 0, 160, 24); ig.font = font; ig.fillText('l', 40, 92); const d = ig.getImageData(0, 0, 160, 24).data; let sum = 0; for (let i = 3; i < d.length; i += 4) sum += d[i]; return sum / 255 / 24 / 200 }
+    const stems = {}; for (const r of runs) { const s = els[r.el].s, k = `${s['font-family']}|${s['font-weight']}`; stems[k] ??= stem(`${s['font-weight']} 200px ${s['font-family']}`) }
+    const plain = []; for (let w = 100; w <= 900; w += 50) plain.push([w, stem(`${w} 200px Inter, system-ui, sans-serif`)])
+    return { inter, stems, plain, root: { w: Math.round(rr.width), h: Math.round(rr.height), y: Math.round(rr.top + scrollY), bg }, vw: innerWidth, vh: innerHeight, els, runs, fonts, skipped }
   }, [sel(handle), ATTR, PROPS, COLOURS, limit])
 }
 
@@ -78,6 +82,10 @@ export function lab([r, g, b]) {
   [r, g, b] = [lin(r), lin(g), lin(b)]
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
   return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s]
+}
+export function unlab([L, a, b]) {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s].map(v => Math.max(0, Math.min(255, 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.max(0, v) ** (1 / 2.4) - 0.055))))
 }
 export const light = c => lab(c)[0]
 export const chroma = c => { const [, a, b] = lab(c); return Math.hypot(a, b) }
@@ -91,7 +99,7 @@ const INLINE = /^(inline|contents)/
 const mode = pairs => { const m = new Map(); for (const [k, w] of pairs) m.set(k, (m.get(k) || 0) + w); return [...m].sort((a, b) => b[1] - a[1])[0]?.[0] }
 
 /** Turns raw facts into something a rule can ask questions of. With a shot of the section, colours behind things are seen rather than worked out. */
-export function read(facts, shot) {
+export function read(facts, shot, { kind } = {}) {
   const F = { ...facts }, { els } = F
   for (const e of els) { e.kids = []; e.get = p => e.s[p] ?? PROPS[p]; e.parent = els[e.p] || null; if (e.parent) e.parent.kids.push(e) }
   F.top = els[0]
@@ -122,6 +130,10 @@ export function read(facts, shot) {
     for (let v = Math.max(0, top | 0); v < Math.min(shot.height, top + line); v++) for (let u = Math.max(0, x | 0); u < Math.min(shot.width, x + Math.min(w, 160)); u++) { const i = (v * shot.width + u) * 3, c = [shot.px[i], shot.px[i + 1], shot.px[i + 2], 1], d = delta(c, back); if (d > far) { far = d; best = c } }
     return hex(best && delta(best, over(css, back)) > 0.08 ? best : css)
   }
+  /** The average colour of the ground: everything that is not text or picture. */
+  F.mean = () => { if (!shot) return null; const skip = [...F.blocks.map(b => b.r), ...els.filter(e => e.media || e.kind === 'button').map(e => e.r)], sum = [0, 0, 0]; let n = 0
+    for (let v = 4; v < shot.height; v += 16) for (let u = 4; u < shot.width; u += 16) { if (skip.some(([x, y, w, h]) => u >= x && u <= x + w && v >= y && v <= y + h)) continue; const i = (v * shot.width + u) * 3; for (let k = 0; k < 3; k++) sum[k] += shot.px[i + k]; n++ }
+    return n ? sum.map(s => s / n).concat(1) : null }
   F.dark = e => light(F.behind(e)) < 0.5
   const line = (e, k) => px(e.get(`border-${k}-width`)) > 0 && (e.s[`border-${k}-color`]?.[3] ?? 0) > 0.02
   F.sides = e => ['top', 'right', 'bottom', 'left'].filter(k => line(e, k))
@@ -135,6 +147,17 @@ export function read(facts, shot) {
     const inside = F.under(e); if (inside.length < 6) continue
     if ((e.aria || e.role === 'img' || e.inert || (e.get('pointer-events') === 'none' && e.parent?.get('pointer-events') !== 'none')) && !inside.some(k => /^h[1-3]$/.test(k.tag))) e.art = e.artRoot = true
   }
+  /** Sets of siblings that repeat: cards in a grid, items in a row. */
+  F.sets = els.filter(e => !e.art && F.seen(e)).map(e => ({ el: e, items: e.kids.filter(F.flow).filter(k => k.r[2] > 40 && k.r[3] > 16) })).filter(s => s.items.length > 1)
+  F.beside = (a, b) => Math.min(a.r[1] + a.r[3], b.r[1] + b.r[3]) - Math.max(a.r[1], b.r[1]) > 0.4 * Math.min(a.r[3], b.r[3]) && (a.r[0] + a.r[2] <= b.r[0] + 2 || b.r[0] + b.r[2] <= a.r[0] + 2)
+
+  /** Where something sits in the order of painting, as the browser works it out: one step per stacking context around it. */
+  const context = e => e.get('z-index') !== 'auto' && (e.get('position') !== 'static' || /flex|grid/.test(e.parent?.get('display'))) || /fixed|sticky/.test(e.get('position')) || +e.get('opacity') < 1 || e.get('isolation') === 'isolate' || ['transform', 'translate', 'scale', 'rotate', 'filter', 'backdrop-filter', 'mask-image'].some(p => e.get(p) !== 'none') || e.get('mix-blend-mode') !== 'normal'
+  const depth = e => { if (e._z) return e._z; const line = [...F.up(e)].reverse().concat(e), out = []; let own = null
+    for (const q of line) { if (q === F.top) continue; if (context(q)) { out.push([parseInt(q.get('z-index')) || 0, 1, q.i]); own = null } else if (q.get('position') !== 'static') own = q.i }
+    return (e._z = [...out, own === null ? [0, 0, e.i] : [0, 1, own], [0, 0, e.i]]) }
+  F.above = (a, b) => { const p = depth(a), q = depth(b); for (let i = 0; i < Math.min(p.length, q.length); i++) for (let k = 0; k < 3; k++) if (p[i][k] !== q[i][k]) return p[i][k] > q[i][k]; return p.length > q.length }
+
   const button = e => (/^(button|summary)$/.test(e.tag) || e.href || e.role === 'button') && F.boxed(e) && e.r[3] >= 20 && e.r[3] <= 80 && e.r[2] <= 420
   for (const e of els) if (F.seen(e) && !e.art && button(e)) e.kind = 'button'
 
@@ -157,32 +180,42 @@ export function read(facts, shot) {
   })
   const text = F.blocks.filter(b => !b.art)
   F.body = mode(text.filter(b => b.size >= 13 && b.size <= 20 && b.n > 24).map(b => [b.size, b.n])) || mode(text.filter(b => b.size >= 13 && b.size <= 20).map(b => [b.size, b.n])) || 16
-  const big = Math.max(0, ...text.filter(b => !b.inButton && b.n < 260).map(b => b.size))
+  // The same words set twice in the same place are one text in two layers.
+  const long = text.filter(b => b.n >= 12 && !b.inButton), hit = (a, b) => Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]))
+  F.twins = []
+  for (const b of long) for (const a of long) { if (a === b || a.twin || b.twin || a.text !== b.text || hit(a.r, b.r) < 0.6 * a.r[2] * a.r[3]) continue; const [over, under] = F.above(a.o, b.o) ? [a, b] : [b, a]; under.twin = over; over.pair = under; F.twins.push({ over, under }) }
+  // What a text is depends on what is around it, not on its tag: the same style once in each of several neighbours is the title of repeated things.
+  const holder = new Map(); for (const s of F.sets) if (s.items.length > 1) for (const b of text) { const i = s.items.find(i => F.isIn(b.el, i)); if (i) holder.set(b, [...(holder.get(b) || []), { s, i }]) }
+  const alike = (a, b) => a.size === b.size && a.weight === b.weight && a.family === b.family
+  for (const b of text) b.repeated = !b.twin && !b.pair && (holder.get(b) || []).some(({ s, i }) => { const others = s.items.filter(k => k !== i && text.some(q => alike(q, b) && Math.abs(q.n - b.n) < 60 && F.isIn(q.el, k))).length; return others >= 2 || others === 1 && s.items.length === 2 })
+  const sizes = list => Math.max(0, ...list.filter(b => !b.inButton && b.n < 260).map(b => b.size)), big = sizes(text.filter(b => !b.repeated)) || sizes(text)
   for (const b of text) {
     const digits = (b.text.match(/[\d.,%$€£+]/g) || []).length / b.text.replace(/\s/g, '').length, tag = +(b.el.tag.match(/^h([1-6])$/)?.[1] || 0)
     b.role = b.inButton ? 'button' : b.size >= F.body * 1.4 && digits > 0.5 && b.n < 16 ? 'figure'
       : !tag && b.n > 40 && b.size > F.body * 1.05 && b.size < big * 0.6 ? 'lede'
-      : b.size > Math.max(F.body * 1.25, 20) && b.n < 260 ? (b.size >= big * 0.92 ? 'headline' : 'heading')
-      : tag && tag <= 2 && b.n < 200 ? 'headline' : tag || b.weight >= 550 && b.n < 60 && b.size >= F.body * 0.95 ? 'title'
+      : b.size > Math.max(F.body * 1.25, 20) && b.n < 260 ? (b.size >= big * 0.92 && !b.repeated ? 'headline' : 'heading')
+      : tag && tag <= 2 && b.n < 200 && !b.repeated && b.size >= big * 0.7 ? 'headline' : tag && (b.size >= F.body || !b.caps) || b.weight >= 550 && b.n < 60 && b.size >= F.body * 0.95 ? 'title'
       : b.caps && b.n < 40 || b.size < F.body && b.n < 32 && b.lines === 1 ? 'label' : b.size < F.body * 0.95 ? 'caption' : b.lines > 1 || b.n > 60 ? 'body' : 'line'
   }
   F.text = (...roles) => text.filter(b => roles.includes(b.role))
-  F.hero = text.some(b => b.el.tag === 'h1') || F.root.y < 200 && F.root.h > 400 && big >= 40
+  const list = F.sets.some(s => s.items.length > 2 && s.items.every(i => i.r[3] > 60 && text.some(b => F.isIn(b.el, i))))
+  F.hero = kind ? kind === 'hero' : big >= 40 && !list && (text.some(b => b.el.tag === 'h1') || F.root.y < 200 && F.root.h > 400)
 
+  // The cards of a section are the outermost boxes that repeat. A box around them all is a panel; boxes inside one are its content.
+  const has = e => F.under(e).some(k => k.media || k.tag === 'svg') || F.runs.some(r => F.isIn(els[r.el], e)), large = (e, [, , w, h] = e.r) => w >= 120 && h >= 72
+  const same = (a, b) => Math.abs(a.r[2] / b.r[2] - 1) < 0.25 || Math.abs(a.r[3] / b.r[3] - 1) < 0.25
+  const repeats = e => { let q = e; while (q.parent && q.parent !== F.top && q.parent.kids.filter(F.flow).length === 1) q = q.parent; return !!q.parent?.kids.some(k => k !== q && F.flow(k) && [k, ...F.under(k)].some(x => F.boxed(x) && large(x) && !x.art && same(x, e))) }
   for (const e of els) {
     if (e.art && !e.artRoot || !F.seen(e) || e.kind) continue
-    const [, , w, h] = e.r
+    const [, , w, h] = e.r, held = [...F.up(e)].some(q => /card|inset/.test(q.kind || ''))
     if (e.media || e.artRoot || e.tag === 'svg' || /^(img|video|canvas|iframe|picture)$/.test(e.tag)) e.kind = Math.max(w, h) <= 56 ? 'icon' : 'media'
     else if (/^(input|textarea|select)$/.test(e.tag) && F.boxed(e)) e.kind = 'field'
     else if (e !== F.top && F.boxed(e)) {
-      if (h <= 44 && w <= 260 && F.runs.some(r => F.isIn(els[r.el], e)) ) e.kind = 'chip'
-      else if (w >= 120 && h >= 72 && F.area(e) < F.root.w * F.root.h * 0.8 && w < F.vw * 0.97) e.kind = F.under(e).some(k => k.media || k.tag === 'svg' || F.runs.some(r => r.el === k.i)) || F.runs.some(r => r.el === e.i) ? 'card' : 'panel'
+      if (h <= 44 && w <= 260 && F.runs.some(r => F.isIn(els[r.el], e))) e.kind = 'chip'
+      else if (large(e) && F.area(e) < F.root.w * F.root.h * 0.8 && w < F.vw * 0.97) e.kind = held ? 'inset' : !has(e) ? 'panel' : repeats(e) || F.under(e).filter(k => F.boxed(k) && large(k) && repeats(k)).length < 2 ? 'card' : 'panel'
     }
   }
   F.kind = (...k) => els.filter(e => k.includes(e.kind))
-  /** Sets of siblings that repeat: cards in a grid, items in a row. */
-  F.sets = els.filter(e => !e.art && F.seen(e)).map(e => ({ el: e, items: e.kids.filter(F.flow).filter(k => k.r[2] > 40 && k.r[3] > 16) })).filter(s => s.items.length > 1)
-  F.beside = (a, b) => Math.min(a.r[1] + a.r[3], b.r[1] + b.r[3]) - Math.max(a.r[1], b.r[1]) > 0.4 * Math.min(a.r[3], b.r[3]) && (a.r[0] + a.r[2] <= b.r[0] + 2 || b.r[0] + b.r[2] <= a.r[0] + 2)
   return F
 }
 
@@ -192,6 +225,7 @@ export function label(e) {
   return e.tag + (e.id && /^[a-zA-Z][\w-]*$/.test(e.id) ? '#' + e.id : c.length ? '.' + c.join('.') : '')
 }
 
+const plainTargets = list => list.filter(t => t.el.h).map(t => ({ h: t.el.h, ...(t.pseudo && { pseudo: t.pseudo }), ...(t.soft && { soft: true }), ...(t.like && { like: t.like.h }), css: t.css }))
 /** Runs every rule and normalises what comes back. Targets: [{h, pseudo?, css:{prop:value}}]. */
 export function decide(facts, rules, { facets } = {}) {
   const F = facts.top ? facts : read(facts), out = [], failed = [], keys = new Map()
@@ -199,10 +233,12 @@ export function decide(facts, rules, { facets } = {}) {
     if (facets && !facets.includes(rule.facet)) continue
     let found; try { found = rule.find(F) } catch (e) { failed.push({ rule: rule.id, error: e.message }); continue }
     for (const d of [found].flat().filter(Boolean)) {
-      const targets = d.targets.filter(t => t.el.h && Object.keys(t.css).length); if (!targets.length) continue
+      const targets = d.targets.filter(t => t.el.h && Object.keys(t.css).length); if (!targets.length && !d.places) continue
       const names = [...new Set(d.of.map(e => label(e)))], base = rule.id + (d.key ? ':' + d.key : ''), n = (keys.get(base) || 0) + 1; keys.set(base, n)
       out.push({ key: n > 1 ? `${base}#${n}` : base, facet: d.facet || rule.facet, title: d.title, why: rule.why, count: d.of.length, selector: names.slice(0, 3).join(', ') + (names.length > 3 ? `, +${names.length - 3}` : ''),
-        of: d.of.map(e => e.h), probe: d.of.map(e => (F.blocks.find(b => b.el === e)?.o || e).h), props: d.props, targets: targets.map(t => ({ h: t.el.h, ...(t.pseudo && { pseudo: t.pseudo }), css: t.css })), ...(d.hold && { hold: d.hold }), ...(d.whole && { whole: true }) })
+        of: d.of.map(e => e.h), probe: d.of.map(e => (F.blocks.find(b => b.el === e)?.o || e).h), props: d.props, targets: plainTargets(targets), ...(d.hold && { hold: d.hold }), ...(d.whole && { whole: true }), ...(d.strong && { strong: true }),
+        ...(d.places && { places: d.places }), ...(d.keep && { keep: d.keep.map(e => e.h) }), ...(d.crops && { crops: d.crops }), ...(d.about && { about: d.about.map(e => e.h) }), ...(d.withs && { withs: Object.fromEntries(Object.entries(d.withs).map(([k, v]) => [k, plainTargets(v)])) }),
+        ...(d.instead && { instead: { ...d.instead, ...(d.instead.of && { of: d.instead.of.map(e => e.h) }), targets: plainTargets(d.instead.targets) } }), ...(d.rival && { rival: { ...d.rival, targets: plainTargets(d.rival.targets) } }) })
     }
   }
   return { decisions: out, failed }

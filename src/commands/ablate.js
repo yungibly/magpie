@@ -1,4 +1,4 @@
-import { writeFileSync, existsSync, rmSync } from 'node:fs'
+import { writeFileSync, readFileSync, existsSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { ablate, cssOf, NOOP } from '../core/ablate.js'
 import { RULES } from '../core/bland.js'
@@ -6,7 +6,9 @@ import { pairSheet, cut, frame } from '../core/pairs.js'
 import { privateBrowser } from '../core/browser.js'
 import { openCss, cascade } from '../core/css.js'
 import { resolve, sel, tagAll } from '../core/handles.js'
-import { shootElement, freeze, thaw } from '../core/page.js'
+import { arrive } from '../core/arrive.js'
+import { lab, unlab } from '../core/decisions.js'
+import { HELPERS, compile, parseTries } from '../core/tries.js'
 import { revealed, live as runPage } from '../core/scroll.js'
 import { serve, ORIGIN } from '../core/render.js'
 import { LIB_SOURCE } from '../core/distil-page.js'
@@ -16,8 +18,9 @@ import { UserError, clip, slug, sleep, table } from '../core/util.js'
 const FACETS = ['type', 'colour', 'space', 'composition', 'surface', 'motion', 'detail']
 
 export default {
-  name: 'ablate', group: 'study', summary: 'Undo a design one decision at a time to see which few carry it',
+  name: 'ablate', group: 'study', summary: 'Undo a design one decision at a time to see which few carry it, or test your own idea of why it works',
   usage: `magpie ablate <handle|selector|ref> [--as name] [--facet type,colour,…] [--max 12] [--width 1440]
+magpie ablate <handle|selector|ref> --try 'name: .selector { css }'   [--try …] [--try-file ideas.css]
 
 Each decision found in the section is swapped for what a generic page would do, re-rendered and compared.
   on a handle   works on the open page and puts it back; creates or updates the reference named by --as
@@ -26,8 +29,15 @@ Each decision found in the section is swapped for what a generic page would do, 
 reach  how much changes at a glance when only this decision is undone. It is not a measure of quality.
 alone  how much the decision does by itself, added to a version where everything else is generic.
 --max  how many decisions to show as pairs and measure alone. --facet limits the search (${FACETS.filter(f => f !== 'motion').join(', ')}).
+
+--try  tests your own idea. Write the version without the thing you think matters, and it is measured and judged like the rest:
+         --try 'quiet cards: .card { box-shadow: none } .card h3 { color: #888 }'
+       Selectors are looked up inside the section. Handles work too: e12 { … } or e12 img { … }.
+       What plain CSS makes awkward:
+${Object.entries(HELPERS).map(([k, v]) => `         ${`{ ${k === 'recolour' ? 'recolour: #a > #b' : k} }`.padEnd(24)}${v}`).join('\n')}
+       --try-file reads several ideas from a file, one after another in the same form. After a first run, ideas take a second or two.
 Then judge the pairs blind: magpie judge <ref>`,
-  flags: {},
+  flags: { multi: ['try'] },
   async run(ctx) {
     const { args: [target], flags, store } = ctx
     if (!target) throw new UserError('Which section? Pass a handle such as s3 (see "magpie look"), or the name of a reference.')
@@ -35,42 +45,50 @@ Then judge the pairs blind: magpie judge <ref>`,
     if (facets?.some(f => !FACETS.includes(f))) throw new UserError(`--facet takes any of: ${FACETS.filter(f => f !== 'motion').join(', ')}.`)
     if (facets?.every(f => f === 'motion')) throw new UserError('Ablation compares still pictures, so it says nothing about motion. Use: magpie motion <handle>')
     if (!(top >= 1 && top <= 60)) throw new UserError('--max takes 1 to 60.')
+    if (flags['try-file'] && !existsSync(flags['try-file'])) throw new UserError(`There is no file ${flags['try-file']}.`)
+    const ideas = [...(flags.try || []), ...(flags['try-file'] ? [readFileSync(flags['try-file'], 'utf8')] : [])].flatMap(parseTries), twice = ideas.find((t, i) => ideas.some((u, k) => k < i && u.name === t.name)); if (twice) throw new UserError(`Two ideas are called "${twice.name}". Give each its own name.`)
     const known = store.list('refs').includes(target) && store.ref(target), file = known && [known.clean, known.draft].filter(Boolean).find(f => existsSync(path.join(store.home, 'refs', target, f)))
     if (known && !file) throw new UserError(`${target} has no clean.html or draft.html yet. Ablate the live section instead: magpie ablate ${known.handle || '<handle>'} --as ${target}`)
-    return known ? local(ctx, known, file, { facets, top, width: width || 1440 }) : live(ctx, target, { facets, top, width })
+    return known ? local(ctx, known, file, { facets, top, width: width || 1440, ideas }) : live(ctx, target, { facets, top, width, ideas })
   },
 }
 
+/**
+ * What to run. With ideas given and an earlier run of the same thing to compare with, only the ideas are measured.
+ * Otherwise everything is, along with the ideas kept from before, so that they stay comparable.
+ */
+function plan(ref, { ideas, facets, source, width, since = 0 }) {
+  const a = ref?.ablation, stock = (ref?.decisions || []).filter(d => d.origin !== 'agent'), quick = ideas.length > 0 && !facets && stock.length > 0 && a?.source === source && a.width === width && Date.parse(a.at) > since
+  const stored = quick || facets ? [] : (ref?.decisions || []).filter(d => d.source && !ideas.some(t => `try:${t.name}` === d.key)).flatMap(d => parseTries(d.source).map(t => ({ ...t, stored: true })))
+  return { quick, tries: [...ideas, ...stored], known: quick ? new Set(stock.map(d => d.key)) : undefined }
+}
+const colours = { lab, unlab }
+
 async function live(ctx, target, opts) {
-  const { store, flags } = ctx, { session, page, width, height, changed } = await visit(ctx, { width: opts.width || undefined })
-  const usual = session.viewport, mount = () => runPage(page, () => sleep(1500)) // sites mount other parts at another width, and those animate in
-  if (changed) await mount()
-  const handle = await resolve(page, target), name = slug(flags.as || `${session.name}-${handle}`); await freeze(page)
-  await shootElement(page, sel(handle)) // lets scroll reveals arrive before anything is measured
-  await tagAll(page, sel(handle))
-  let found
-  let r
+  const { store, flags } = ctx, { session, page, width, height, changed, leave } = await visit(ctx, { width: opts.width || undefined })
+  if (changed) await runPage(page, () => sleep(1500)) // sites mount other parts at another width, and those animate in
+  let handle, name, sec, come, found, r, p, tries
   try {
-    r = await revealed(page, () => ablate(page, handle, { rules: RULES, ...opts, view: { width, height, scroll: session.scroll, axis: session.axis } }))
+    handle = await resolve(page, target); name = slug(flags.as || `${session.name}-${handle}`); sec = session.sections?.find(s => s.handle === handle)
+    come = await arrive(page, handle, { session, store }); await tagAll(page, sel(handle))
+    p = plan(store.read('refs', name, 'ref.json'), { ...opts, source: 'live', width }); tries = p.tries.length ? compile(page, sel(handle), p.tries, colours) : null
+    r = await revealed(page, () => ablate(page, handle, { rules: RULES, ...opts, tries, known: p.known, kind: sec?.kind, view: { width, height, scroll: session.scroll, axis: session.axis } }))
     if (r.kept.length) { const css = await openCss(page); try { found = await trace(css, sel(handle), r.kept) } finally { await css.close() } }
-  } finally {
-    // Our width ends with our connection. Left to itself the page would change back while held still, with the parts it mounts then stuck invisible.
-    if (width !== usual.width) { await thaw(page); await page.setViewportSize(usual); await mount(); await freeze(page) }
-  }
-  const sec = session.sections?.find(s => s.handle === handle)
-  const make = () => ({ name, url: session.url, title: sec?.label || session.title, handle, takenAt: new Date().toISOString(), widths: [width], shots: {}, palette: [], type: [], omitted: [], draft: null, clean: null, check: null, decisions: [], behaviour: {} })
-  return finish(ctx, r, { ...opts, name, make, width, source: 'live', found, heading: `${session.name} ${handle}${sec?.label ? `, ${clip(sec.label, 60)}` : ''}` })
+  } finally { await leave() }
+  const make = () => ({ name, url: session.url, title: sec?.label || session.title, handle, session: session.name, takenAt: new Date().toISOString(), widths: [width], shots: {}, palette: [], type: [], omitted: [], draft: null, clean: null, check: null, decisions: [], behaviour: {} })
+  return finish(ctx, r, { ...opts, ...p, name, make, width, target: flags.as ? `${handle} --as ${name}` : handle, source: 'live', found, notes: [...(come?.text || []), ...(tries?.notes || [])], heading: `${session.name} ${handle}${sec?.label ? `, ${clip(sec.label, 60)}` : ''}` })
 }
 
 async function local(ctx, ref, file, opts) {
-  const dir = path.join(ctx.store.home, 'refs', ref.name), browser = await privateBrowser()
+  const dir = path.join(ctx.store.home, 'refs', ref.name), browser = await privateBrowser(), sec = ctx.store.list('sessions').includes(ref.session) && ctx.store.read('sessions', ref.session, 'session.json')?.sections?.find(s => s.handle === ref.handle)
   try {
     const page = await browser.newPage({ viewport: { width: opts.width, height: 900 } }); await serve(page, dir)
     await page.goto(ORIGIN + file, { waitUntil: 'load' }); await page.evaluate(`window.__mpLib = ${LIB_SOURCE}`); await page.evaluate(() => document.fonts.ready.then(() => { window.__mpLib.rest(document) }))
     const root = await page.$('[data-ref-root]') ? '[data-ref-root]' : 'body', handle = await resolve(page, root); await tagAll(page, sel(handle))
-    const r = await ablate(page, handle, { rules: RULES, ...opts, view: { width: opts.width, height: 900 } })
+    const p = plan(ref, { ...opts, source: file, since: statSync(path.join(dir, file)).mtimeMs }), tries = p.tries.length ? compile(page, sel(handle), p.tries, colours) : null
+    const r = await ablate(page, handle, { rules: RULES, ...opts, tries, known: p.known, kind: sec?.kind, view: { width: opts.width, height: 900 } })
     const css = await openCss(page), found = await trace(css, sel(handle), r.kept, file)
-    return await finish(ctx, r, { ...opts, name: ref.name, source: file, found, heading: `${ref.name}, from ${file}` })
+    return await finish(ctx, r, { ...opts, ...p, name: ref.name, target: ref.name, source: file, found, notes: tries?.notes || [], heading: `${ref.name}, from ${file}` })
   } finally { await browser.close() }
 }
 
@@ -101,61 +119,80 @@ async function declared(matched, handles, wants) {
   return null
 }
 
+const PAPER = [212, 212, 216] // the sheet's own grey, so that a section that ends sooner is seen to end
 const pc = x => (x * 100).toFixed(1)
 const measured = m => m && { score: +m.score.toFixed(5), changed: +m.changed.toFixed(5), distance: +m.distance.toFixed(5), structure: +m.structure.toFixed(4) }
 
-async function finish(ctx, r, { name, make, width, source, found, heading, top, facets }) {
-  const { store } = ctx, dir = store.dir('refs', name, 'ablate')
-  if (!r.kept.length) return ctx.print(`${heading}: tried ${r.idle.length + r.broken.length} decisions and none made a visible difference. Either the section is close to a generic page already, or what matters is drawn in pictures or canvas.`, { name, decisions: [] })
-  const old = store.read('refs', name, 'ref.json')?.decisions || []; let next = old.reduce((n, d) => Math.max(n, +d.id.slice(1) || 0), 0)
-  if (!facets) rmSync(dir, { recursive: true, force: true }); store.dir('refs', name, 'ablate')
-  const blank = r.F.behind(r.F.top), texts = new Map(r.F.blocks.flatMap(b => [...b.runs.map(q => [r.index.get(q.o.h), { size: b.size, box: q.r.map(Math.round) }]), [r.index.get(b.el.h), { size: b.size, box: b.r.map(Math.round) }]])), pairs = [], decisions = []
-  for (const [i, d] of r.kept.entries()) {
+const values = d => JSON.stringify([d.source || '', ...d.props.map(p => [p.from, p.to])])
+
+async function finish(ctx, r, { name, make, width, source, found, heading, top, facets, quick, notes, target }) {
+  const { store } = ctx, dir = store.dir('refs', name, 'ablate'), nothing = r.kept.filter(d => d.none), kept = r.kept.filter(d => !d.none)
+  const said = [...notes, ...nothing.map(d => { const same = d.props.length && d.props.every(p => p.from === p.to); return `"${d.title}": matches ${d.count}, but nothing you could see changes${same ? `, because ${d.props.map(p => p.prop).join(', ')} already ${d.props.length > 1 ? 'have those values' : 'has that value'}` : ''}.` })]
+  if (!kept.length) return ctx.print([`${heading}: ${quick ? 'none of your ideas changed anything you could see.' : `tried ${r.idle.length + r.broken.length + nothing.length} decisions and none made a visible difference. Either the section is close to a generic page already, or what matters is drawn in pictures or canvas.`}`, ...said].join('\n'), { name, decisions: [], notes: said })
+  const before = store.read('refs', name, 'ref.json')?.decisions || []; let next = before.reduce((n, d) => Math.max(n, +d.id.slice(1) || 0), 0)
+  if (!facets && !quick) rmSync(dir, { recursive: true, force: true }); store.dir('refs', name, 'ablate')
+  const blank = r.F.behind(r.F.top), texts = new Map(r.F.blocks.flatMap(b => { const room = [b.el, ...r.F.up(b.el)].find(e => e !== r.F.top && e.r[3] < 90 && (e.kind === 'button' || r.F.boxed(e)))?.r, t = box => ({ size: b.size, box: box.map(Math.round), ...(room && { room: room.map(Math.round) }) }); return [...b.runs.map(q => [r.index.get(q.o.h), t(q.r)]), [r.index.get(b.el.h), t(b.r)]] })), pairs = [], decisions = [], spots = l => (l || []).map(h => r.index.get(h)).filter(x => x !== undefined)
+  for (const d of kept) {
     // The same decision keeps its id across runs, and its verdict as long as its values have not changed.
-    const was = old.find(o => o.key === d.key), id = was?.id || `d${++next}`, code = found?.get(d), save = {}
-    if (i < top) {
-      const targets = d.targets.map(t => r.index.get(t.h)).filter(x => x !== undefined), at = frame(r.base, d.shot, d.m, { hold: d.hold, whole: d.whole, targets, texts })
-      const left = await cut(r.base, at.a, blank), right = await cut(d.shot, at.b, blank); for (const [k, buf] of [['with', left], ['without', right]]) writeFileSync(path.join(dir, `${id}-${k}.png`), buf), save[k] = `ablate/${id}-${k}.png`
-      pairs.push({ pics: [left, right], label: `${id}  ${d.title}`, tags: ['as designed', 'generic'], need: at.scale }); save.scale = at.scale
+    const was = before.find(o => o.key === d.key), id = was?.id || `d${++next}`, code = found?.get(d), save = {}, vs = d.against
+    if (d.shot) {
+      const at = frame(r.base, d.shot, d.m, { hold: d.hold, whole: d.whole, targets: spots([...d.targets, ...(d.places || []).flatMap(p => p.els)].map(t => t.h)), texts, about: spots(d.about), third: vs && { shot: vs.shot, m: vs.m } })
+      const views = [['with', r.base, at.a], ['without', d.shot, at.b], ...(vs ? [['rival', vs.shot, at.c]] : [])], pics = []
+      for (const [k, shot, box] of views) { const buf = await cut(shot, box, d.whole || d.hold ? PAPER : blank); writeFileSync(path.join(dir, `${id}-${k}.png`), buf); save[k] = `ablate/${id}-${k}.png`; pics.push(buf) }
+      pairs.push({ id, pics: pics.slice(0, 2), label: `${id}  ${d.title}`, tags: ['as designed', d.own ? 'your version' : 'generic'], need: at.scale }); save.scale = at.scale
     }
-    const same = was && JSON.stringify(was.props.map(p => [p.from, p.to])) === JSON.stringify(d.props.map(p => [p.from, p.to]))
-    decisions.push({ id, key: d.key, facet: d.facet, title: d.title, selector: d.selector, count: d.count, props: d.props, why: d.why, code: code?.line ? { file: code.file, line: code.line, text: code.text } : null, ...(code && { authored: code.text, rule: clip(code.selector, 120) }),
-      reach: measured(d.m), lift: measured(d.lift), pair: save.with ? { with: save.with, without: save.without, heat: null, scale: +save.scale.toFixed(2) } : null, verdict: same ? was.verdict || null : null, handles: d.of.slice(0, 40), css: cssOf(d.targets).slice(0, 20000) })
+    decisions.push({ id, key: d.key, ...(d.own && { origin: 'agent', source: d.source }), facet: d.facet, title: d.title, selector: d.selector, count: d.count, props: d.props, why: d.why, code: code?.line ? { file: code.file, line: code.line, text: code.text } : null, ...(code && { authored: code.text, rule: clip(code.selector, 120) }),
+      reach: measured(d.m), lift: measured(d.lift), pair: save.with ? { with: save.with, without: save.without, heat: null, scale: +save.scale.toFixed(2) } : null, ...(vs && { rival: { title: vs.title, picture: save.rival, reach: measured(vs.m), css: cssOf(vs.css).slice(0, 20000) } }), ...(d.fault && { fault: d.fault }),
+      verdict: was && values(was) === values(d) ? was.verdict || null : null, handles: d.of.slice(0, 40), css: cssOf(d.css || d.targets).slice(0, 20000) })
   }
-  if (r.bland) {
-    const three = [r.base, r.bland.closed?.shot, r.bland.shot].filter(Boolean), h = Math.min(1400, Math.max(...three.map(s => s.height))), by = r.bland.closed?.by.map(d => decisions[r.kept.indexOf(d)].id).join(' ')
-    pairs.unshift({ pics: await Promise.all(three.map(s => cut(s, { x: 0, y: 0, w: s.width, h }, blank))), label: 'Everything at once', tags: ['as designed', by && `generic, with ${by} put back`, 'every decision generic'].filter(Boolean), need: 0.3 })
+  const idOf = key => (decisions.find(d => d.key === key) || before.find(d => d.key === key))?.id
+  for (const [i, d] of kept.entries()) if (d.shares) decisions[i].shares = d.shares.map(idOf).filter(Boolean)
+  const c = r.bland?.closed, closed = c && !quick && { by: c.by.map(d => idOf(d.key)), share: +c.share.toFixed(3) }, telling = closed?.share >= 0.6
+  if (r.bland && !quick) {
+    const three = [r.base, telling && c.shot, r.bland.shot].filter(Boolean), h = Math.min(1400, Math.max(...three.map(s => s.height)))
+    pairs.unshift({ pics: await Promise.all(three.map(s => cut(s, { x: 0, y: 0, w: s.width, h }, PAPER))), label: 'Everything at once', tags: ['as designed', telling && `generic, with ${closed.by.join(' ')} put back`, 'every decision generic'].filter(Boolean), need: 0.3 })
+    writeFileSync(path.join(dir, 'generic.png'), r.bland.shot.png)
   }
-  if (r.bland) writeFileSync(path.join(dir, 'generic.png'), r.bland.shot.png); writeFileSync(path.join(dir, 'original.png'), r.base.png)
-  const sheets = []; for (let from = 0; from < pairs.length && sheets.length < 3;) { const s = await pairSheet(pairs.slice(from), { maxHeight: 2000 }), file = path.join(dir, `sheet-${sheets.length + 1}.png`); writeFileSync(file, s.buf); from += s.count; sheets.push({ file, upTo: from }) }
+  if (!quick) writeFileSync(path.join(dir, 'original.png'), r.base.png)
+  const sheets = []; for (let from = 0; from < pairs.length && sheets.length < 3;) { const s = await pairSheet(pairs.slice(from), { maxHeight: 2000 }), file = path.join(dir, `${quick ? 'try' : 'sheet'}-${sheets.length + 1}.png`); writeFileSync(file, s.buf); sheets.push({ file, ids: pairs.slice(from, from + s.count).map(p => p.id || 'everything at once') }); from += s.count }
 
   // Other commands write to the same file: read it again now and change only what is ours.
-  const ref = store.read('refs', name, 'ref.json') || make(), fresh = new Set(decisions.map(d => d.key))
-  ref.decisions = facets ? [...decisions, ...(ref.decisions || []).filter(d => !fresh.has(d.key) && !facets.includes(d.facet))] : decisions
-  const unsteady = moves(r.floor)
-  delete ref.judged; ref.ablation = { at: new Date().toISOString(), source, width, height: r.base.height, tried: r.kept.length + r.idle.length + r.broken.length, idle: r.idle.map(d => d.title), broken: r.broken, clash: r.clash.map(d => decisions[r.kept.indexOf(d)].id), noise: { changed: r.floor.changed, score: r.floor.score, unsteady }, generic: r.bland && { file: 'ablate/generic.png', reach: measured(r.bland), closed: r.bland.closed && { by: r.bland.closed.by.map(d => decisions[r.kept.indexOf(d)].id), share: +r.bland.closed.share.toFixed(3) } }, sheets: sheets.map(s => path.relative(store.dir('refs', name), s.file)) }
+  const ref = store.read('refs', name, 'ref.json') || make(), fresh = new Set(decisions.map(d => d.key)), others = (ref.decisions || []).filter(d => !fresh.has(d.key)), unsteady = moves(r.floor)
+  ref.decisions = (quick ? [...others, ...decisions] : facets ? [...decisions, ...others.filter(d => d.origin === 'agent' || !facets.includes(d.facet))] : decisions).sort((a, b) => (b.reach?.score || 0) - (a.reach?.score || 0))
+  if (!quick) {
+    delete ref.judged; ref.ablation = { at: new Date().toISOString(), source, width, height: r.base.height, tried: r.kept.length + r.idle.length + r.broken.length, idle: r.idle.map(d => d.title), broken: r.broken, clash: r.clash.map(d => idOf(d.key)), noise: { changed: r.floor.changed, score: r.floor.score, unsteady }, generic: r.bland && { file: 'ablate/generic.png', reach: measured(r.bland), closed }, sheets: sheets.map(s => path.relative(store.dir('refs', name), s.file)) }
+  }
   store.saveRef(ref)
-  ctx.print(report(r, decisions, ref.ablation, { name, heading, width, top, sheets, lead: r.bland ? 1 : 0, dir, source }), { name, ...ref.ablation, decisions: decisions.map(({ css, ...d }) => d), sheets: sheets.map(s => s.file) })
+  const rank = quick && (d => `${ref.decisions.findIndex(x => x.id === d.id) + 1} of ${ref.decisions.length}`)
+  ctx.print(report(r, decisions, ref, { name, heading, width, sheets, dir, source, quick, rank, said, target, telling }), { name, ...ref.ablation, notes: said, decisions: decisions.map(({ css, rival, ...d }) => ({ ...d, ...(rival && { rival: { title: rival.title, picture: rival.picture } }) })), sheets: sheets.map(s => s.file) })
 }
 /** Has the section moved by itself, by more than half of the smallest change we would list? */
 const moves = floor => floor.score > NOOP / 2 || floor.changed > 0.00005
+const names = (list, n, w) => list.slice(0, n).map(t => clip(t, w)).join('; ') + (list.length > n ? `; +${list.length - n}` : '')
 
-function report(r, decisions, a, { name, heading, width, top, sheets, lead, dir, source }) {
-  const out = [`${heading}, ${width} wide. ${a.tried} decisions tried in ${r.seconds.toFixed(0)}s: ${decisions.length} show, ${r.idle.length} change nothing${r.broken.length ? `, ${r.broken.length} left out because the generic version broke the layout` : ''}.${moves(r.floor) ? '' : ` Left alone, the section stayed ${r.floor.changed ? `still (${(r.floor.changed * 100).toFixed(3)}% of pixels changed)` : 'identical'} throughout.`}`]
+function report(r, decisions, ref, { name, heading, width, sheets, dir, source, quick, rank, said, target, telling }) {
+  const a = ref.ablation, still = moves(r.floor) ? '' : ` Left alone, the section stayed ${r.floor.changed ? `still (${(r.floor.changed * 100).toFixed(3)}% of pixels changed)` : 'identical'} throughout.`
+  const out = [quick ? `${heading}, ${width} wide. ${decisions.length} idea${decisions.length > 1 ? 's' : ''} of yours tried in ${r.seconds.toFixed(0)}s, beside the decisions found on ${a.at.slice(0, 10)}.${still}` : `${heading}, ${width} wide. ${a.tried} decisions tried in ${r.seconds.toFixed(0)}s: ${decisions.length} show, ${a.tried - decisions.length - r.broken.length} change nothing${r.broken.length ? `, ${r.broken.length} left out because the generic version broke the layout` : ''}.${still}`]
   if (moves(r.floor)) out.push(`WARNING: the untouched section changed by itself while being measured (${(r.floor.changed * 100).toFixed(3)}% of pixels, reach ${(r.floor.score * 100).toFixed(2)}), so something in it is still moving. Do not trust reach near or below that; look at the pairs.`)
-
-  const c = a.generic?.closed; if (c) out.push(`${[...c.by].sort((x, y) => x.slice(1) - y.slice(1)).join(' ')} put back into a fully generic version take it about ${Math.round(c.share * 100)}% of the way to the original (top row of the sheet).`)
-  const shown = decisions.slice(0, top), note = d => { if (!d.lift) return ''; const q = d.lift.score / d.reach.score; return d.reach.score < 2 * r.floor.score ? 'within the noise' : q < 0.5 && d.reach.score > 0.004 ? 'leans on others' : q > 2 && d.lift.score > 0.004 ? 'others hide its loss' : '' }
+  out.push(...said.map(s => `! ${s}`))
+  if (telling && !quick) { const c = a.generic.closed; out.push(`To borrow this look, start with ${[...c.by].sort((x, y) => x.slice(1) - y.slice(1)).join(' ')}: they alone bring a generic version about ${Math.round(c.share * 100)}% of the way back (top row of the sheet).`) }
+  const shown = decisions.filter(d => d.pair), rest = decisions.filter(d => !d.pair)
+  const note = d => { if (rank) return rank(d); const l = d.lift && d.lift.score / d.reach.score; return d.shares?.length ? `overlaps ${d.shares.join(' ')}` : !d.lift ? '' : d.reach.score < 2 * r.floor.score ? 'within the noise' : l < 0.5 && d.reach.score > 0.004 ? 'leans on others' : l > 2 && d.lift.score > 0.004 ? 'others hide its loss' : '' }
   const where = d => (d.code ? `${d.code.line}: ${clip(d.code.text, 44)}` : d.authored ? clip(d.authored, 44) : '')
-  out.push('', table([['id', 'facet', 'decision', 'n', 'reach', 'alone', '', source === 'live' ? 'as written' : `line in ${source}`], ...shown.map((d, i) => [d.id, d.facet, clip(d.title, 78), d.count, pc(d.reach.score), d.lift ? pc(d.lift.score) : '-', note(d), where(d)])]))
-  if (decisions.length > top) out.push('', `${decisions.length - top} weaker, ${pc(decisions[top].reach.score)} and under: ${decisions.slice(top, top + 14).map(d => `${d.id} ${clip(d.title, 34)}`).join('; ')}${decisions.length > top + 14 ? `; +${decisions.length - top - 14}` : ''}. Show them with --max ${decisions.length}.`)
-  if (r.broken.length) out.push('', `Left out: ${r.broken.map(b => `${b.title} (text ${b.fault})`).slice(0, 4).join('; ')}${r.broken.length > 4 ? `; +${r.broken.length - 4}` : ''}.`)
-  if (r.clash.length) out.push(`${a.clash.join(', ')} could not join the fully generic version, because the layout broke once everything else was generic too. Hence no figure under alone.`)
+  out.push('', table([['id', 'facet', 'decision', 'n', 'reach', 'alone', quick ? 'rank' : '', source === 'live' ? 'as written' : `line in ${source}`], ...shown.map(d => [d.id, d.facet, clip(d.title, 78) + (d.origin === 'agent' && !quick ? ' (yours)' : ''), d.count, pc(d.reach.score), d.lift ? pc(d.lift.score) : '-', note(d), where(d)])]), '')
+  if (rest.length) out.push(`${rest.length} weaker, ${pc(rest[0].reach.score)} and under: ${names(rest.map(d => `${d.id} ${d.title}`), 14, 38)}. Show them with --max ${decisions.length}.`)
+  if (r.idle.length) out.push(`Changed nothing: ${names(r.idle.map(d => d.title), 8, 48)}.`)
+  if (r.broken.length) out.push(`Left out: ${r.broken.map(b => `${b.title} (text ${b.fault})`).slice(0, 4).join('; ')}${r.broken.length > 4 ? `; +${r.broken.length - 4}` : ''}.`)
+  for (const d of decisions) if (d.fault) out.push(`${d.id}: your version breaks something (text ${d.fault}), so it loses for that reason alone. Mend it and try again.`)
+  if (decisions.some(d => d.shares?.length)) out.push('overlaps: both change the same property of the same elements, so with everything generic only one of them shows.')
+  if (r.clash.length && !quick) out.push(`${a.clash.join(', ')} could not join the fully generic version, because the layout broke once everything else was generic too. Hence no figure under alone.`)
   if (r.failed.length) out.push(`Rules that failed here: ${r.failed.map(f => f.rule).join(', ')}.`)
   if (r.cut) out.push(`Only the first ${r.cut}px of the section were measured.`); if (r.F.skipped) out.push(`${r.F.skipped} elements past the first ${r.F.els.length} were not looked at.`)
-  const art = r.F.els.filter(e => e.artRoot).length; if (art) out.push(`${art} drawn illustration${art > 1 ? 's were' : ' was'} treated as pictures; decisions inside ${art > 1 ? 'them' : 'it'} are not listed.`)
-  out.push('', 'reach is how much changes at a glance when only that decision is made generic; alone is what it adds by itself to a fully generic version. Neither says the original is better. Your eyes decide that.',
-    ...sheets.map((q, i) => { const from = i ? sheets[i - 1].upTo - lead : 0, ids = shown.slice(from, q.upTo - lead).map(d => d.id); return `${q.file}  ${ids.length > 1 ? `${ids[0]} to ${ids.at(-1)}` : ids[0] || 'everything at once'}` }),
-    ...(sheets.at(-1).upTo - lead < shown.length ? [`The other pairs are single pictures in ${dir}`] : []), `next: magpie judge ${name}`)
+  const art = r.F.els.filter(e => e.artRoot).length; if (art && !quick) out.push(`${art} drawn illustration${art > 1 ? 's were' : ' was'} treated as ${art > 1 ? 'pictures' : 'a picture'}; decisions inside ${art > 1 ? 'them' : 'it'} are not listed.`)
+  if (out.at(-1) !== '') out.push('')
+  out.push(`reach: how much changes at a glance when only that decision is ${quick ? 'changed your way' : 'made generic'}. alone: what it adds by itself to a fully generic version. Neither says the original is better; your eyes decide that.`)
+  if (!quick) out.push(`These sheets are labelled. Whoever has not seen them judges better, so for a verdict run "magpie judge ${name}" first and leave these until after.`)
+  out.push(...sheets.map(q => `${q.file}  ${q.ids.length > 1 ? `${q.ids[0]} to ${q.ids.at(-1)}` : q.ids[0]}`)); if (sheets.reduce((n, s) => n + s.ids.length, 0) < shown.length) out.push(`The other pairs are single pictures in ${dir}`)
+  out.push(quick ? `next: magpie judge ${name} --only ${decisions.map(d => d.id).join(',')}` : `Not on the list? Test your own idea: magpie ablate ${target} --try 'name: .selector { css }'   (see magpie ablate --help)`)
   return out.join('\n')
 }

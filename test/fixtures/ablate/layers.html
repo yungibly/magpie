@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Made-up opening with text under and over a drawing, and one figure lit among four</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0 }
+  body { font: 16px/1.5 sans-serif; color: #14202b; background: #fff }
+  section { position: relative; height: 760px; overflow: hidden; padding: 120px }
+  .stack { position: relative; width: 760px; height: 220px }
+  h1, .copy { position: absolute; inset: 0 auto auto 0; width: 760px; font-size: 56px; line-height: 1.15; font-weight: 400 }
+  .copy { z-index: 2; color: #0b6b5d; opacity: .6; mix-blend-mode: hard-light }
+  .wave { position: absolute; z-index: 1; left: 560px; top: -60px; width: 1100px; height: 700px }
+  ul { position: relative; z-index: 3; display: flex; gap: 40px; margin-top: 120px; list-style: none; width: 900px }
+  li { flex: 1; color: #9aa7b2 }
+  li:first-child { color: #14202b }
+  b { display: block; font-size: 40px; line-height: 1.2; font-weight: 400 }
+</style>
+<section data-ref-root>
+  <div class="stack">
+    <h1>A slow boat for people who like rivers</h1>
+    <svg class="wave" viewBox="0 0 1100 700"><path d="M0 0H1100V700C800 600 700 200 0 0Z" fill="#f4a261"/><path d="M200 0H1100V500C900 420 800 160 200 0Z" fill="#e76f51"/></svg>
+    <div class="copy" aria-hidden="true">A slow boat for people who like rivers</div>
+  </div>
+  <ul><li><b>12</b>cabins on board</li><li><b>31</b>locks on the way</li><li><b>4</b>days to the sea</li><li><b>0</b>engines after nine</li></ul>
+</section>
+</html>

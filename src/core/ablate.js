@@ -16,8 +16,31 @@ export const cssOf = targets => targets.map(({ h, pseudo, css }) => {
 }).join('\n')
 
 /**
- * Prepares a section for repeated screenshots. Returns {apply(targets), shoot(), close()}.
+ * One set of overrides out of several decisions. When two of them want the same property of the same element, the last
+ * painter used to win, and the other looked as if it did nothing. So a decision about how things relate (one lit, the rest
+ * held back) beats one about a plain value (which grey), and a mere compensation (`soft`) beats neither. A relation made
+ * by copying (`like`) copies whatever its model has become. `withs` holds extra overrides needed only beside another decision.
+ * Returns {targets, places, shares: Map(decision -> [decisions it still collides with])}.
+ */
+export function compose(list) {
+  const ids = new Set(list.map(d => d.key.replace(/[:#].*/, ''))), all = new Map(), shares = new Map()
+  const share = (a, b) => { for (const [x, y] of [[a, b], [b, a]]) if (!shares.get(x)?.includes(y)) shares.set(x, [...(shares.get(x) || []), y]) }
+  for (const d of list) for (const t of [...d.targets, ...Object.entries(d.withs || {}).filter(([k]) => ids.has(k)).flatMap(([, v]) => v)]) {
+    const id = `${t.h}|${t.pseudo || ''}`; if (!all.has(id)) all.set(id, { h: t.h, pseudo: t.pseudo, css: {} })
+    const { css } = all.get(id), rank = t.soft ? 0 : d.strong || d.hold === 'parent' ? 2 : 1
+    for (const [p, v] of Object.entries(t.css)) {
+      const was = css[p]; if (was && was.d !== d && String(was.v) !== String(v) && was.rank === rank && rank && !t.like && !was.like) share(was.d, d)
+      if (!was || rank >= was.rank) { delete css[p]; css[p] = { v, rank, d, like: t.like } }
+    }
+  }
+  for (const t of all.values()) for (const [p, e] of Object.entries(t.css)) { const model = e.like && all.get(`${e.like}|`)?.css[p]; e.now = model && !model.like ? model.v : e.v }
+  return { shares, places: list.flatMap(d => d.places || []), targets: [...all.values()].map(({ h, pseudo, css }) => ({ h, ...(pseudo && { pseudo }), css: Object.fromEntries(Object.entries(css).map(([p, e]) => [p, e.now])) })) }
+}
+
+/**
+ * Prepares a section for repeated screenshots. Returns {apply({targets, places}), shoot(), close()}.
  * Nothing in the page's DOM changes: overrides live in an adopted stylesheet that close() removes.
+ * A place {els: [{h, scale, past?: [left, top, right, bottom] of what hangs out of it}], into: (rect, state) => box | null} shrinks things together into a box, wherever they are positioned from.
  */
 export async function stage(page, handle, { width = 1440, height = 900, scroll = { kind: 'document' }, axis } = {}) {
   const root = sel(handle), cdp = await page.context().newCDPSession(page)
@@ -46,8 +69,8 @@ export async function stage(page, handle, { width = 1440, height = 900, scroll =
   // On a busy machine a picture can still be decoding when the first shot is taken.
   await page.evaluate(root => Promise.race([Promise.all([...document.querySelectorAll(root + ' img')].filter(i => i.complete).map(i => i.decode?.().catch(() => {}))), new Promise(r => setTimeout(r, 3000))]), root)
   const handles = await page.evaluate(([root, A]) => { const r = document.querySelector(root); return [r, ...r.querySelectorAll(`[${A}]`)].map(e => e.getAttribute(A)) }, [root, ATTR])
-  let blocks = []
-  const state = async css => leaving ? new Promise(() => {}) : (await page.evaluate(async ([root, A, handles, blocks, css, pinned]) => {
+  let blocks = [], covers = []
+  const state = async css => leaving ? new Promise(() => {}) : (await page.evaluate(async ([root, A, handles, blocks, covers, css, pinned]) => {
     const ab = window.__mpAb, R = document.querySelector(root); if (!ab || !R) return null
     if (css !== null) ab.over.replaceSync(css)
     await new Promise(r => (window.__mp?.raf || requestAnimationFrame)(r))
@@ -58,17 +81,23 @@ export async function stage(page, handle, { width = 1440, height = 900, scroll =
     const at = new Map([R, ...R.querySelectorAll(`[${A}]`)].map(e => [e.getAttribute(A), e])), rects = []
     for (const h of handles) { const r = at.get(h)?.getBoundingClientRect(); rects.push(...(r ? [r.left - rr.left, r.top - rr.top, r.width, r.height].map(Math.round) : [0, 0, 0, 0])) }
     // What a person would call broken: text on top of text, text cut off, columns squeezed to a word, pictures gone.
-    const wrong = [], range = document.createRange(), T = []
-    for (const [h, box] of blocks) { const e = at.get(h); if (!e) continue; range.selectNodeContents(e); const r = range.getBoundingClientRect(); if (r.width < 1) { wrong.push(['gone', h]); continue }
+    const wrong = [], range = document.createRange(), T = [], lines = {}
+    for (const [h, box, n] of blocks) { const e = at.get(h); if (!e) continue; range.selectNodeContents(e); const r = range.getBoundingClientRect(); if (r.width < 1) { wrong.push(['gone', h]); continue }
       const size = parseFloat(getComputedStyle(e).fontSize), t = { h, e, r, size }; T.push(t)
       if (r.right > Math.min(innerWidth, rr.right) + 3 || r.left < Math.max(0, rr.left) - 3) wrong.push(['cut off', h])
+      const tops = [...range.getClientRects()].filter(q => q.width > 1).map(q => q.bottom).sort((a, b) => a - b); lines[h] = tops.filter((y, i) => !i || y - tops[i - 1] > size * 0.6).length
       if (r.width < size * 4.5 && r.height > size * 5) wrong.push(['squeezed', h])
+      if (n > 130 && lines[h] > 1 && r.width / (size * 0.48) > 110) wrong.push(['runs to over 110 characters a line', h])
       const b = box && at.get(box)?.getBoundingClientRect(); if (b && (r.right > b.right + 4 || r.left < b.left - 4 || r.bottom > b.bottom + 6)) wrong.push(['spills out', h])
       for (let q = e.parentElement; q && R.contains(q); q = q.parentElement) if (/hidden|clip/.test(getComputedStyle(q).overflowY)) { const c = q.getBoundingClientRect(); if (r.right > c.right + 3 && r.left < c.right - 3 || r.left < c.left - 3 && r.right > c.left + 3 || r.bottom > c.bottom + 4 && r.top < c.bottom || r.top < c.top - 4 && r.bottom > c.top) { wrong.push(['clipped', h]); break } } }
     for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const a = T[i].r, b = T[j].r, w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
       if (w > 4 && h > 4 && w * h > 0.12 * Math.min(a.width * a.height, b.width * b.height) && !T[i].e.contains(T[j].e) && !T[j].e.contains(T[i].e)) wrong.push(['overlaps', T[i].h, T[j].h]) }
-    return { rects, wrong: wrong.map(w => w.join(' ')), top: rr.top, clip: { x: Math.max(0, rr.left), y: rr.top + scrollY, width: Math.min(rr.width, innerWidth - Math.max(0, rr.left)), height: rr.height }, sx: scrollX, vh: innerHeight }
-  }, [root, ATTR, handles, blocks, css, pinned])) || disturbed()
+    for (const [h, m] of covers) { const t = T.find(t => t.h === h), q = at.get(m); if (!t || !q || getComputedStyle(q).visibility === 'hidden') continue; const a = t.r, k = q.getBoundingClientRect(), b = { left: k.left, top: k.top, right: k.right, bottom: k.bottom }
+      for (let p = q.parentElement; p && R.contains(p); p = p.parentElement) if (/hidden|clip/.test(getComputedStyle(p).overflowY)) { const c = p.getBoundingClientRect(); b.left = Math.max(b.left, c.left); b.top = Math.max(b.top, c.top); b.right = Math.min(b.right, c.right); b.bottom = Math.min(b.bottom, c.bottom) }
+      if (Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) > 0.12 * a.width * a.height) wrong.push(['ends up behind a picture', h, m]) }
+    return { rects, lines, wrong: wrong.map(w => w.join(' ')), top: rr.top, clip: { x: Math.max(0, rr.left), y: rr.top + scrollY, width: Math.min(rr.width, innerWidth - Math.max(0, rr.left)), height: rr.height }, sx: scrollX, vh: innerHeight }
+  }, [root, ATTR, handles, blocks, covers, css, pinned])) || disturbed()
+  const spot = new Map(handles.map((h, i) => [h, i])), rect = (s, h) => { const i = spot.get(h) * 4; return i >= 0 && s.rects[i + 2] ? { x: s.rects[i], y: s.rects[i + 1], w: s.rects[i + 2], h: s.rects[i + 3] } : null }
 
   // Never photograph past the viewport: Chromium resizes the page to 1x1 and back for that, which re-runs a live page's
   // layout code. A section taller than the window is either given a taller window, once, or scrolled through and joined.
@@ -90,10 +119,33 @@ export async function stage(page, handle, { width = 1440, height = 900, scroll =
     if (after && diff(before, after).changed < 0.002) { first = last; tall = true } else { await page.setViewportSize({ width, height }); first = last = await state(null) }
   }
   return {
-    handles, tall, first, get cut() { return first.clip.height > MAX_HEIGHT ? MAX_HEIGHT : null },
-    /** Text blocks to watch for breakage: [handle, handle of the box they must stay in]. Returns what is already odd. */
-    async watch(list) { blocks = list; last = first = await state(''); return new Set(first.wrong) },
-    async apply(targets) { last = await state(cssOf(targets)); return last },
+    handles, tall, get first() { return first }, get cut() { return first.clip.height > MAX_HEIGHT ? MAX_HEIGHT : null },
+    /**
+     * Text blocks to watch for breakage: [handle, handle of the box they must stay in, characters], and pairs [text, picture
+     * painted above it]. Returns what is already odd.
+     */
+    async watch(list, over = []) { blocks = list; covers = over; last = first = await state(''); return new Set(first.wrong) },
+    /** Applies overrides and puts things in their places. The result says what is wrong with it, and in `css` what was needed. */
+    async apply({ targets, places = [] }) {
+      last = await state(cssOf(targets)); const put = [], lost = []
+      for (const p of places) {
+        const now = p.els.map(e => rect(last, e.h)), seen = now.map((r, i) => { const [l, t, R, b] = p.els[i].past || [0, 0, 0, 0]; return r && { x: r.x - l, y: r.y - t, w: r.w + l + R, h: r.h + t + b } }).filter(Boolean); if (!seen.length) continue
+        const x = Math.min(...seen.map(r => r.x)), y = Math.min(...seen.map(r => r.y)), w = Math.max(...seen.map(r => r.x + r.w)) - x, h = Math.max(...seen.map(r => r.y + r.h)) - y, to = p.into(q => rect(last, q), { x, y, w, h })
+        if (!to) { lost.push(`cannot be placed ${p.els[0].h}`); continue }
+        const k = Math.min(1, to.w / w, to.h / h), x1 = to.x + (to.w - w * k) / 2, y1 = to.y + (to.h - h * k) / 2
+        p.els.forEach((e, i) => { if (now[i]) put.push({ h: e.h, more: p.css?.(k) || {}, k: k * (e.scale || 1), to: { x: x1 + (now[i].x - x) * k, y: y1 + (now[i].y - y) * k }, t: { x: 0, y: 0 } }) })
+      }
+      const moved = () => [...targets, ...put.map(m => ({ h: m.h, css: { ...m.more, scale: String(+m.k.toFixed(5)), translate: `${m.t.x.toFixed(1)}px ${m.t.y.toFixed(1)}px` } }))]
+      // Where it lands depends on origins and transforms around it, so look, correct, and look again.
+      if (put.length) { last = await state(cssOf(moved())); let from = last
+        for (const m of put) { const r = rect(from, m.h); if (r) m.t = { x: m.to.x - r.x, y: m.to.y - r.y } }
+        last = await state(cssOf(moved()))
+        const off = m => { const r = rect(last, m.h); return r && (Math.abs(r.x - m.to.x) > 2 || Math.abs(r.y - m.to.y) > 2) }
+        if (put.some(off)) { for (const m of put.filter(off)) { const a = rect(from, m.h), b = rect(last, m.h); for (const c of ['x', 'y']) if (Math.abs(b[c] - a[c]) > 1) m.t[c] *= (m.to[c] - a[c]) / (b[c] - a[c]) } last = await state(cssOf(moved())) }
+        lost.push(...put.filter(off).map(m => `cannot be placed ${m.h}`)) }
+      return (last = { ...last, wrong: [...last.wrong, ...lost], targets: moved() })
+    },
+    rect: h => rect(last, h),
     async clear() { last = await state(''); return last },
     shoot,
     close,
@@ -195,45 +247,68 @@ const filler = s => { if (s.blank) return s.blank; const m = new Map(); for (let
 export const NOOP = 0.0004 // below this a change cannot be seen even when you know where to look
 /** The box a text block has to stay inside, if any. */
 const container = b => { for (let q = b.el; q; q = q.parent) if (q.kind) return q.h; return null }
+/** Pictures that text could slide under. */
+const lids = F => { const m = F.els.filter(e => (e.media || e.artRoot || e.tag === 'svg') && F.seen(e) && F.area(e) > 20000); return F.blocks.filter(b => !b.art && !b.twin).flatMap(b => m.filter(e => !F.isIn(b.el, e) && F.above(e, b.o)).map(e => [b.el.h, e.h])) }
 
 /**
  * Finds a section's decisions, undoes each one in turn, and measures what that does.
- *   decisions  kept, by reach: {key, facet, title, …, reach, lift, shots:{with, without}}
+ *   decisions  kept, by reach: {key, facet, title, …, reach, lift, shots:{with, without}, rival}
  *   idle       tried but nothing changed;  broken  the generic version did not hold together, so the comparison would be unfair
  *   bland      everything generic at once;  few  how much of the way back the strongest few take it
  *   floor      the most an untouched section changed by itself: looked at twice before, once between and once after.
  *              Anything but ~0 means the page is still moving and the numbers include its movement
+ * `tries(F)` returns decisions of the caller's own, {list}. They are measured like the rest and never dropped. With `known`,
+ * a set of keys kept by an earlier run, only the tries are measured, against a generic version made of those.
+ * `rivals` is how many of the strongest also get their rival, another good choice, photographed.
  */
-export async function ablate(page, handle, { rules, facets, top = 12, few = 5, view, onSurvey } = {}) {
+export async function ablate(page, handle, { rules, facets, top = 12, few = 5, rivals = 6, view, kind, tries, known } = {}) {
   const st = await stage(page, handle, view), t0 = Date.now()
   try {
-    const facts = await survey(page, handle), before = await st.shoot(), F = read(facts, before)
-    const { decisions, failed } = decide(F, rules, { facets }); await onSurvey?.(F, decisions)
-    const odd = await st.watch(F.blocks.filter(b => !b.art).map(b => [b.el.h, container(b)])), base = await st.shoot(), still = [diff(before, base)]
+    const facts = await survey(page, handle), before = await st.shoot(), F = read(facts, before, { kind })
+    const found = decide(F, rules, { facets }), { failed } = found, own = tries ? (await tries(F)).list : [], decisions = known ? own : [...found.decisions, ...own]
+    const odd = await st.watch(F.blocks.filter(b => !b.art).map(b => [b.el.h, container(b), b.n]), lids(F)), was = st.first.lines, base = await st.shoot(), still = [diff(before, base)]
     const index = new Map(st.handles.map((h, i) => [h, i])), of = new Map(F.els.map(e => [e.h, e])), parents = st.handles.map((h, i) => { let p = of.get(h)?.parent; return p ? index.get(p.h) : i ? 0 : -1 })
-    const scopeOf = list => new Set(list.flatMap(d => d.targets.map(t => index.get(t.h))).filter(i => i !== undefined))
-    const measure = (a, b, d) => diff(a, b, { parents, scope: scopeOf([d]), hold: d.hold })
-    const faults = s => s.wrong.filter(w => !odd.has(w)).concat(s.clip.height > base.height * 1.8 + 200 ? ['nearly twice as tall'] : [])
+    const scopeOf = d => new Set([...d.targets, ...(d.places || []).flatMap(p => p.els), ...(d.scope || []).map(h => ({ h }))].map(t => index.get(t.h)).filter(i => i !== undefined))
+    const measure = (a, b, d) => diff(a, b, { parents, scope: scopeOf(d), hold: d.hold })
+    const cropped = new Set(decisions.flatMap(d => d.crops || []).map(h => `clipped ${h}`)), faults = s => s.wrong.filter(w => !odd.has(w) && !cropped.has(w)).concat(s.clip.height > base.height * 1.8 + 320 ? ['nearly twice as tall'] : [])
+    const blame = (d, bad) => broken.push({ title: d.title, key: d.key, fault: bad.replace(/ [se]\d+.*/, '') })
+    /**
+     * Applies one decision. New letterforms often add a line, and then the pair would show a line break instead, so a
+     * heading that was wide enough before is made wide enough again.
+     */
+    const undo = async d => {
+      const one = compose([d]); let s = await st.apply(one), bad = faults(s); const wraps = (d.keep || []).filter(h => s.lines[h] > was[h]); if (!wraps.length) return { s, bad }
+      for (const k of [1.08, 1.2]) {
+        const wide = wraps.map(h => ({ h, soft: true, css: { width: Math.ceil(st.rect(h).w * k) + 'px', 'max-width': 'none' } })), s2 = await st.apply(compose([{ ...d, targets: [...d.targets, ...wide] }]))
+        if (!faults(s2).length && wraps.every(h => s2.lines[h] <= was[h])) { d.targets = [...d.targets, ...wide]; return { s: s2, bad: [] } }
+      }
+      return { s: (s = await st.apply(one)), bad: faults(s) }
+    }
 
     const kept = [], idle = [], broken = []
     for (const d of decisions) {
-      const bad = faults(await st.apply(d.targets)); if (bad.length) { broken.push({ title: d.title, key: d.key, fault: bad[0].replace(/ [se]\d+.*/, '') }); continue }
-      const shot = await st.shoot(), m = measure(base, shot, d)
-      if (m.score < NOOP) idle.push({ title: d.title, key: d.key }); else kept.push({ ...d, m, shot })
-      if (kept.length > top) { kept.sort((a, b) => b.m.score - a.m.score); delete kept[top].shot } // a picture is 4MB or more; only the strongest are shown
+      let { s, bad } = await undo(d); if (bad.length && d.instead) { Object.assign(d, d.instead); ({ s, bad } = await undo(d)) }
+      if (bad.length && !d.own) { blame(d, bad[0]); continue }
+      const shot = await st.shoot(), m = measure(base, shot, d); d.css = s.targets; if (bad.length) d.fault = bad[0].replace(/ [se]\d+.*/, '')
+      if (m.score < NOOP && !d.own) idle.push({ title: d.title, key: d.key }); else kept.push({ ...d, m, shot, none: m.score < NOOP })
+      if (kept.filter(k => k.shot && !k.own).length > top) { kept.sort((a, b) => b.m.score - a.m.score); delete kept.findLast(k => k.shot && !k.own).shot } // a picture is 4MB or more; only the strongest are shown
     }
     kept.sort((a, b) => b.m.score - a.m.score); await st.clear(); still.push(diff(base, await st.shoot()))
+    for (const d of kept.filter(d => d.shot && !d.own).slice(0, rivals)) {
+      if (!d.rival) continue; const r = { ...d, withs: null, places: null, keep: null, ...d.rival }, { s, bad } = await undo(r); if (bad.length) continue
+      const shot = await st.shoot(), m = measure(base, shot, r); if (m.score > 2 * NOOP && measure(d.shot, shot, r).score > 2 * NOOP) d.against = { title: r.title, shot, m, css: s.targets }
+    }
 
     // Everything generic at once. Decisions join in order of reach; one that only breaks in company is left out.
-    const plain = [], clash = []
-    for (const d of [...kept].sort((a, b) => (a.hold === 'parent') - (b.hold === 'parent'))) { const bad = faults(await st.apply([...plain, d].flatMap(x => x.targets))); (bad.length ? clash : plain).push(d) }
-    const all = list => list.flatMap(d => d.targets), without = drop => all(plain.filter(d => !drop.includes(d)))
+    const plain = [], clash = [], stock = known ? found.decisions.filter(d => known.has(d.key)) : kept.filter(d => !d.own)
+    for (const d of [...stock].sort((a, b) => (a.hold === 'parent') - (b.hold === 'parent'))) { const bad = faults(await st.apply(compose([...plain, d]))); (bad.length ? clash : plain).push(d) }
+    const but = drop => compose(plain.filter(d => !drop.includes(d)))
     let bland = null, back = null
     if (plain.length > 1) {
-      await st.apply(all(plain)); bland = await st.shoot()
-      for (const d of kept.slice(0, top)) if (plain.includes(d)) { const s = await st.apply(without([d])); d.lift = faults(s).length ? null : measure(bland, await st.shoot(), d) }
+      const all = compose(plain); await st.apply(all); bland = await st.shoot(); for (const [d, list] of all.shares) d.shares = list.map(x => x.key)
+      for (const d of kept.filter(d => d.shot && !d.none)) if (d.own || plain.includes(d)) { const s = await st.apply(d.own ? compose([...plain, d]) : but([d])); d.lift = faults(s).length && !d.own ? null : measure(bland, await st.shoot(), d) }
       const lead = kept.filter(d => plain.includes(d)).slice(0, few)
-      if (plain.length > few + 2) { await st.apply(without(lead)); back = { lead, shot: await st.shoot() } }
+      if (plain.length > few + 2) { await st.apply(but(lead)); back = { lead, shot: await st.shoot() } }
     }
     await st.clear(); still.push(diff(base, await st.shoot())); const floor = still.reduce((a, b) => (b.score > a.score ? b : a))
     const gap = s => diff(base, s, { parents }).score // each part compared with itself, wherever it now sits

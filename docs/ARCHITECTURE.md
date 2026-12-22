@@ -34,6 +34,8 @@ captured code shows the cause without the effect. magpie joins them three ways:
   Use `shootElement` for an element, or `shootBox(page, await scrollerOf(page), {x,y,w,h})` from `scroll.js` for any page box: both scroll one viewport at a time and join the pieces.
   **Rule: emulated sizes end with the connection.** `setViewportSize` alone is undone when a command disconnects, and a frozen page then lays itself out again. `resize(page, size)` makes a size last; for another width during one command use `visit` and its `leave()`.
 - `visit.js`     visit(ctx, {width}) -> {session, page, width, height, changed, leave}: the session's page at the right size, frozen. Corrects a window that a killed command left at another size. Call `leave()` in a finally.
+- `arrive.js`    arrive(page, target, {session, store, limit, fresh}) -> {ms, late, moves, empty, faint, timedOut, cached, text} or null. Brings a section into view, waits until nothing new turns up, and leaves the page frozen on it. Its header lists the fields.
+  **Rule: call it after `visit()` and before photographing or measuring a section**, and pass on what it reports. A picture that mounts late is easily missed, and a score against an incomplete photo is worth nothing.
 - `handles.js`  resolve(page, handleOrSelector) -> handle; sel(handle); tagAll(page, rootSel).
 - `css.js`      openCss(page) -> {nodeId, nodeIds, authored, authoredAll, force, close, cdp}; cascade(); resolveVars(); substitute().
 - `image.js`    compare(a,b,{heat}) -> {changed, distance, structure, box, heat}; sheet(items); crop; fit; size; labelSvg.
@@ -45,7 +47,10 @@ session.json  {name, url, title, targetId, viewport:{width,height}, openedAt, se
 ref.json      {name, url, title, handle, takenAt, widths:[1440,1024,768,390], shots:{"1440":"shots/1440.png",…}, palette:[…], type:[…],
                omitted:[{what, why}], draft:"draft.html", clean:"clean.html"|null, check:{…}|null, decisions:[Decision], behaviour:{…}}
 Decision      {id:"d3", facet, title, selector, count, props:[{prop, from, to}], code:{file, line, text}|null,
-               reach:{changed, distance, structure}, lift:{…}|null, pair:{with, without, heat}, verdict:null|{pick:"with"|"without"|"same", strength:1-3, why, at}}
+               reach:{changed, distance, structure}, lift:{…}|null, pair:{with, without, heat}, verdict:null|{pick:"with"|"without"|"rival"|"same", strength:1-3, why, at, earlier},
+               origin:"agent"?, source?,   an idea tried with --try, and the text it came from
+               rival?,                     another good choice, judged beside the generic one
+               shares?, fault?}            ids it collides with when everything is generic; what the agent's version breaks
 Move          {id, name, facet, claim, effect, fails, knobs:[{name, default, note}], source:{url, ref, decision}, note, createdAt}
                beside it: moves/<id>/demo.html, with.png, without.png
 facet         one of: type, colour, space, composition, surface, motion, detail
