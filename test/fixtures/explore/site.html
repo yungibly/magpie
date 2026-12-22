@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>Tidewater</title>
+<!-- Built the way real sites are: no section tags, wrappers in wrappers, one band spread over siblings. -->
+<style>
+*{box-sizing:border-box;margin:0}body{font:16px/1.5 Arial;color:#1a2230;background:#fff}
+:root{--accent:#5b3df5;--ink:var(--navy);--navy:#0b1f3a;--r:20px;--pad:12px}
+.nav{position:sticky;top:0;height:64px;display:flex;gap:24px;align-items:center;padding:0 48px;background:#fff;z-index:5}
+.hero{height:620px;padding:160px 48px 0}.hero h1{font-size:64px;line-height:1.05;letter-spacing:-.02em;font-weight:600;max-width:800px;color:var(--ink)}
+.btn{display:inline-block;margin-top:32px;padding:12px 20px;border-radius:999px;background:var(--accent);color:#fff;text-decoration:none;font-weight:600}
+.logos{display:flex;justify-content:space-between;padding:32px 48px}.logos svg{width:110px;height:28px}
+.head{padding:120px 48px 0}.head h2{font-size:40px;line-height:1.1}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:24px;padding:48px}
+.row{display:grid;grid-column:1/-1;grid-template-columns:subgrid;row-gap:24px}
+.card{grid-column:span 4;height:320px;border-radius:var(--r);background:#f2f5fa;padding:var(--pad);position:relative}
+.card::before{content:"";position:absolute;inset:auto 12px 12px;height:4px;background:var(--accent)}
+.card img,.card .pic{height:180px;border-radius:calc(var(--r) - var(--pad));background:#c9d6ee}.card h3{font-size:20px;margin-top:16px}
+.note{grid-column:2/-2;padding-block:24px;font-size:20px}
+.dark{background:#0b1f3a;color:#fff;height:520px;padding:120px 48px}.dark h2{font-size:40px}
+.foot{padding:64px 48px;display:grid;grid-template-columns:repeat(4,1fr);gap:24px;height:360px;background:#f2f5fa}.foot a{display:block;color:inherit}
+.consent{position:fixed;left:24px;bottom:24px;width:420px;padding:20px;background:#fff;box-shadow:0 8px 40px rgba(0,0,0,.3);z-index:9}
+@media (max-width:700px){.card{grid-column:1/-1}.hero h1{font-size:40px}.phone{display:block!important}}
+</style>
+<div id="root"><div><div><div class="nav"><b>Tidewater</b><a href="#a">Product</a><a href="#b">Pricing</a><a href="#c">Docs</a></div>
+<div><div class="hero"><div><h1>Payments that settle before the tide turns</h1><a class="btn" href="#go">Start now</a></div></div></div>
+<div class="logos"><svg><rect width="110" height="28"/></svg><svg><rect width="110" height="28"/></svg><svg><rect width="110" height="28"/></svg><svg><rect width="110" height="28"/></svg><svg><rect width="110" height="28"/></svg></div>
+<div class="head"><h2>Three ways to move money</h2></div>
+<div class="grid"><div class="row"><div class="card"><div class="pic"></div><h3>Transfers</h3><p>Same day, both ways.</p></div><div class="card"><div class="pic"></div><h3>Cards</h3><p>Issued in a minute.</p></div><div class="card"><div class="pic"></div><h3>Payouts</h3><p>To ninety countries.</p></div><p class="note">Every plan includes all three, with no monthly fee and no minimum volume.</p></div></div>
+<div class="dark"><h2>Built by people who ran a bank</h2><p>We kept the good parts.</p></div>
+<div class="foot"><div><a href="#1">Jobs</a><a href="#2">Press</a><a href="#3">Blog</a></div><div><a href="#4">Docs</a><a href="#5">Status</a><a href="#6">API</a></div><div><a href="#7">Terms</a><a href="#8">Privacy</a></div><div><a href="#9">Contact</a></div></div>
+</div></div></div>
+<div class="consent"><p>We use cookies to improve your experience.</p><button onclick="window.said='all'">Accept all</button> <button onclick="window.said='no';this.parentNode.remove()">Reject all</button></div>
+<script>window.sizes=[];addEventListener('resize',()=>sizes.push(innerWidth))</script>

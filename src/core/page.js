@@ -52,3 +52,13 @@ export async function shootElement(page, selector, { pad = 0, maxHeight = 4000, 
   }
   try { return await (floating === 'hide' ? withoutFloating(page, selector, shoot) : shoot()) } finally { await scrollToY(page, scroll, back, { dwell: 60 }) }
 }
+
+/**
+ * Gives the page a new viewport that outlives this command. Emulated sizes (setViewportSize alone) end when the
+ * connection does, and a frozen page would then lay itself out again behind our back, so the window is resized too.
+ */
+export async function resize(page, { width, height }) {
+  const c = await page.context().newCDPSession(page)
+  try { const { windowId } = await c.send('Browser.getWindowForTarget'); await c.send('Browser.setWindowBounds', { windowId, bounds: { width, height } }) } catch {} finally { await c.detach().catch(() => {}) }
+  await page.setViewportSize({ width, height })
+}

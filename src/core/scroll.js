@@ -18,24 +18,29 @@ export async function findScroller(page) {
     const y0 = scrollY; scrollTo({ top: y0 ? 0 : 120, behavior: 'instant' }); const moves = Math.abs(scrollY - y0) > 20; scrollTo({ top: y0, behavior: 'instant' })
     const inner = [...document.querySelectorAll('body, body *')].filter(e => e !== d && e.scrollHeight > e.clientHeight + vh * 0.3 && e.clientWidth >= vw * 0.6 && e.clientHeight >= vh * 0.6 && /auto|scroll/.test(getComputedStyle(e).overflowY))
       .sort((a, b) => b.scrollHeight - a.scrollHeight)[0]
-    if (moves && !(inner && inner.scrollHeight > d.scrollHeight * 1.5 && d.scrollHeight < vh * 1.5)) return { kind: 'document', height: d.scrollHeight }
+    if (moves && !(inner && inner.scrollHeight > d.scrollHeight * 1.5 && d.scrollHeight < vh * 1.5)) return { kind: 'document', height: d.scrollHeight, locked: /hidden|clip/.test(getComputedStyle(d).overflowY + (getComputedStyle(d).overflowY === 'visible' ? getComputedStyle(document.body).overflowY : '')) }
     if (inner) { inner.setAttribute('data-mp-scroll', 'element'); return { kind: 'element', height: inner.scrollHeight } }
     return null
   })
-  if (s) return s
-  // Nothing scrolls natively. Send wheel events and see whether something tall moves.
+  const { locked, ...found } = s || {}
+  if (s && !locked) return found
+  // Nothing scrolls natively, or only a script could scroll it. Send wheel events and see whether something tall moves.
   const before = await tallThings(page)
-  await wheel(page, 5)
-  let still = 0, last = null
-  for (let i = 0; i < 24 && still < 3; i++) {
-    await sleep(200)
-    const now = await tallThings(page), moved = now.map((t, k) => ({ k, d: before[k] ? before[k].y - t.y : 0, h: t.h })).filter(t => t.d > 8).sort((a, b) => b.h - a.h)[0]
-    if (moved && last && Math.abs(moved.d - last.d) < 1.5) still++; else still = 0
-    last = moved || last
-    if (!moved && i > 9) break
+  let last = null
+  // A page still busy starting up ignores the wheel, so if something tall is there to be moved, ask again.
+  for (let ask = 0; ask < (before.length ? 4 : 1) && !last; ask++) {
+    await wheel(page, 5); await page.evaluate(() => window.__mp?.skip?.(1500))
+    for (let i = 0, still = 0; i < 24 && still < 3; i++) {
+      await sleep(200)
+      const now = await tallThings(page), moved = now.map((t, k) => ({ k, d: before[k] ? before[k].y - t.y : 0, h: t.h })).filter(t => t.d > 8).sort((a, b) => b.h - a.h)[0]
+      if (moved && last && Math.abs(moved.d - last.d) < 1.5) still++; else still = 0
+      last = moved || last; if (last) last.asked = ask + 1
+      if (!moved && i > 9) break
+    }
   }
+  if (!last && s) return found
   if (!last) return { kind: 'none', height: await page.evaluate(() => Math.max(innerHeight, document.documentElement.scrollHeight)) }
-  const gain = Math.max(20, last.d / 5)
+  const gain = Math.max(20, last.d / 5 / last.asked)
   const height = await page.evaluate(([k, y0, gain]) => { const e = document.querySelectorAll('[data-mp-tall]')[k]; e.setAttribute('data-mp-scroll', `virtual:${y0}:${gain}`); const r = e.getBoundingClientRect(); return Math.round(r.height + y0) }, [last.k, before[last.k].y, gain])
   await page.evaluate(() => { for (const e of document.querySelectorAll('[data-mp-tall]')) e.removeAttribute('data-mp-tall') })
   return { kind: 'virtual', height, gain }
@@ -64,6 +69,19 @@ export async function scrollToY(page, scroll, y, { dwell = 250, limit = 9000 } =
     await page.evaluate(([y, el]) => { const t = el && document.querySelector('[data-mp-scroll]'); t ? t.scrollTop = y : scrollTo({ top: y, behavior: 'instant' }) }, [y, scroll.kind === 'element'])
     await sleep(dwell); return position(page)
   }
+  // Fast-forwarding the page's own easing is far quicker than waiting for it, where the page lets us.
+  await page.evaluate(([y, gain, y0, limit]) => {
+    const e = document.querySelector('[data-mp-scroll]'), at = () => y0 - e.getBoundingClientRect().top, t = document.elementFromPoint(innerWidth / 2, innerHeight / 2) || document.body
+    if (!window.__mp?.skip) return null
+    let p = at(), stuck = 0
+    for (; Math.abs(y - p) > gain * 0.75 && stuck < 2 && limit-- > 0;) {
+      const from = p, n = Math.round((y - p) / gain) || Math.sign(y - p)
+      for (let i = 0; i < Math.min(400, Math.abs(n)); i++) t.dispatchEvent(new WheelEvent('wheel', { deltaY: 200 * Math.sign(n), clientX: innerWidth / 2, clientY: innerHeight / 2, bubbles: true, cancelable: true, composed: true, view: window }))
+      for (let i = 0; i < 8; i++) { if (!window.__mp.skip(500)) break; const q = at(); if (Math.abs(q - p) < 1.5 && i) break; p = q }
+      p = at(); stuck = Math.abs(p - from) < 4 ? stuck + 1 : 0
+    }
+    return p
+  }, [y, scroll.gain, await page.evaluate(() => +document.querySelector('[data-mp-scroll]').getAttribute('data-mp-scroll').split(':')[1]), 10])
   const t0 = Date.now(); let at = await position(page), stuck = 0
   while (Math.abs(y - at) > scroll.gain * 0.75 && Date.now() - t0 < limit && stuck < 2) {
     const from = at; await wheel(page, Math.round((y - at) / scroll.gain) || Math.sign(y - at))

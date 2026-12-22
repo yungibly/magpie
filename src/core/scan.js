@@ -76,7 +76,7 @@ function lib() {
         }
         if (tb) {
           n.own = t.replace(/\s+/g, ' ').trim(); n.textBox = tb; n.lines = lines; n.chars = n.own.length; n.ink = join(n.ink, tb)
-          if (/[\p{L}\p{N}]{2}/u.test(n.own)) n.big = { size: parseFloat(cs.fontSize), e, y: tb.y, len: n.own.length }
+          if (/[\p{L}\p{N}]{2}/u.test(n.own) || (n.own.length === 1 && /[\p{L}\p{N}]/u.test(n.own) && clean(e.closest('h1,h2,h3,h4,h5,h6,p,a,div:not([class*=letter]):not([class*=char])')?.textContent).length > 3)) n.big = { size: parseFloat(cs.fontSize), e, y: tb.y, len: n.own.length }
         }
         if ((tag === 'INPUT' && e.type !== 'hidden') || tag === 'TEXTAREA' || tag === 'SELECT') { n.input = true; n.ink = shown }
       }
@@ -109,7 +109,9 @@ function lib() {
     while (b.parentElement && b !== document.body && !/^H[1-6]$/.test(b.tagName) && /inline/.test(getComputedStyle(b).display) && clean(b.parentElement.innerText).length < 240 && size(b.parentElement) === s) b = b.parentElement
     return b
   }
-  const phraseText = e => { const b = phrase(e), t = clean(b.innerText) || clean(b.textContent), l = clean(b.getAttribute('aria-label')); return /^(\S )+\S?$/.test(t) && l ? l : t }
+  /** Text set letter by letter, sometimes twice for a rolling effect, read back as words. */
+  const letters = raw => { const l = (raw || '').split('\n'), one = l.filter(x => x.length <= 1).length; if (l.length < 5 || one < l.length * 0.8) return raw; const c = l.map(x => x || ' '); const twice = c.length % 2 === 0 && c.filter((x, i) => i % 2 && x === c[i - 1]).length > c.length * 0.4 || c.filter(x => x !== ' ').every((x, i, a) => a[i ^ 1] === x); if (!twice) return c.join(''); let out = ''; for (let i = 0; i < c.length; i++) { out += c[i]; if (c[i] !== ' ' && c[i + 1] === c[i]) i++ } return out }
+  const phraseText = e => { let b = phrase(e); if (clean(e.textContent).length < 3) for (let p = e.parentElement, z = getComputedStyle(e).fontSize; p && p !== document.body && clean(p.textContent).length < 160 && getComputedStyle(p).fontSize === z; p = p.parentElement) b = p; const t = clean(letters(b.innerText)) || clean(b.textContent), l = clean(b.getAttribute('aria-label')); return /^(\S )+\S?$/.test(t) && l ? l : /^(?:(\S)\1 ?){2,}$/.test(t) ? t.replace(/(\S)\1 ?/g, '$1') : t }
 
   /** Main reading size, colour, typeface and page background. */
   const base = root => {
