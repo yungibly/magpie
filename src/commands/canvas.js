@@ -45,6 +45,7 @@ async function target(ctx) {
       const pathOf = e => { const out = []; for (let n = e; n && n.nodeType === 1; n = n.parentNode) { const same = n.parentNode ? [...n.parentNode.children].filter(q => q.localName === n.localName) : [n]; out.unshift(n.localName + (same.length > 1 ? `:nth-of-type(${same.indexOf(n) + 1})` : '')) } return out.join('>') }
       const r = els.map(e => e.getBoundingClientRect()), top = Math.min(...r.map(q => q.top)); return { y: top + scrollY, h: Math.max(...r.map(q => q.bottom)) - top, paths: els.map(pathOf) }
     }, [[sel(t), ...also]]))
+    ;(await ctx.browser()).free(s.name) // the artwork is read on a page of its own, which can take minutes
     if (!at) throw new UserError(`Handle ${t} is not on the page any more. Run "magpie look" to get fresh handles.`)
     const sec = s.sections?.find(q => q.handle === t); if (sec?.y !== undefined && s.axis !== 'x') Object.assign(at, { y: sec.y, h: sec.height })
     return { url: s.url, name: named(`${s.name}-${t}`), at: { ...at, name: `${s.name} ${t}` }, view: s.viewport }

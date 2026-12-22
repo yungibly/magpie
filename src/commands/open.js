@@ -53,7 +53,7 @@ async function visitUrl(ctx, url, name, view = {}) {
   if (!(width >= 240 && width <= 3000) || !(height >= 300 && height <= 3000)) throw new UserError('--width takes 240 to 3000, --height 300 to 3000.')
   name ||= nameFor(url)
   const t0 = Date.now(), tick = what => process.env.MAGPIE_TIME && ctx.note(`${((Date.now() - t0) / 1000).toFixed(1)}s ${what}`)
-  const browser = await ctx.browser(), old = store.read('sessions', name, 'session.json')
+  const browser = await ctx.browser(); await browser.hold(name); const old = store.read('sessions', name, 'session.json')
   const reused = old && await browser.page(old).catch(() => null), page = reused || await browser.newPage()
   const fail = async msg => { if (!reused) await page.close().catch(() => {}); throw new UserError(msg) }
   page.on('dialog', d => d.dismiss().catch(() => {}))

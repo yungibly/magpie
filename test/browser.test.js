@@ -1,8 +1,8 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { connect, targetId } from '../src/core/browser.js'
@@ -37,6 +37,29 @@ test('commands that start together share one browser', async () => {
     const page = await all[0].newPage(), id = await targetId(page)
     for (const b of all.slice(1)) { let ids = []; for (let i = 0; i < 100 && !ids.includes(id); i++) { ids = await Promise.all(b.context.pages().map(p => targetId(p).catch(() => null))); await new Promise(r => setTimeout(r, 50)) } assert.ok(ids.includes(id), 'every command sees the page the first one opened') }
   } finally { await Promise.all(all.map(b => b.disconnect())) }
+})
+
+test('commands take turns on a page, also after one of them was killed', async () => {
+  const store = new Store(home), said = [], [a, b, c] = await Promise.all([connect(store), connect(store, { say: t => said.push(t) }), connect(store)]), order = [], wait = ms => new Promise(r => setTimeout(r, ms))
+  try {
+    await a.hold('x'); await a.hold('x') // asking twice is fine
+    const other = b.hold('y'), second = b.hold('x').then(() => order.push('b')); await other; await wait(2000); assert.deepEqual(order, []); assert.equal(said.length, 1); assert.match(said[0], /^Waiting for "magpie .*" to finish/)
+    order.push('a'); a.free('x'); await second; assert.deepEqual(order, ['a', 'b'])
+    await b.disconnect(); await c.hold('x'); c.free('x') // the end of a command lets go of everything
+    // Two of a killed command's successors arrive together: only one may go first.
+    writeFileSync(path.join(home, 'browser.busy-z'), '{"pid":999999999,"what":"look s1"}'); let inside = 0, most = 0
+    await Promise.all([a, c].map(async k => { await k.hold('z'); most = Math.max(most, ++inside); await wait(300); inside--; k.free('z') })); assert.equal(most, 1)
+  } finally { await Promise.all([a, b, c].map(k => k.disconnect())) }
+  assert.deepEqual(readdirSync(home).filter(f => /busy/.test(f)), [])
+})
+
+test('looking at several sections at once gives the same pictures as one after the other', async () => {
+  const h = place(), file = path.join(h, 'page.html'), env = { ...process.env, MAGPIE_HOME: h }, run = (...a) => new Promise((ok, no) => execFile(process.execPath, [bin, ...a], { env }, (e, out, err) => e ? no(new Error(err || out)) : ok(out)))
+  writeFileSync(file, `<!doctype html><title>Three</title><style>body{margin:0;font:18px sans-serif}section{height:1000px;padding:80px}</style>${['Oak', 'Birch', 'Rowan'].map((w, i) => `<section style="background:hsl(${i * 90} 60% 80%)"><h2>${w}</h2></section>`).join('')}`)
+  assert.match(await run('open', file, '--as', 'three'), /Body text 18px/) // no running text here, so the size comes from the page itself
+  const shots = () => ['s1', 's2', 's3'].map(s => readFileSync(path.join(h, 'sessions/three/shots', `${s}.png`))), all = ['s1', 's2', 's3']
+  for (const s of all) await run('look', s); const alone = shots(); for (const s of all) rmSync(path.join(h, 'sessions/three/shots', `${s}.png`))
+  await Promise.all(all.map(s => run('look', s))); shots().forEach((b, i) => assert.ok(b.equals(alone[i]), all[i]))
 })
 
 test('is not misled by what an earlier browser left behind', async () => {

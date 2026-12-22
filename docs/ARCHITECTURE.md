@@ -28,7 +28,8 @@ captured code shows the cause without the effect. magpie joins them three ways:
     library   move add -> find -> mix -> similar
 
 ## Core (src/core, shared; ask before changing a signature)
-- `browser.js`  `connect(store)` -> {context, newPage(), page(session), disconnect()}. One detached Chromium per home; pages persist between commands. `privateBrowser()` for rendering local files.
+- `browser.js`  `connect(store)` -> {context, newPage(), page(session), hold(name), free(name), disconnect()}. One detached Chromium per home; pages persist between commands. `privateBrowser()` for rendering local files.
+  **Rule: one command at a time per open page.** `page(session)` waits until no other command holds that page, reads the session again, and keeps the page until the command ends. Agents run commands side by side, and two that scroll the same page would photograph the wrong place without noticing. Call `free(session.name)` early if the rest of a command works elsewhere and takes long.
   Viewport changes made by a command revert when it exits (emulation is per-connection), so set the width you need inside the command. Default is 1440x900 @1x.
 - `page.js`     settle, warm (scroll once for lazy content), freeze/thaw (CSS animations, rAF, timers, video, scroll and intersection callbacks), frames, resize, shootElement(page, selector).
   **Rule: never pass `fullPage`, or a clip that reaches past the viewport, on a live page.** Chromium resizes the page to 1x1 and back for it, so the picture shows a different layout from the one you measured.
