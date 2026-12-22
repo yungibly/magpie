@@ -2,7 +2,8 @@ import { baseFor, visit } from '../core/visit.js'
 import { freeze } from '../core/page.js'
 import { openCss } from '../core/css.js'
 import { resolve } from '../core/handles.js'
-import { FACETS, reasons } from '../core/reasons.js'
+import { FACETS, defaults, reasons } from '../core/reasons.js'
+import { longhands } from '../core/css.js'
 import { UserError, clip } from '../core/util.js'
 
 export default {
@@ -31,6 +32,7 @@ unit. "from e12" marks a value inherited from that ancestor.`,
       const base = await baseFor(page, session, changed)
       const css = await openCss(page), all = []
       try { for (const t of targets.slice(0, 6)) all.push(await reasons(page, css, await resolve(page, t), { base, asked, all: flags.all })) } finally { await css.close() }
+      if (all.length > 1) await defaults(page, all)
       ctx.print(all.length > 1 ? compare(all, W) : one(all[0], W, asked), all.length > 1 ? all : all[0])
     } finally { await leave() }
   },
@@ -39,21 +41,24 @@ unit. "from e12" marks a value inherited from that ancestor.`,
 /** `authored => value (relation) @ condition [selector]`, with nothing repeated that says the same. */
 function line(d, { where = true } = {}) {
   if (d.prop === 'font-family' && !d.authored.includes('var(')) d = { ...d, authored: d.value }
+  if (d.relation && squash(d.resolved) === squash(d.relation)) d = { ...d, relation: '' }
   const same = squash(d.resolved) === squash(d.value), a = clip(d.authored, 110), plain = squash(d.authored) === squash(d.value) || (/^#|^rgb|^[a-z]+$/i.test(d.authored) && same && !/var\(/.test(d.authored) && /^#/.test(d.value))
-  const chain = d.tokens.length > 1 ? `${a} -> ${d.tokens.slice(1).join(' -> ')}` : a
+  const names = d.tokens.length > 1 ? `${a} -> ${d.tokens.slice(1).join(' -> ')}` : a
+  // A value made of variables and arithmetic is shown once more with every variable filled in: that is where the idea is.
+  const full = /var\(/.test(d.authored) && !same && /[(*/+]|\d(rem|em|%|ch|[sld]?v\w+|cq\w+|fr)\b/.test(d.resolved || '') && squash(d.resolved) !== squash(d.authored) ? clip(d.resolved, 130) : '', chain = full ? `${clip(names, 64)} = ${full}` : names
   const value = !d.value || plain ? '' : ` => ${clip(d.value, 110)}`
   // What is seen comes first, so that nobody copies the colour a blend mode starts from.
   const says = `${plain && d.value ? clip(d.value, 110) : chain}${value}`
   return `${d.seen ? `${d.seen.ink} on screen (${says}, ${d.seen.why}${d.relation ? `; ${d.relation}` : ''})` : `${says}${d.relation ? ` (${d.relation})` : ''}`}${d.important ? ' !important' : ''}${d.conditions.length ? ` @ ${d.conditions.join(', ')}` : ''}${where ? `  [${source(d)}]` : ''}`
 }
-const squash = v => String(v ?? '').toLowerCase().replace(/#([\da-f])([\da-f])([\da-f])(?![\da-f])/g, '#$1$1$2$2$3$3').replace(/\s+/g, '').replace(/["']/g, '').replace(/\b0(px|%|s)\b/g, '0').replace(/\b0\./g, '.')
-const source = d => `${d.origin === 'inline' ? 'inline style, usually set by script' : clip(d.selector, 56)}${d.from ? `, from ${d.from.name}, ${d.from.n} up` : ''}`
+const squash = v => String(v ?? '').toLowerCase().replace(/#([\da-f]{6})([\da-f]{2})(?![\da-f])/g, (m, c, a) => `#${c}/${Math.round(parseInt(a, 16) / 2.55)}%`).replace(/#([\da-f])([\da-f])([\da-f])(?![\da-f])/g, '#$1$1$2$2$3$3').replace(/\s+/g, '').replace(/["']/g, '').replace(/\b0(px|%|s)\b/g, '0').replace(/\b0\./g, '.')
+const source = d => `${d.origin === 'inline' ? 'inline' : clip(d.selector, 56)}${d.from ? `, from ${d.from.name}, ${d.from.n} up` : ''}`
 const label = d => (d.sets && !d.from && d.sets.length < 4 && d.sets.length ? `${d.prop} (${d.sets.map(s => s.replace(/^(margin|padding|border|background|font|grid|flex)-/, '').replace(/-(radius)$/, '')).join(', ')})` : d.prop)
 
 function one(r, W, asked) {
   const out = [`${r.handle} <${r.tag}>${r.text ? ` "${clip(r.text, 56)}"` : ''}  ${r.w}x${r.h}, at ${W} wide`]
   if (r.seen && !r.decls.some(d => d.seen)) out.push(`its text is ${r.seen.ink} on screen (${r.seen.authored}, ${r.seen.why})`)
-  if (!asked.length) { out.push(...placed(r)); if (r.ground.by) out.push(`stands on ${r.ground.hex}, painted by ${r.ground.by}`); for (const e of r.effects) out.push(e); if (r.core && !r.decls.some(d => /space|surface|layout/.test(d.facet))) out.push(`a bare wrapper; the box that fills it is ${r.core}: magpie why ${r.core}`); else if (r.skin) out.push(`paints nothing itself; its surface is ${r.skin}, a layer inside of the same size: magpie why ${r.skin}`) }
+  if (!asked.length) { out.push(...placed(r)); if (r.ground.by) out.push(`stands on ${r.ground.hex}, painted by ${r.ground.by}`); out.push(...stacked(r)); for (const e of r.effects) out.push(e); if (r.core && !r.decls.some(d => /space|surface|layout/.test(d.facet))) out.push(`a bare wrapper; the box that fills it is ${r.core}: magpie why ${r.core}`); else if (r.skin) out.push(`paints nothing itself; its surface is ${r.skin}, a layer inside of the same size: magpie why ${r.skin}`) }
   for (const p of ['', '::before', '::after', '::marker', '::placeholder', '::first-letter', '::first-line']) {
     const list = r.decls.filter(d => d.pseudo === p); if (!list.length) continue
     if (p) out.push('', p)
@@ -65,6 +70,7 @@ function one(r, W, asked) {
       rows.forEach((d, i) => out.push(`  ${(label(d) + ':').padEnd(w)} ${line(d, { where: !i || source(rows[i - 1]) !== source(d) })}`))
     }
   }
+  if (r.decls.some(d => d.origin === 'inline')) out.push('', '[inline] is its style attribute, usually written by script')
   if (!r.decls.length && !(r.core && !asked.length)) out.push('', asked.length ? `  Nothing sets ${asked.join(', ')} here: it has its default value.` : '  No stylesheet decides anything here: it has the defaults of its tag.')
   const names = [...new Set(r.decls.filter(d => /^animation/.test(d.prop)).flatMap(d => d.value.match(/[\w-]+/g) || []))], k = r.keyframes.filter(k => names.includes(k.name)).slice(0, 2)
   for (const f of k) out.push('', `@keyframes ${f.name}`, ...f.steps.slice(0, 6).map(s => `  ${s.at}  ${clip(s.css, 120)}`))
@@ -73,12 +79,24 @@ function one(r, W, asked) {
   return out.join('\n')
 }
 
+/** What is painted where the words are, and how well they can be read there. */
+function stacked(r) {
+  const out = [], copies = [...(r.under || []), ...(r.over || [])].filter(l => l.what === 'copy'), c = r.contrast
+  const name = l => `${l.what === 'copy' ? 'its copy ' : `${l.what} `}${l.handle}${[l.colour, l.blend && `blended ${l.blend}`].filter(Boolean).map((x, i) => `${i ? ', ' : ' ('}${x}`).join('')}${l.colour || l.blend ? ')' : ''}${l.part < 0.9 ? ', behind part of it'.replace('behind', r.over.includes(l) ? 'over' : 'under') : ''}`
+  if (r.under?.length || r.over?.length) out.push(`painted from the bottom up: ${[...r.under.map(name), `${r.handle} itself`, ...r.over.map(name)].join('  |  ')}`)
+  if (copies.length) out.push(`the same words are set ${copies.length > 1 ? `${copies.length + 1} times` : 'twice'}, and the look comes from all of it together: magpie why ${r.handle} ${copies.map(l => l.handle).join(' ')}`)
+  if (c) out.push(c.worst >= c.typical * 0.85 || c.typical - c.worst < 0.4 ? `contrast on screen ${c.typical}:1` : `contrast on screen ${c.typical}:1 for most of it, ${c.worst}:1 at its worst, in "${clip(c.word, 24)}"${c.ink ? ` (${c.ink} on ${c.ground})` : ' (cannot be seen)'}`)
+  return out
+}
+
 function placed(r) {
   const p = r.place, u = r.base.unit, out = []; if (!p.kind) return out
   const inU = v => (v && Math.abs(v / u * 2 - Math.round(v / u * 2)) < 0.02 ? `${v} (${Math.round(v / u * 10) / 10}u)` : `${v}`), al = v => (/normal|stretch/.test(v) ? '' : v.replace('flex-', ''))
   if (p.kind === 'grid') {
     const n = p.tracks, cols = n > 1 ? (p.even ? `${n} equal columns of ${p.sizes[0]}` : `columns ${p.sizes.join(' ')}${n > 8 ? ' …' : ''}`) : 'one column', where = n > 1 ? `, on column${p.from === p.to ? ` ${p.from}` : `s ${p.from}-${p.to}`} of ${n}${p.snug ? '' : ', not filling them'}` : ''
-    out.push(`placed by ${p.by}, a ${p.subgridOf ? `subgrid of ${p.subgridOf}` : 'grid'}: ${cols}, gap ${inU(p.gap)}${where}${al(p.align) ? `, aligned ${al(p.align)}` : ''}`)
+    const rows = p.rows && p.rowFrom ? `, ${p.rowTo > p.rowFrom ? `spanning rows ${p.rowFrom}-${p.rowTo}` : `on row ${p.rowFrom}`} of ${p.rows}` : ''
+    out.push(`placed by ${p.by}, a ${p.subgridOf ? `subgrid of ${p.subgridOf}` : 'grid'}: ${cols}, gap ${inU(p.gap)}${where}${rows}${al(p.align) ? `, aligned ${al(p.align)}` : ''}`)
+    if (p.area) out.push(`area "${p.area}" of the template ${clip(p.areas.replace(/\s+/g, ' '), 160)}`)
   } else if (p.kind === 'flex') out.push(`placed by ${p.by}, a flex ${/column/.test(p.dir) ? 'column' : 'row'} of ${p.count}: gap ${inU(p.gap)}${al(p.justify) ? `, packed ${al(p.justify)}` : ''}${al(p.align) ? `, aligned ${al(p.align)}` : ''}${p.grow ? ', grows to fill' : ''}`)
   else if (/absolute|fixed/.test(p.kind)) { const o = p.offsets; out.push(o.top === 0 && o.left === 0 && o.right === 0 && o.bottom === 0 ? `${p.kind}, covering ${p.by}` : `${p.kind} in ${p.by} (${p.of.join('x')}): ${['top', 'right', 'bottom', 'left'].map(k => `${k} ${o[k]}`).join(', ')}`) } else out.push(`in normal ${p.kind === 'inline' ? 'text' : 'block'} flow of ${p.by}${p.centred ? ', centred' : ''}`)
   if (p.sticky) out[0] += `, sticky at ${p.sticky}`
@@ -86,14 +104,30 @@ function placed(r) {
   return out
 }
 
+/** What really differs, with those that agree on one line. An element that does not set a property still has a value, and only that value counts. */
 function compare(all, W) {
-  const out = [`${all.map(r => `${r.handle} <${r.tag}>${r.text ? ` "${clip(r.text, 24)}"` : ''} ${r.w}x${r.h}`).join('   ')}\nat ${W} wide`], key = d => d.pseudo + ' ' + d.prop
-  const keys = [...new Set(all.flatMap(r => r.decls.map(key)))], get = (r, k) => r.decls.filter(d => key(d) === k).at(-1), same = [], rows = new Map()
-  for (const k of keys) { const ds = all.map(r => get(r, k)), vals = ds.map(d => d?.value ?? null); if (vals.every(v => v !== null && v === vals[0])) same.push(ds[0]); else { const f = ds.find(Boolean).facet; rows.set(f, [...(rows.get(f) || []), [k.trim(), ds]]) } }
-  const w = Math.max(...all.map(r => r.handle.length))
-  for (const f of FACETS) for (const [i, [k, ds]] of (rows.get(f) || []).entries()) { if (!i) out.push('', f); out.push(`  ${k}`); ds.forEach((d, j) => out.push(`    ${all[j].handle.padEnd(w)}  ${d ? line(d) : 'not set'}`)) }
-  const pl = all.map(r => placed(r)[0] || ''); if (new Set(pl).size > 1) { out.push('', 'placed'); all.forEach((r, i) => out.push(`    ${r.handle.padEnd(w)}  ${pl[i]}`)) }
-  if (same.length) out.push('', `the same in all (${same.length})`, ...same.slice(0, 24).map(d => `  ${d.pseudo}${d.prop}: ${clip(d.value, 80)}${d.relation ? ` (${d.relation})` : ''}`), ...(same.length > 24 ? [`  … ${same.length - 24} more`] : []))
+  const out = [...all.map(r => `${r.handle} <${r.tag}>${r.text ? ` "${clip(r.text, 40)}"` : ''}  ${r.w}x${r.h}`), `at ${W} wide`], key = d => d.pseudo + ' ' + d.prop, get = (r, k) => r.decls.filter(d => key(d) === k).at(-1)
+  const same = [], rows = new Map(), keys = [...new Set(all.flatMap(r => r.decls.map(key)))], parts = k => longhands(k.split(' ')[1])
+  for (const k of keys) {
+    if (keys.some(o => o !== k && o.split(' ')[0] === k.split(' ')[0] && parts(o).length > parts(k).length && parts(k).every(l => parts(o).includes(l)))) continue // padding-top when padding is compared anyway
+    const [pseudo, prop] = k.split(' '), cells = all.map(r => { const d = get(r, k); return d ? { r, d, v: plain(d.value || d.authored) } : { r, v: pseudo || r.rest?.[prop] === undefined ? null : plain(r.rest[prop]) } }).filter(c => c.v !== null), one = cells.find(c => c.d)
+    if (cells.length < 2) continue
+    const groups = new Map(); for (const c of cells) { const v = squash(c.v); groups.set(v, [...(groups.get(v) || []), c]) }
+    // "fit-content" on both is one decision, however wide the words make them.
+    if (groups.size === 1 || (one.d.facet === 'size' && cells.every(c => c.d && c.d.authored === one.d.authored && /^(fit-content|max-content|min-content|auto|100%)$/.test(c.d.authored)))) { if (cells.length === all.length) same.push(one.d); continue }
+    rows.set(one.d.facet, [...(rows.get(one.d.facet) || []), [k.trim(), [...groups.values()]]])
+  }
+  const hs = l => l.map(c => c.r.handle).join(' '), w = Math.min(24, Math.max(...[...rows.values()].flat().flatMap(([, g]) => g.map(l => hs(l).length)), ...all.map(r => r.handle.length)))
+  for (const f of FACETS) for (const [i, [k, groups]] of (rows.get(f) || []).entries()) {
+    if (!i) out.push('', f); out.push(`  ${k}`)
+    for (const l of groups) { const c = l.find(c => c.d); out.push(`    ${hs(l).padEnd(w)}  ${c ? line(c.d) : clip(l[0].v, 80)}`) }
+  }
+  const group = (title, f) => { const m = new Map(); for (const r of all) if (f(r)) m.set(f(r), [...(m.get(f(r)) || []), r]); if (m.size > 1 || (m.size && [...m.values()][0].length < all.length)) out.push('', title, ...[...m].map(([t, l]) => `    ${l.map(r => r.handle).join(' ').padEnd(w)}  ${t}`)) }
+  group('placed', r => placed(r)[0] || ''); if (all.some(r => r.pseudos.length)) group('drawn with', r => r.pseudos.join(' ') || 'no pseudo-elements')
+  group('painted from the bottom up', r => (r.over?.length || r.under?.length ? stacked(r)[0].replace(/^painted from the bottom up: /, '') : '')); group('contrast', r => (r.contrast ? stacked(r).at(-1).replace(/^contrast /, '') : ''))
+  if (same.length) out.push('', `the same in all: ${same.filter(d => !d.pseudo).slice(0, 16).map(d => `${d.prop} ${clip(d.value || d.authored, 32)}`).join(', ')}${same.length > 16 ? `, and ${same.length - 16} more` : ''}`)
   if (!rows.size) out.push('', 'No differences in what decides their look.')
   return out.join('\n')
 }
+/** A value that means nothing is there, in one word, however the browser puts it. */
+const plain = v => (/^(none|0s|#\w{6}\/0%|all( 0s.*)?|0px none .*|0px solid .*)$/.test(v) ? 'none' : /^0px( 0px)*$/.test(v) ? '0' : v)

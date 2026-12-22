@@ -1,6 +1,6 @@
 import { sleep } from './util.js'
 import { inPage } from './scan.js'
-import { position, scrollToY, scrollerOf, shootBox, withoutFloating } from './scroll.js'
+import { atRest, position, scrollToY, scrollerOf, shootBox, withoutFloating } from './scroll.js'
 
 /** Two real frames, even while the page's own rAF is gated. */
 export const frames = page => page.evaluate(() => new Promise(r => { const f = window.__mp?.raf || requestAnimationFrame; f(() => f(r)) }))
@@ -44,11 +44,11 @@ export async function warm(page, { step = 0.7, max = 40, dwell = 180 } = {}) {
 export async function shootElement(page, selector, { pad = 0, maxHeight = 4000, floating = 'hide', wake = true, also = [] } = {}) {
   const scroll = await scrollerOf(page), back = await position(page)
   const shoot = async () => {
-    const box = await inPage(page, (L, [s, pad, mh, also]) => {
+    const box = await atRest(page, () => inPage(page, (L, [s, pad, mh, also]) => {
       const e = document.querySelector(s); if (!e) return null
       const r = also.map(k => document.querySelector(k)).filter(Boolean).reduce((a, k) => L.join(a, L.box(k.getBoundingClientRect())), L.box(e.getBoundingClientRect())), x = Math.max(0, r.x - pad), y = Math.max(0, r.y - pad)
       return { x, y, w: Math.min(document.documentElement.clientWidth - x, r.w + pad * 2), h: Math.min(mh, r.h + pad * 2) }
-    }, [selector, pad, maxHeight, also])
+    }, [selector, pad, maxHeight, also]))
     return !box || box.w < 1 || box.h < 1 ? null : shootBox(page, scroll, box, { wake })
   }
   try { return await (floating === 'hide' ? withoutFloating(page, selector, shoot) : shoot()) } finally { await scrollToY(page, scroll, back, { dwell: 60 }) }

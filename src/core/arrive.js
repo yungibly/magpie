@@ -3,7 +3,7 @@
 import sharp from 'sharp'
 import { sel } from './handles.js'
 import { inPage } from './scan.js'
-import { calm, position, scrollToY, scrollerOf, shootScaled } from './scroll.js'
+import { atRest, calm, position, scrollToY, scrollerOf, shootScaled } from './scroll.js'
 import { lab } from './seen.js'
 import { sleep } from './util.js'
 
@@ -25,7 +25,7 @@ import { sleep } from './util.js'
 export async function arrive(page, target, { session, store, limit = 6000, fresh = false } = {}) {
   const css = /^[se]\d+$/.test(target) ? sel(target) : target, sec = session?.sections?.find(s => s.handle === target), roots = [css, ...(sec?.also || []).map(sel)], vp = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }))
   const key = `${target}@${vp.w}`, known = !fresh && session?.arrivals?.[key], scroll = await scrollerOf(page)
-  const box = await inPage(page, (L, roots) => roots.map(s => document.querySelector(s)).filter(Boolean).reduce((a, e) => L.join(a, L.box(e.getBoundingClientRect())), null), roots); if (!box) return null
+  const box = await atRest(page, () => inPage(page, (L, roots) => roots.map(s => document.querySelector(s)).filter(Boolean).reduce((a, e) => L.join(a, L.box(e.getBoundingClientRect())), null), roots)); if (!box) return null
   if (known) {
     // Still as it was left: nothing to wait for.
     const ready = () => inPage(page, present, { roots, want: known.has })
@@ -94,12 +94,13 @@ export async function gridOf(shot, clip) {
   const ground = cells[[...n.values()].sort((a, b) => b[0] - a[0])[0][1]]
   return { W, H, cells, mass: cells.reduce((a, c) => a + Math.min(0.4, dist(c, ground)), 0) / cells.length }
 }
-/** True when nothing but the ground can be seen inside `box`, leaving out the words over it. Boxes in the coordinates of the clip. */
+/** True when nothing but the ground can be seen inside `box`, leaving out the words over it. An even area that stands out from what is around it is something. Boxes in the coordinates of the clip. */
 export function blank(grid, clip, box, words = []) {
-  const inside = (b, x, y, m = 0) => x >= b.x - m && x <= b.x + b.w + m && y >= b.y - m && y <= b.y + b.h + m, l = [], n = new Map(), m = clip.width / grid.W
-  grid.cells.forEach((c, i) => { const x = clip.x + (i % grid.W + 0.5) * m, y = clip.y + (Math.floor(i / grid.W) + 0.5) * clip.height / grid.H; if (inside(box, x, y) && !words.some(w => inside(w, x, y, m))) l.push(c) }); if (l.length < 12) return false
-  for (const c of l) { const k = c.map(v => Math.round(v * 40)).join(); n.set(k, [...(n.get(k) || []), c]) }
-  const ground = [...n.values()].sort((a, b) => b.length - a.length)[0][0]; return l.filter(c => dist(c, ground) > 0.03).length < l.length * 0.015
+  const around = [], inside = (b, x, y, m = 0) => x >= b.x - m && x <= b.x + b.w + m && y >= b.y - m && y <= b.y + b.h + m, l = [], m = clip.width / grid.W
+  grid.cells.forEach((c, i) => { const x = clip.x + (i % grid.W + 0.5) * m, y = clip.y + (Math.floor(i / grid.W) + 0.5) * clip.height / grid.H; if (words.some(w => inside(w, x, y, m))) return; if (inside(box, x, y)) l.push(c); else if (inside(box, x, y, m * 2.5) && !inside(box, x, y, m * 0.6)) around.push(c) }); if (l.length < 12) return false
+  const commonest = l => { const n = new Map(); for (const c of l) { const k = c.map(v => Math.round(v * 40)).join(); n.set(k, [...(n.get(k) || []), c]) } return [...n.values()].sort((a, b) => b.length - a.length)[0][0] }
+  const ground = commonest(l); if (around.length >= 6 && dist(commonest(around), ground) > 0.03) return false
+  return l.filter(c => dist(c, ground) > 0.03).length < l.length * 0.015
 }
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 /** Where two samples differ, as boxes in viewport coordinates. */
@@ -116,7 +117,7 @@ function say(r) {
     const who = of(m.handles), n = m.handles.length
     out.push(m.what === 'states' ? `changes by itself: ${m.whole ? '' : 'at least '}${m.states} states, one every ${secs(m.every)}${who}`
       : m.what === 'marquee' ? `runs past endlessly${m.every ? `, ${secs(m.every)} a round` : ''}${who}` : m.what === 'loop' ? `${n > 1 ? `${n} loops` : 'a loop'}${m.every ? ` of ${secs(m.every)}` : ''} in CSS${who}`
-      : m.what === 'canvas' ? `a canvas keeps moving${who}` : m.what === 'video' ? `a video plays${m.every ? `, ${secs(m.every)} long` : ''}${who}` : m.what === 'text' ? `text keeps counting${who}` : `moved by script on every frame${who}`)
+      : m.what === 'canvas' ? `a canvas keeps moving${who}` : m.what === 'video' ? `a video plays${m.every ? `, ${secs(m.every)} long` : ''}${who}` : m.what === 'text' ? `text keeps counting${who}` : `animated by script${who}`)
   }
   for (const e of r.empty) if (e.sure) out.push(`a picture is probably missing: ${e.w}x${e.h} with nothing in it, ${e.why}`)
   for (const f of r.faint) out.push(`a canvas (${f.handle}, ${f.w}x${f.h}) is there but shows next to nothing`)
@@ -180,7 +181,7 @@ function watch(L, { roots }) {
     const t = clock()
     for (const m of l) {
       if (m.type === 'childList') { for (const a of m.addedNodes) if (a.nodeType === 1) fresh.add(a); if ([...m.addedNodes].some(a => a.nodeType === 3)) log.push({ t, e: m.target, k: 'text' }) } else if (m.type === 'characterData') { const e = m.target.parentElement; if (e) log.push({ t, e, k: 'text' }) } else if (!m.attributeName.startsWith('data-mp')) {
-        if (m.attributeName === 'style' || m.attributeName === 'd' || m.attributeName === 'transform' || m.attributeName === 'points') { const x = ticks.get(m.target) || []; x.push(t); if (x.length > 60) x.shift(); ticks.set(m.target, x); if (m.attributeName !== 'style') continue }
+        const says = /^(class|aria-|data-|hidden|open|src|href|checked|selected|value|inert|disabled)/.test(m.attributeName); if (!says) { /* where something is and how it is painted, not what state it is in */ const x = ticks.get(m.target) || []; x.push(t); if (x.length > 60) x.shift(); ticks.set(m.target, x); if (m.attributeName !== 'style') continue }
         log.push({ t, e: m.target, k: m.attributeName, was: m.oldValue, now: m.target.getAttribute(m.attributeName) }) } }
     if (log.length > 6000) log.splice(0, 2000)
   })

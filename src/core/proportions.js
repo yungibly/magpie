@@ -1,16 +1,16 @@
 // How much of each thing: the type steps in use, how much area each colour really holds, the spacing
 // rhythm, corners, shadows, and the vertical lines that content lines up on.
-import sharp from 'sharp'
 import { inPage } from './scan.js'
-import { position, scrollerOf, scrollToY, shootBox, wake, withoutFloating } from './scroll.js'
+import { atRest, position, scrollerOf, scrollToY, shootBox, wake, withoutFloating } from './scroll.js'
 import { shootElement } from './page.js'
 import { inkText, lab, look } from './seen.js'
+import { areas } from './palette.js'
 import { round, clip } from './util.js'
 import { units } from './facts.js'
 
 /** Measurements for a selector, or the whole page when it is null. */
 export async function proportions(page, sel, base, session) {
-  const dom = await inPage(page, readDom, { sel, base }); if (!dom) return null
+  const dom = await atRest(page, () => inPage(page, readDom, { sel, base })); if (!dom) return null
   // Text colours as they are seen; what the stylesheet says goes into `as`.
   const tinted = dom.text.filter(x => x.ex && x.n >= dom.chars * 0.02); await look(page, tinted.map(x => x.ex), { sel })
   const inks = new Map(); for (const { k, n, ex } of dom.text) { const ink = ex?.seen || k.split(' ')[0], as = ex?.seen && `${ex.ink}, ${ex.why}`, id = ink + (as || ''), o = inks.get(id); if (o) o.n += n; else inks.set(id, { k: ink, n, ...(as && { as }) }) } dom.text = [...inks.values()].sort((a, b) => b.n - a.n)
@@ -20,14 +20,15 @@ export async function proportions(page, sel, base, session) {
     const scroll = session?.scroll || await scrollerOf(page), back = await position(page), H = session?.height || dom.box.h, vh = await page.evaluate(() => innerHeight), n = Math.min(12, Math.ceil(H / vh))
     await withoutFloating(page, null, async () => { for (let i = 0; i < n; i++) { await scrollToY(page, scroll, n > 1 ? (H - vh) * i / (n - 1) : 0, { dwell: 60 }); await wake(page); shots.push(await page.screenshot({ animations: 'allow', caret: 'hide' })) } }); await scrollToY(page, scroll, back, { dwell: 60 })
   }
-  return { ...dom, colours: await colourShare(shots, dom), sampled: sel ? null : shots.length }
+  const c = await areas(shots, [base.bg, ...dom.painted])
+  return { ...dom, colours: { ...c, thirds: sel ? c.thirds : null }, sampled: sel ? null : shots.length }
 }
 
 function readDom(L, { sel, base }) {
   const { tree, walk, parts, hex, rgba, over } = L, root = tree(sel ? document.querySelector(sel) : document.body)
   if (!root) return null
   const px = v => Math.round(parseFloat(v) * 10) / 10 || 0, R = root.box, add = (m, k, v = 1, x) => { const o = m.get(k) || { n: 0, ex: x }; o.n += v; m.set(k, o) }, list = m => [...m].map(([k, o]) => ({ k, n: o.n, ex: o.ex })).sort((a, b) => b.n - a.n)
-  const type = new Map(), text = new Map(), fills = new Map(), lines = new Map(), radii = new Map(), shadows = new Map(), borders = new Map(), gaps = new Map(), pads = new Map(), left = new Map(), right = new Map(), centre = new Map(); let chars = 0; const covered = []
+  const type = new Map(), text = new Map(), fills = new Map(), lines = new Map(), radii = new Map(), shadows = new Map(), borders = new Map(), gaps = new Map(), pads = new Map(), left = new Map(), right = new Map(), centre = new Map(); let chars = 0; const covered = [], onScreen = new Map()
   const seen = new Set(), said = new Set()
   walk(root, n => {
     const c = n.cs
@@ -45,7 +46,7 @@ function readDom(L, { sel, base }) {
     // Where blocks start, end and centre. Only things a reader would line up by eye.
     const solid = n.bg || n.border || n.media, b = n.own ? n.textBox : solid && n.box.w < R.w * 0.96 && n.box.w > 24 ? n.box : null
     if (b && b.w > 8) { const k = v => Math.round(v), id = k(b.x) + ',' + k(b.y) + ',' + k(b.w); if (!seen.has(id)) { seen.add(id); if (c.textAlign === 'center' && n.own) add(centre, k(b.x + b.w / 2)); else { add(left, k(b.x)); if (solid) add(right, k(b.x + b.w)) } } }
-    const solidFill = n.bg && n.bg[3] > 0.03 && n.box.w * n.box.h > 200; if (solidFill) add(fills, hex(n.bg), n.box.w * n.box.h)
+    const solidFill = n.bg && n.bg[3] > 0.03 && n.box.w * n.box.h > 200; if (solidFill) { add(fills, hex(n.bg), n.box.w * n.box.h); add(onScreen, hex(over(n.bg, L.behind(n, rgba(base.bg.replace(/\/.*/, ''))))), n.box.w * n.box.h) }
     const r = [c.borderTopLeftRadius, c.borderTopRightRadius, c.borderBottomLeftRadius].map(px), painted = n.bg || n.bgImage || n.border || n.shadow || n.media
     if (painted && r.some(Boolean) && n.box.w > 12 && n.box.h > 12) add(radii, r[0] >= Math.min(n.box.w, n.box.h) / 2 - 1 ? 'pill' : r[0] || r[1] || r[2], 1, `${Math.round(n.box.w)}x${Math.round(n.box.h)}`)
     if (n.shadow) { const v = n.shadow.split(/,(?![^(]*\))/).map(x => { const m = x.match(/(rgba?|color|oklab|oklch|lab|lch)\([^)]*\)/)?.[0] || 'black', d = (x.replace(m, '').match(/-?[\d.]+(?=px)/g) || []).map(Number); return rgba(m)[3] < 0.005 || !d.some(Boolean) ? null : `${/inset/.test(x) ? 'inset ' : ''}${d.slice(0, d[3] ? 4 : 3).join(' ')} ${hex(m)}` }).filter(Boolean); if (v.length) add(shadows, v.join(' & ')) }
@@ -59,24 +60,7 @@ function readDom(L, { sel, base }) {
   // Pictures often lie on top of each other, so count covered ground on a grid instead of adding areas up.
   const G = 60, cell = new Uint8Array(G * G); for (const b of covered) for (let y = Math.max(0, Math.round((b.y - R.y) / R.h * G)); y < Math.min(G, Math.round((b.y + b.h - R.y) / R.h * G)); y++) for (let x = Math.max(0, Math.round((b.x - R.x) / R.w * G)); x < Math.min(G, Math.round((b.x + b.w - R.x) / R.w * G)); x++) cell[y * G + x] = 1
   const media = cell.reduce((a, v) => a + v, 0) / cell.length
-  return { base, box: { w: Math.round(R.w), h: Math.round(R.h), x: Math.round(R.x) }, chars, media, type: list(type), text: list(text), fills: list(fills), radii: list(radii), shadows: list(shadows), borders: list(borders), gaps: list(gaps), pads: list(pads), left: list(left), right: list(right), centre: list(centre) }
-}
-
-const VIVID = 0.1 // OKLab chroma. Slate, forest green and pastels stay below it, brand blues and warning reds well above.
-const HUES = [[20, 'red'], [50, 'orange'], [80, 'amber'], [112, 'yellow'], [135, 'lime'], [165, 'green'], [200, 'teal'], [240, 'cyan'], [275, 'blue'], [300, 'violet'], [330, 'purple'], [355, 'pink'], [361, 'red']]
-async function colourShare(shots, dom) {
-  const flat = new Map(), hues = new Map(); let total = 0, vivid = 0
-  for (const s of shots) {
-    const { data, info } = await sharp(s).removeAlpha().raw().toBuffer({ resolveWithObject: true }), step = Math.max(1, Math.round(Math.sqrt(info.width * info.height / 400000)))
-    for (let y = 0; y < info.height; y += step) for (let x = 0; x < info.width; x += step) { const i = (y * info.width + x) * 3, k = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2]; flat.set(k, (flat.get(k) || 0) + 1); total++ }
-  }
-  const labs = new Map()
-  for (const [k, n] of flat) { const c = [k >> 16, (k >> 8) & 255, k & 255], o = lab(c), C = Math.hypot(o[1], o[2]); labs.set(k, o); if (C > VIVID) { vivid += n; const h = (Math.atan2(o[2], o[1]) * 180 / Math.PI + 360) % 360, name = HUES.find(([d]) => h < d)[1]; hues.set(name, (hues.get(name) || 0) + n) } }
-  // Merge what the eye takes as one colour.
-  const groups = []
-  for (const [k, n] of [...flat].sort((a, b) => b[1] - a[1]).slice(0, 4000)) { const o = labs.get(k), g = groups.find(g => Math.hypot(g.o[0] - o[0], g.o[1] - o[1], g.o[2] - o[2]) < 0.025); if (g) g.n += n; else if (groups.length < 60) groups.push({ hex: '#' + k.toString(16).padStart(6, '0'), o, n }) }
-  const share = n => n / total, vividOf = o => Math.hypot(o[1], o[2]) > VIVID
-  return { areas: groups.sort((a, b) => b.n - a.n).filter(g => share(g.n) >= 0.004).slice(0, 7).map(g => ({ hex: g.hex, share: round(share(g.n), 4), vivid: vividOf(g.o) })), vivid: round(share(vivid), 4), hues: [...hues].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([h, n]) => ({ hue: h, share: round(share(n), 4) })) }
+  return { base, box: { w: Math.round(R.w), h: Math.round(R.h), x: Math.round(R.x) }, chars, media, type: list(type), text: list(text), fills: list(fills), painted: list(onScreen).map(x => x.k), radii: list(radii), shadows: list(shadows), borders: list(borders), gaps: list(gaps), pads: list(pads), left: list(left), right: list(right), centre: list(centre) }
 }
 
 const pct = v => (v >= 0.1 ? `${Math.round(v * 100)}%` : v >= 0.001 ? `${round(v * 100, 1)}%` : '<0.1%')
@@ -92,9 +76,13 @@ export function proportionsText(f) {
   if (rows.length) out.push(aligned(rows)); if (steps.length > kept.length) out.push(`  … and ${steps.length - kept.length} rarely used`)
   const c = f.colours
   out.push('', `colour  share of area${f.sampled ? `, from ${f.sampled} screens spread over the page` : ''}`)
-  const role = h => { const near = l => l.find(x => close(x.k, h)); return near(f.fills) ? (near(f.text) ? 'fill, also text' : 'fill') : near(f.text) ? 'text' : '' }
-  out.push(aligned(c.areas.map((a, i) => [a.hex, pct(a.share), [i === 0 ? 'ground' : role(a.hex), a.vivid ? 'vivid' : ''].filter(Boolean).join(', ')])))
+  // Letters and hairlines hardly ever cover an even area, so a colour that does is a surface, whatever else is written in it.
+  const role = a => { const fill = f.painted.some(k => close(k, a.hex)) || a.flat > 0.6, text = f.text.some(x => close(x.k, a.hex)); return fill ? (text && a.flat < 0.85 ? 'fill, also text' : 'fill') : text ? 'text' : '' }
+  // Two surfaces that nearly match are a decision, not noise.
+  const off = a => { const d = (a.light - c.areas[0].light) * 100; return a.off < 0.045 && a.own ? (Math.abs(d) >= 0.3 ? `only ${round(Math.abs(d), 1)}% ${d < 0 ? 'darker' : 'lighter'} than the ground` : 'as light as the ground, tinted') : '' }
+  out.push(aligned(c.areas.map((a, i) => [a.hex, pct(a.share), [i === 0 ? 'ground' : role(a), a.vivid ? 'vivid' : '', i ? off(a) : ''].filter(Boolean).join(', ')])))
   out.push(`  vivid colour of any kind covers ${pct(c.vivid)}${c.vivid >= 0.001 && c.hues.length ? ` (${c.hues.map(h => `${h.hue} ${pct(h.share)}`).join(', ')})` : ''}; pictures, canvases and illustrations cover ${pct(f.media)}`)
+  if (c.thirds) { const T = c.thirds, F = T.map(t => t.filled), V = T.map(t => t.vivid), v = V.reduce((a, b) => a + b, 0), names = ['left', 'middle', 'right'], i = V.indexOf(Math.max(...V)); if (Math.max(...F) - Math.min(...F) > 0.25) out.push(`  uneven across: ${names.map((n, i) => `${n} third ${pct(F[i])} filled`).join(', ')}${v > 0.06 && V[i] > v * 0.7 ? `; the vivid colour is ${names[i] === 'middle' ? 'in the middle' : `on the ${names[i]}`}` : ''}`) }
   const t = f.text.filter(x => x.n >= f.chars * 0.02).slice(0, 5); if (t.length) out.push(`  text is ${t.map(x => `${inkText(x.k, x.as)} ${pct(x.n / f.chars)}`).join(', ')}`)
   const nums = (l, n = 7) => l.slice(0, n).map(x => `${units(+x.k, u)} x${x.n}`).join(', ')
   out.push('', `space  u = ${u}px`)

@@ -8,7 +8,8 @@ const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.
 export const lab = ([r, g, b]) => { const R = lin(r), G = lin(g), B = lin(b), l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B), m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B), s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B); return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s] }
 const apart = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), alpha = h => (h.includes('/') ? parseFloat(h.split('/')[1]) / 100 : 1)
-const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')
+/** [r, g, b] as #rrggbb. */
+export const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')
 
 /** The flat colour inside the letters of an enlarged picture of one line, and the ground around them: {ink, ground} or null. */
 export async function lettering(buf) {

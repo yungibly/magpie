@@ -5,9 +5,11 @@ import { resolve, sel } from '../core/handles.js'
 import { baseFor, visit } from '../core/visit.js'
 import { outline, outlineText, layoutFacts, units } from '../core/facts.js'
 import { arrive } from '../core/arrive.js'
+import { composition } from '../core/palette.js'
 import { proportions, proportionsText } from '../core/proportions.js'
 import { marked } from '../core/marks.js'
 import { inPage } from '../core/scan.js'
+import { atRest } from '../core/scroll.js'
 import { edgeColour, size } from '../core/image.js'
 import { inkText } from '../core/seen.js'
 import { UserError, clip } from '../core/util.js'
@@ -44,7 +46,7 @@ async function look(ctx, { session, page, width: W, changed }, depth) {
   }
   const handle = await resolve(page, args[0]), s = sel(handle), also = (session.sections.find(x => x.handle === handle)?.also || []).map(sel)
   const come = await arrive(page, handle, { session, store })
-  const box = await inPage(page, (L, s) => L.box(document.querySelector(s).getBoundingClientRect()), s)
+  const box = await atRest(page, () => inPage(page, (L, s) => L.box(document.querySelector(s).getBoundingClientRect()), s))
   if (box.w < 2 || box.h < 2) throw new UserError(`${handle} has no visible size at ${W} wide. It may be collapsed, closed or hidden at this width.`)
   const pad = /^s/.test(handle) ? 0 : 24, shot = await shootElement(page, s, { pad, maxHeight: 6000, also })
   if (!shot) throw new UserError(`${handle} could not be photographed. Try the section around it.`)
@@ -52,6 +54,8 @@ async function look(ctx, { session, page, width: W, changed }, depth) {
   const seen = await edgeColour(shot); if (seen && !pad && !o.fill && o.content.x - o.box.x > 8 && o.box.x + o.box.w - o.content.x - o.content.w > 8) o.bg = seen // what is on screen wins over what the DOM claims
   const flat = [], walk = l => { for (const i of l) { flat.push(i, ...(i.like || []).map(k => ({ ...k, role: i.role }))); walk(i.kids) } }; walk(o.items)
   const at = { x: Math.max(0, o.box.x - pad), y: Math.max(0, o.box.y - pad) }, m = await marked(shot, flat.filter(i => i.role !== 'backdrop'), at)
+  // A picture or mock-up says little by its size: name its colours, and where in its box they sit.
+  for (const i of flat.filter(i => /media|mock/.test(i.role) && i.box.w >= 110 && i.box.h >= 80 && i.box.w * i.box.h > 16000).sort((a, b) => b.box.w * b.box.h - a.box.w * a.box.h).slice(0, 10)) i.made = await composition(shot, { ...i.box, x: i.box.x - at.x, y: i.box.y - at.y })
   const dir = store.dir('sessions', session.name, 'shots'), stem = handle + (W === session.viewport.width ? '' : `-${W}`), files = { marked: path.join(dir, `${stem}-marked.png`), plain: path.join(dir, `${stem}.png`) }
   writeFileSync(files.marked, m.buf); writeFileSync(files.plain, shot)
   const z = await size(m.buf), text = [head(o, session, W), outlineText(o)]
@@ -59,7 +63,7 @@ async function look(ctx, { session, page, width: W, changed }, depth) {
   text.push('', `marked  ${files.marked}  (${z.width}x${z.height}${m.scale < 0.99 ? `, at ${Math.round(m.scale * 100) / 100} scale` : ''})`, `plain   ${files.plain}`)
   if (box.h > 6000) text.push(`Only the first 6000px of ${Math.round(box.h)} were photographed.`)
   if (come?.text.length) text.splice(1, 0, ...come.text.map(t => `  ! ${t}`), '')
-  const more = o.items.some(function deep(i) { return i.inside || i.kids.some(deep) }); if (more) text.push('[+n inside] can be opened with: magpie look <that handle>')
+  const more = o.items.some(function deep(i) { return i.inside || i.kids.some(deep) }); if (more || flat.some(i => i.media?.kind === 'svg' && i.made)) text.push(`${more ? '[+n inside] can' : 'A drawing can'} be opened with: magpie look <that handle>`)
   ctx.print(text.join('\n'), { ...o, width: W, files, scale: m.scale, arrival: come })
 }
 const labelOf = (s, h) => s.sections.find(x => x.handle === h)?.label || ''
