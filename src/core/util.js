@@ -13,10 +13,12 @@ export function table(rows, indent = '  ') {
 
 /**
  * Takes a picture again when Chromium refuses with "Unable to capture screenshot", which it now and then does on a busy
- * machine. Only that message: it means there is no picture at all, never a wrong one. Use it around every screenshot.
+ * machine, once for longer than a second. Only that message: it means there is no picture at all, never a wrong one.
+ * Use it around every screenshot.
  */
-export async function steady(take, tries = 5) {
-  for (let n = 1; ; n++) try { return await take() } catch (e) { if (n >= tries || !/Unable to capture screenshot/.test(e?.message)) throw e; await sleep(100 * n) }
+export async function steady(take, within = 15000) {
+  const end = Date.now() + within
+  for (let n = 1; ; n++) try { return await take() } catch (e) { if (Date.now() >= end || !/Unable to capture screenshot/.test(e?.message)) throw e; await sleep(Math.min(100 * n, 1000)) }
 }
 
 /** Is this process still at work? One that has ended but was never collected by its parent answers signals, and is not. */
