@@ -110,7 +110,9 @@ export const namedCurve = name => CURVES.find(c => c.name === name)?.fn
 export function fitCurve(samples, options = {}) {
   const f = fit(samples, options); if (!f) return null
   const { from = samples[0].v, to = samples.at(-1).v } = options, p = samples.map(s => (s.v - from) / (to - from)), seen = p.filter(v => v > 0.03 && v < 0.97).length, hole = Math.max(...p.slice(1).map((v, i) => Math.abs(v - p[i])))
-  return { ...f, seen, sure: f.kind !== 'unknown' && seen >= 3 && hole < 0.65 && f.error < 0.03 }
+  // Through a handful of points goes nearly any curve, a free one always, so a small error proves nothing there.
+  const few = seen < ({ bezier: 8, spring: 8 }[f.kind] || 6)
+  return { ...f, seen, few, sure: f.kind !== 'unknown' && !few && hole < 0.65 && f.error < 0.03 }
 }
 function fit(samples, { from = samples[0].v, to = samples.at(-1).v, exactStart = false, perFrame = false } = {}) {
   const span = to - from; samples = samples.filter(s => Number.isFinite(s.v)); if (!Number.isFinite(span) || !span || samples.length < 4) return null

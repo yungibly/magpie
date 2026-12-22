@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><title>Pile fixture</title>
+<style>
+body{margin:0;font:16px/1.5 sans-serif;background:#111;color:#fff}
+.before{height:1200px}.after{height:1500px}
+h2{margin:0}
+.title{position:sticky;top:0;height:100px;font-size:48px;background:#111}
+.row{position:sticky;top:100px;height:400px;background:#111;border-top:1px solid #555;box-sizing:border-box}
+@keyframes throb{50%{opacity:.6}}
+@keyframes swell{to{transform:scale(1.2)}}
+.pic{display:block;position:relative;width:400px;height:300px;background:#365;color:inherit}
+.pic:hover{animation:throb .8s ease-in-out infinite}
+.glow{position:absolute;left:20px;top:20px;width:60px;height:60px;background:#fc6}
+.pic:hover .glow{animation:swell 1.2s linear infinite alternate}
+.print{position:absolute;left:150px;top:60px;width:200px;height:200px;background:#247;pointer-events:none}
+/* The outline is only there for high-contrast modes; the ring everybody sees is a shadow with empty layers around it. */
+.pic:focus-visible{outline:2px solid transparent;outline-offset:2px;box-shadow:0 0 0 0 #000,0 0 0 2px #e50,0 0 transparent}
+#late{height:900px}#fade{display:inline-block;color:#fff}#climb{opacity:.2;width:80px;height:80px;background:#a53}
+#mark svg{display:block;width:100%;padding-bottom:16px;border-bottom:2px solid #555}
+.g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}.g b{height:120px;background:#234}
+#mark h3{margin:0;font-size:64px;line-height:1}#mark p{margin:0;font-size:12px;width:120px}
+/* Narrow, what comes before is shorter, so a page left scrolled is suddenly deep inside the pile. */
+@media(max-width:899px){.before{height:300px}.title{text-align:center;font-size:20px}}
+@media(max-width:899px){.g{grid-template-columns:1fr}#mark .t1{font-size:32px}#mark .t2{font-size:30px}#mark .t3{font-size:28px}#mark .t4{font-size:26px}#mark p{display:none}}
+</style>
+<section class="before">Seeds and tools</section>
+<section id="pile"><h2 class="title">Sown in spring</h2>
+<article class="row"><a class="pic" id="one" href="#beans"><i class="glow"></i><i class="print"></i></a></article>
+<article class="row"><a class="pic" id="two" href="#peas"><i class="glow"></i></a></article>
+<article class="row"><a class="pic" id="three" href="#kale"><i class="glow"></i></a></article>
+<article class="row"><a class="pic" id="four" href="#leeks"><i class="glow"></i></a></article></section>
+<section class="after">Water twice a week</section>
+<section id="late"><h2 id="fade">Closed in winter</h2><div id="climb"></div></section>
+<section id="mark"><svg viewBox="0 0 1100 100"><path d="M0 0h1100v100H0z" fill="#345"/></svg>
+<div class="g a"><b></b><b></b><b></b></div><h3 class="t1">Roots</h3><div class="g b"><b></b><b></b><b></b></div><h3 class="t2">Stems</h3>
+<div class="g c"><b></b><b></b><b></b></div><h3 class="t3">Leaves</h3><div class="g d"><b></b><b></b><b></b></div><h3 class="t4">Fruit</h3><p>hardy, tall</p></section>
+<section class="after">The end of the bed</section>
+<script>
+// As animation libraries do when a frame is late: the clock started earlier, so the first value written is already a step into the move.
+const run=(ms,f)=>{const t0=performance.now()-ms*.08,go=()=>{const k=Math.min(1,(performance.now()-t0)/ms);f(k);if(k<1)requestAnimationFrame(go)};go()}
+new IntersectionObserver((l,o)=>{if(l.some(x=>x.isIntersecting)){o.disconnect();run(500,k=>{const v=Math.round(255-138*k);fade.style.color=`rgb(${v}, ${v}, ${v})`});run(700,k=>{climb.style.opacity=(.2+.8*k).toFixed(4)})}},{threshold:.1}).observe(late)
+</script>

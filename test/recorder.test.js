@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { bezier, fitCurve, namedCurve, readEasing, spring } from '../src/core/behaviour-easing.js'
-import { certainty, fitText, lasts, recipe, stagger, staggerText } from '../src/core/behaviour-recipe.js'
+import { certainty, curveText, fitText, lasts, recipe, stagger, staggerText } from '../src/core/behaviour-recipe.js'
 import { RECORDER } from '../src/core/behaviour-record.js'
 import { inBrowser, near } from './fixtures/behaviour/harness.js'
 
@@ -36,6 +36,38 @@ test('a recording that was cut off, or drawn too slowly to time a script, never 
   assert.equal(certainty(slow), 'unsure'); assert.match(fitText(slow), /too few frames/)
   const blink = read(2000, 4000); assert.equal(blink.once.length, 0); assert.deepEqual([blink.missed[0].from, blink.missed[0].to, blink.missed[0].within], ['100px', '0', 2000], 'a move that fits into one frame is not passed over')
   const hidden = read(300, 4500, 1500, 60); assert.equal(certainty(hidden.once[0]), 'unsure', 'a second of quick frames before it changes nothing'); assert.equal(hidden.frameGap, 300); assert.match(lasts(hidden.once[0]), /^between 100ms and 1\.\d+s$/); assert.match(lasts(whole), /^1\.\d+s$/)
+})
+test('a wheel recorded for less than one turn never stops, even where one frame was noted late, right before the next', () => {
+  const facts = { 0: { h: 'e1', path: 'body>i', name: 'i.box', tag: 'i', text: '', order: 0, ix: 0, sib: 1, box: [0, 0, 50, 50], inView: true } }, ticks = Array.from({ length: 85 }, (_, i) => 100 + i * 33.4)
+  const read = (value, late) => { const frames = ticks.map((t, i) => i === late ? ticks[i + 1] + 1 : t + 2); return recipe({ t0: 100, frames, ticks, anims: [], classes: [], texts: [], tweens: [], scrolls: [[100, 0]], io: [], facts, dropped: 0, vh: 900, series: [{ el: 0, p: { transform: frames.map((f, i) => [f, value(ticks[i]), 0]) } }] }) }
+  for (const late of [-1, 10, 30, 60, 75]) {
+    const wheel = read(t => `rotate(${(t * 0.09 % 360).toFixed(2)}deg)`, late); assert.deepEqual([wheel.loops.length, wheel.once.length], [1, 0], `with frame ${late} noted late`); near(wheel.loops[0].loop.period, 4000, 15, 'one turn')
+    // What is about to come to rest is still told from it.
+    const rest = read(t => `translateY(${(100 * (1 - (t - 100) / 3200) ** 4).toFixed(3)}px)`, late); assert.deepEqual([rest.loops.length, rest.once.length], [0, 1], `slowing down, with frame ${late} noted late`); assert.equal(certainty(rest.once[0]), 'unsure')
+  }
+})
+test('a quick move that only a handful of frames caught gets a range and no curve of its own, however small the error', () => {
+  const facts = { 0: { h: 'e1', path: 'body>i', name: 'i.box', tag: 'i', text: '', order: 0, ix: 0, sib: 1, box: [0, 0, 50, 50], inView: true } }, ease = bezier(0, 0, 0.58, 1), still = Array.from({ length: 20 }, (_, i) => i * 16.7)
+  const read = moving => { const frames = [...still, ...moving.map(t => 400 + t), ...still.map(t => 1000 + t)], y = t => (40 * (1 - ease(Math.min(1, Math.max(0, t - 398) / 200)))).toFixed(4)
+    return recipe({ t0: 0, frames, ticks: frames, anims: [], classes: [], texts: [], tweens: [], scrolls: [[0, 0]], io: [], facts, dropped: 0, vh: 900, series: [{ el: 0, p: { transform: [...new Map(frames.map(t => [y(t), t]))].map(([v, t], i) => [i ? frames.find(f => y(f) === v) : 400, `translateY(${v}px)`, 0]) } }] }).once[0] }
+  for (const seen of [[0, 22, 41, 53, 102, 199], [0, 27, 45, 97, 174, 207], [0, 24, 37, 50, 89, 147, 248], [0, 60, 130, 210]]) {
+    const o = read(seen), at = `${seen}: ${lasts(o)} ${curveText(o)} ${fitText(o)}`; assert.equal(certainty(o), 'unsure', at); assert.match(fitText(o), /only \d frames? caught it/, at); assert.doesNotMatch(curveText(o), /cubic-bezier/, at)
+    assert.ok(o.least <= 200 && o.most >= 200, at); assert.match(lasts(o), /^(between|at most) /, at)
+  }
+  const smooth = read(Array.from({ length: 16 }, (_, i) => i * 16.7)); assert.equal(certainty(smooth), 'fitted'); near(smooth.duration, 200, 10, 'the same move at full speed'); assert.equal(smooth.ease.name, 'ease-out')
+})
+test('a move that was already going when it was first seen: the start is looked up where possible, and otherwise called unknown', () => {
+  const facts = { 0: { h: 'e1', path: 'body>i', name: 'i.box', tag: 'i', text: '', order: 0, ix: 0, sib: 1, box: [0, 0, 50, 50] } }, frames = Array.from({ length: 140 }, (_, i) => 1000 + i * 16.7)
+  // White to grey in 500ms. The first value written is `lead` ms into the move; before that the element has no inline style.
+  const read = ({ lead, at = 40, first = '', base, early = true }) => {
+    const grey = t => { const v = Math.round(255 - 138 * Math.min(1, (t - frames[at] + lead) / 500)); return `rgb(${v}, ${v}, ${v})` }, l = frames.slice(at).map(t => [t, grey(t), 0]).filter((x, i, a) => !i || x[1] !== a[i - 1][1])
+    return recipe({ t0: 1000, early, frames, ticks: frames, anims: [], classes: [], texts: [], tweens: [], scrolls: [], io: [], facts, dropped: 0, vh: 900, series: [{ el: 0, base: base && { color: base }, p: { color: [[frames[Math.max(0, at - 1)], first, 0], ...l] }, box: { top: 0, left: 0, w: 50, h: 50, y: 0 } }] }).once[0]
+  }
+  const soon = read({ lead: 30, base: 'rgb(255, 255, 255)' }); assert.deepEqual([soon.moves[0].from, soon.moves[0].to, certainty(soon)], ['#fff', '#757575', 'fitted']); near(soon.duration, 500, 45, 'duration')
+  const jump = read({ lead: 300, base: 'rgb(255, 255, 255)' }); assert.equal(certainty(jump), 'unsure'); assert.match(fitText(jump), /already on its way when first seen \(it is #fff before/); assert.match(lasts(jump), /^at least \d+ms$/)
+  const own = read({ lead: 30, base: 'rgb(117, 117, 117)' }); assert.equal(own.moves[0].from, '#f7f7f7', 'a script that sets its own starting point is taken at its word')
+  const joined = read({ lead: 200, at: 1, first: 'rgb(204, 204, 204)', early: false }); assert.equal(certainty(joined), 'unsure'); assert.match(fitText(joined), /already on its way/)
+  assert.equal(certainty(read({ lead: 0, at: 1, first: 'rgb(255, 255, 255)' })), 'fitted', 'a recording that began with the page has missed nothing')
 })
 test('a written stagger is read from the delays, even if slow frames pull the starts apart', () => {
   const frames = [0, 130, 260, 390, 900], row = (late, exact = true) => [0, 1, 2, 3].map(i => ({ exact, order: i, delay: i * 80, start: 100 + i * 80 + late[i] }))
@@ -72,12 +104,13 @@ test('frames are counted once, however often recording starts and stops between 
   const [real, counted] = await p.page.evaluate(async () => { const R = window.__mpRec; for (let i = 0; i < 5; i++) { R.start(); R.stop() } R.start(); let n = 0; await new Promise(r => { const f = () => ++n < 20 ? window.__mp.raf(f) : r(); window.__mp.raf(f) }); return [n, R.drawn()] })
   assert.ok(Math.abs(counted - real) <= 1, `${counted} counted, ${real} drawn`)
 }))
-test('a wheel recorded for less than one turn never stops, even where one frame was noted late, right before the next', () => {
-  const facts = { 0: { h: 'e1', path: 'body>i', name: 'i.box', tag: 'i', text: '', order: 0, ix: 0, sib: 1, box: [0, 0, 50, 50], inView: true } }, ticks = Array.from({ length: 85 }, (_, i) => 100 + i * 33.4)
-  const read = (value, late) => { const frames = ticks.map((t, i) => i === late ? ticks[i + 1] + 1 : t + 2); return recipe({ t0: 100, frames, ticks, anims: [], classes: [], texts: [], tweens: [], scrolls: [[100, 0]], io: [], facts, dropped: 0, vh: 900, series: [{ el: 0, p: { transform: frames.map((f, i) => [f, value(ticks[i]), 0]) } }] }) }
-  for (const late of [-1, 10, 30, 60, 75]) {
-    const wheel = read(t => `rotate(${(t * 0.09 % 360).toFixed(2)}deg)`, late); assert.deepEqual([wheel.loops.length, wheel.once.length], [1, 0], `with frame ${late} noted late`); near(wheel.loops[0].loop.period, 4000, 15, 'one turn')
-    // What is about to come to rest is still told from it.
-    const rest = read(t => `translateY(${(100 * (1 - (t - 100) / 3200) ** 4).toFixed(3)}px)`, late); assert.deepEqual([rest.loops.length, rest.once.length], [0, 1], `slowing down, with frame ${late} noted late`); assert.equal(certainty(rest.once[0]), 'unsure')
-  }
-})
+test('asking how an element stands without its script changes nothing on the page', () => on('pile', {}, async p => {
+  await p.page.evaluate(() => window.__mp.thaw()); await p.page.evaluate(RECORDER)
+  const ask = time => p.page.evaluate(async time => {
+    const R = window.__mpRec, e = document.querySelector('#fade'), tick = () => new Promise(r => window.__mp.raf(r)); e.style.cssText = `transition: color ${time}`; await tick(); R.start(); await tick(); await tick()
+    for (const v of [240, 200, 150]) { e.style.color = `rgb(${v}, ${v}, ${v})`; await tick() } while (time !== '90s' && e.getAnimations().length) await tick(); await tick(); R.stop()
+    const look = () => [e.getAttribute('style'), e.getAnimations().length], before = look(), d = R.dump(document.querySelector('#late')); return { base: d.series.find(s => s.p.color)?.base, before, after: look() }
+  }, time)
+  const calm = await ask('60ms'); assert.equal(calm.base?.color, 'rgb(255, 255, 255)'); assert.deepEqual(calm.after, calm.before); assert.equal(calm.after[1], 0, 'putting it back starts no transition')
+  const busy = await ask('90s'); assert.equal(busy.base, undefined); assert.deepEqual(busy.after, busy.before); assert.equal(busy.after[1], 1, 'one that is running goes on')
+}))
