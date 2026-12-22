@@ -95,7 +95,8 @@ export async function stage(page, handle, { width = 1440, height = 900, scroll =
     for (const h of handles) { const r = at.get(h)?.getBoundingClientRect(); rects.push(...(r ? [r.left - rr.left, r.top - rr.top, r.width, r.height].map(Math.round) : [0, 0, 0, 0])) }
     // What a person would call broken: text on top of text, text cut off, columns squeezed to a word, pictures gone.
     const wrong = [], range = document.createRange(), T = [], lines = {}
-    for (const [h, box, n] of blocks) { const e = at.get(h); if (!e) continue; range.selectNodeContents(e); const r = range.getBoundingClientRect(); if (r.width < 1) { wrong.push(['gone', h]); continue }
+    const legible = h => { const e = at.get(h); if (!e?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false; range.selectNodeContents(e); return range.getBoundingClientRect().width >= 1 }
+    for (const [h, box, n, copies] of blocks) { const e = at.get(h); if (!e) continue; range.selectNodeContents(e); const r = range.getBoundingClientRect(); if (r.width < 1) { if (!copies.some(legible)) wrong.push(['gone', h]); continue }
       const size = parseFloat(getComputedStyle(e).fontSize), t = { h, e, r, size }; T.push(t)
       if (r.right > Math.min(innerWidth, rr.right) + 3 || r.left < Math.max(0, rr.left) - 3) wrong.push(['cut off', h])
       const tops = [...range.getClientRects()].filter(q => q.width > 1).map(q => q.bottom).sort((a, b) => a - b); lines[h] = tops.filter((y, i) => !i || y - tops[i - 1] > size * 0.6).length
@@ -103,7 +104,10 @@ export async function stage(page, handle, { width = 1440, height = 900, scroll =
       if (n > 130 && lines[h] > 1 && r.width / (size * 0.48) > 110) wrong.push(['runs to over 110 characters a line', h])
       const b = box && at.get(box)?.getBoundingClientRect(); if (b && (r.right > b.right + 4 || r.left < b.left - 4 || r.bottom > b.bottom + 6)) wrong.push(['spills out', h])
       for (let q = e.parentElement; q && R.contains(q); q = q.parentElement) if (/hidden|clip/.test(getComputedStyle(q).overflowY)) { const c = q.getBoundingClientRect(); if (r.right > c.right + 3 && r.left < c.right - 3 || r.left < c.left - 3 && r.right > c.left + 3 || r.bottom > c.bottom + 4 && r.top < c.bottom || r.top < c.top - 4 && r.bottom > c.top) { wrong.push(['clipped', h]); break } } }
-    for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const a = T[i].r, b = T[j].r, w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+    // What a box around it hides does not lie on anything.
+    const shown = ({ e, r }) => { const v = { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; for (let q = e; q && R.contains(q); q = q.parentElement) { const s = getComputedStyle(q), c = /hidden|clip/.test(s.overflowX + s.overflowY) && q.getBoundingClientRect(); if (!c) continue; if (/hidden|clip/.test(s.overflowX)) { v.left = Math.max(v.left, c.left); v.right = Math.min(v.right, c.right) } if (/hidden|clip/.test(s.overflowY)) { v.top = Math.max(v.top, c.top); v.bottom = Math.min(v.bottom, c.bottom) } } return { ...v, width: v.right - v.left, height: v.bottom - v.top } }
+    for (const t of T) t.v = shown(t)
+    for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const a = T[i].v, b = T[j].v, w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
       if (w > 4 && h > 4 && w * h > 0.12 * Math.min(a.width * a.height, b.width * b.height) && !T[i].e.contains(T[j].e) && !T[j].e.contains(T[i].e)) wrong.push(['overlaps', T[i].h, T[j].h]) }
     for (const [h, m] of covers) { const t = T.find(t => t.h === h), q = at.get(m); if (!t || !q || getComputedStyle(q).visibility === 'hidden') continue; const a = t.r, k = q.getBoundingClientRect(), b = { left: k.left, top: k.top, right: k.right, bottom: k.bottom }
       for (let p = q.parentElement; p && R.contains(p); p = p.parentElement) if (/hidden|clip/.test(getComputedStyle(p).overflowY)) { const c = p.getBoundingClientRect(); b.left = Math.max(b.left, c.left); b.top = Math.max(b.top, c.top); b.right = Math.min(b.right, c.right); b.bottom = Math.min(b.bottom, c.bottom) }
@@ -141,10 +145,14 @@ export async function stage(page, handle, { width = 1440, height = 900, scroll =
   return {
     handles, tall, get first() { return first }, get cut() { return first.clip.height > MAX_HEIGHT ? MAX_HEIGHT : null },
     /**
-     * Text blocks to watch for breakage: [handle, handle of the box they must stay in, characters], and pairs [text, picture
-     * painted above it]. Returns what is already odd.
+     * Text blocks to watch for breakage: [handle, handle of the box they must stay in, characters, handles of its copies in the
+     * same place], and pairs [text, picture painted above it]. Returns a test: is something that is wrong now no fault of the version? It was so before, or the text could
+     * not be read before either, as in a window that shows an interface scaled down.
      */
-    async watch(list, over = []) { blocks = list; covers = over; last = first = await state(''); return new Set(first.wrong) },
+    async watch(list, over = []) { blocks = list; covers = over; last = first = await state('')
+      const tiny = new Set(await page.evaluate(([A, list]) => list.filter(h => { const e = document.querySelector(`[${A}="${h}"]`), k = e?.offsetWidth ? e.getBoundingClientRect().width / e.offsetWidth : 1; return k < 0.85 && k * parseFloat(getComputedStyle(e).fontSize) < 10 }), [ATTR, list.map(b => b[0])]))
+      const EDGE = /^(cut off|clipped|spills out|squeezed|gone) (\S+)/, already = new Set(first.wrong), cut = new Set(first.wrong.map(w => EDGE.exec(w)?.[2])); return w => { const [, how, h] = EDGE.exec(w) || []; return already.has(w) || !!h && (tiny.has(h) || how !== 'gone' && cut.has(h)) }
+    },
     /** Applies overrides and puts things in their places. The result says what is wrong with it, and in `css` what was needed. */
     async apply({ targets, places = [] }) {
       last = await state(cssOf(targets)); const put = [], lost = []
@@ -290,13 +298,30 @@ export const NOOP = 0.0004 // below this a change cannot be seen even when you k
 const worth = d => (d.passing || d).m.score
 /** The box a text block has to stay inside, if any. */
 const container = b => { for (let q = b.el; q; q = q.parent) if (q.kind) return q.h; return null }
+/** The same words set again in the same place, as for a layer over a picture: while one of them shows, nothing is gone. */
+const copies = (F, b) => { const words = q => q.text.replace(/\s+/g, ''), [x, y, w, h] = b.r, own = words(b); return F.blocks.filter(q => q !== b && words(q) === own && Math.min(x + w, q.r[0] + q.r[2]) - Math.max(x, q.r[0]) > w / 2 && Math.min(y + h, q.r[1] + q.r[3]) - Math.max(y, q.r[1]) > h / 2).map(q => q.el.h) }
+/**
+ * Why another weight or style cannot be seen here: the page has no file for it. A browser fakes a bold or a slant that is
+ * missing, but shows an upright as the italic and a light as the regular, so nothing changes and that proves nothing.
+ */
+function lacks(F, d) {
+  const say = new Set(), slanted = s => /italic|oblique/.test(s), num = v => ({ normal: 400, bold: 700 })[v] || +v
+  for (const { h, pseudo, css } of d.targets) {
+    const e = F.els.find(e => e.h === h), to = css['font-style'], w = num(css['font-weight']); if (!e || pseudo || !to && !w) continue
+    const name = (css['font-family'] || e.get('font-family')).split(',')[0].replace(/["']/g, '').trim(), all = F.faces?.[name]; if (!all) continue
+    const style = to || e.get('font-style'), fits = all.filter(f => slanted(f[1]) === slanted(style)), has = fits.some(f => { const [a, b = a] = f[0].split(' ').map(num); return w >= a && w <= b })
+    if (to && !slanted(to) && slanted(e.get('font-style')) && !fits.length) say.add(`${name} is there in italic only`)
+    else if (w && w !== +e.get('font-weight') && !has) say.add(`${name} has no file for weight ${w}`)
+  }
+  return [...say].join(', and ')
+}
 /** Pictures that text could slide under. */
 const lids = F => { const m = F.els.filter(e => (e.media || e.artRoot || e.tag === 'svg') && F.seen(e) && F.area(e) > 20000); return F.blocks.filter(b => !b.art && !b.twin).flatMap(b => m.filter(e => !F.isIn(b.el, e) && F.above(e, b.o)).map(e => [b.el.h, e.h])) }
 
 /**
  * Finds a section's decisions, undoes each one in turn, and measures what that does.
  *   decisions  kept, by reach: {key, facet, title, …, reach, lift, shots:{with, without}, rival}
- *   idle       tried but nothing changed;  broken  the generic version did not hold together, so the comparison would be unfair
+ *   idle       tried but nothing changed, with `lack` if that is only for want of a font file;  broken  the generic version did not hold together, so the comparison would be unfair
  *   bland      everything generic at once;  few  how much of the way back the strongest few take it
  *              An idea of the caller's own that shows more while scrolling than at rest has `passing`, see stage(). `m` stays the one at rest
  *   floor      the most an untouched section changed by itself: looked at twice before, once between and once after.
@@ -310,11 +335,11 @@ export async function ablate(page, handle, { rules, facets, top = 12, few = 5, r
   try {
     const facts = await survey(page, handle), before = await st.shoot(), F = read(facts, before, { kind })
     const found = decide(F, rules, { facets }), { failed } = found, own = tries ? (await tries(F)).list : [], decisions = known ? own : [...found.decisions, ...own]
-    const odd = await st.watch(F.blocks.filter(b => !b.art).map(b => [b.el.h, container(b), b.n]), lids(F)), was = st.first.lines, base = await st.shoot(), still = [diff(before, base)]
+    const odd = await st.watch(F.blocks.filter(b => !b.art).map(b => [b.el.h, container(b), b.n, copies(F, b)]), lids(F)), was = st.first.lines, base = await st.shoot(), still = [diff(before, base)]
     const index = new Map(st.handles.map((h, i) => [h, i])), of = new Map(F.els.map(e => [e.h, e])), parents = st.handles.map((h, i) => { let p = of.get(h)?.parent; return p ? index.get(p.h) : i ? 0 : -1 })
     const scopeOf = d => new Set([...d.targets, ...(d.places || []).flatMap(p => p.els), ...(d.scope || []).map(h => ({ h }))].map(t => index.get(t.h)).filter(i => i !== undefined))
     const measure = (a, b, d) => diff(a, b, { parents, scope: scopeOf(d), hold: d.hold })
-    const cropped = new Set(decisions.flatMap(d => d.crops || []).map(h => `clipped ${h}`)), faults = s => s.wrong.filter(w => !odd.has(w) && !cropped.has(w)).concat(s.clip.height > base.height * 1.8 + 320 ? ['nearly twice as tall'] : [])
+    const cropped = new Set(decisions.flatMap(d => d.crops || []).map(h => `clipped ${h}`)), faults = s => s.wrong.filter(w => !odd(w) && !cropped.has(w)).concat(s.clip.height > base.height * 1.8 + 320 ? ['nearly twice as tall'] : [])
     const blame = (d, bad) => broken.push({ title: d.title, key: d.key, fault: bad.replace(/ [se]\d+.*/, '') })
     /**
      * Applies one decision. New letterforms often add a line, and then the pair would show a line break instead, so a
@@ -334,7 +359,8 @@ export async function ablate(page, handle, { rules, facets, top = 12, few = 5, r
       let { s, bad } = await undo(d); if (bad.length && d.instead) { Object.assign(d, d.instead); ({ s, bad } = await undo(d)) }
       if (bad.length && !d.own) { blame(d, bad[0]); continue }
       const shot = await st.shoot(), m = measure(base, shot, d); d.css = s.targets; if (bad.length) d.fault = bad[0].replace(/ [se]\d+.*/, '')
-      if (m.score < NOOP && !d.own) idle.push({ title: d.title, key: d.key }); else kept.push({ ...d, m, shot, none: m.score < NOOP, scrolls: s.pins !== st.first.pins || m.score < NOOP && s.follows })
+      const lack = m.score < NOOP && lacks(F, d); if (lack) d.lack = lack
+      if (m.score < NOOP && !d.own) idle.push({ title: d.title, key: d.key, ...(lack && { lack }) }); else kept.push({ ...d, m, shot, none: m.score < NOOP, scrolls: s.pins !== st.first.pins || m.score < NOOP && s.follows })
       if (kept.filter(k => k.shot && !k.own).length > top) { kept.sort((a, b) => b.m.score - a.m.score); delete kept.findLast(k => k.shot && !k.own).shot } // a picture is 4MB or more; only the strongest are shown
     }
     kept.sort((a, b) => b.m.score - a.m.score); await st.clear(); still.push(diff(base, await st.shoot()))

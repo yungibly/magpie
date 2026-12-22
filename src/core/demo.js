@@ -25,7 +25,7 @@ const PAUSE = '<style data-mp-pause>*,*::before,*::after{animation-play-state:pa
  */
 export async function proveDemo(browser, html, { motion = false, only } = {}) {
   const { css, without } = splitDemo(html), out = { css, shots: { with: {}, without: {} }, reach: {}, problems: [], unfair: [], warnings: [], requests: new Set() }
-  const health = {}, frames = {}, still = []
+  const health = {}, frames = {}, still = [], knobTest = {}
   const jobs = WIDTHS.map(async width => {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 })
     try {
@@ -44,7 +44,7 @@ export async function proveDemo(browser, html, { motion = false, only } = {}) {
         for (const k of ['with', 'without']) out.shots[k][width] = await sheet(frames[width][k], { cols: width > 600 ? 3 : 6 })
       } else for (const [k, p] of [['with', pw], ['without', po]]) out.shots[k][width] = await photograph(p, width)
       for (const [k, p] of [['with', pw], ['without', po]]) health[`${k}@${width}`] = await inspect(p, width)
-      if (width === 1440) Object.assign(out, await describe(pw), { knobTest: motion ? {} : await testKnobs(pw, only, width) })
+      if (width === 1440) Object.assign(out, await describe(pw)); if (!motion) knobTest[width] = await testKnobs(pw, only, width) // some act only on a phone
     } finally { await ctx.close() }
   })
   await Promise.all(jobs)
@@ -71,7 +71,7 @@ export async function proveDemo(browser, html, { motion = false, only } = {}) {
   for (const w of WIDTHS) if (health[`without@${w}`].chars < 0.6 * health[`with@${w}`].chars) out.unfair.push(`"without" at ${w} hides text that "with" shows. Removing the block must leave a working page.`)
   if (health['with@1440'].height > 1700 && !out.scrolls) out.warnings.push(`the demo is ${health['with@1440'].height}px tall at 1440. Under 1000 keeps the pair readable.`)
   if (out.declarations > 26) out.warnings.push(`the block has ${out.declarations} declarations. That is usually several decisions; keep the one that carries the claim.`)
-  for (const [k, v] of Object.entries(out.knobTest || {})) if (v < 0.0002) out.warnings.push(`turning --${k} changes nothing visible at 1440. Drop it or make the demo show it.`)
+  for (const k of Object.keys(knobTest[1440] || {})) if (WIDTHS.every(w => knobTest[w][k] < 0.0002)) out.warnings.push(`turning --${k} changes nothing visible at ${WIDTHS.join(' or ')}. Drop it or make the demo show it.`)
   out.requests = [...out.requests]
 
   const pair = w => [{ buf: out.shots.with[w], label: `with, ${w} wide` }, { buf: out.shots.without[w], label: `without, ${w} wide` }]

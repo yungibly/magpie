@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Made-up opening: a leaning title with a hidden copy, and an interface shown small in a window that cuts it off</title>
+<style>
+  /* An invented face of plain bars, in a leaning style only. */
+  @font-face { font-family: Leaning; font-style: italic; src: url(data:font/woff;base64,d09GRgABAAAAAAPsAAoAAAAACNgAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABPUy8yAAABZAAAAC4AAABgR7tHB2NtYXAAAAGsAAAARQAAAFQAugFiZ2x5ZgAAAjAAAAFgAAAFyqJhpC5oZWFkAAAA9AAAADYAAAA2MAogamhoZWEAAAEsAAAAIAAAACQFdgD1aG10eAAAAZQAAAAXAAAAdDSoBYJsb2NhAAAB9AAAADwAAAA8FKwWMm1heHAAAAFMAAAAGAAAACAAIQAObmFtZQAAA5AAAABOAAAAXfWQ6Xlwb3N0AAAD4AAAAAwAAAAgAAMAAAABAAAAAQAA5thhdF8PPPUAAwPoAAAAAOdQbmcAAAAA51BuZwAyAAACIQK8AAAAAwACAAAAAAAAeJxjYGRgYFb4b8HAwPiAwej/fiZFBqAICpAFAGuXBG54nGNgZGBgkGXgYWBmAAEmBjQAAAThADB4nGNgZrzIOIGBlYGFgTBgRObYAwGQUmCoYlYA8YHkCZgcUwTTHrAcAwDYbgVNAAB4nGN8wGDEyMLAwAii6YFZGGwArFwdSAB4nGNgYGBiYGBgBmIRIMkIplkYHIA0DwMHUI6FQYFBh0GPIYqh6v9/oCiE58iQ+P///4f/P/x/9//g/4VgfXAAALLEEBMAAAAAAAAbABsANgBRAGwAhwCiAL0A2ADzAQ4BKQFEAV8BegGVAbABywHmAgECHAI3AlICbQKIAqMCvgLZAuV4nI3UoW7DMBQF0GcbdNVG2g1XGml4A0YKBqbiwH5AcOCCCgNaGqkkxCoaSn8gHzAFllTaT4yUTZnmlzXJVRXFBpf5yvLReyZFCyLxLS6kaET3RP6jrzjeiz9abIKNNjlP9ERcfh844WpFVLfksyx6W8fgqE3KqZ7KonrjZG1L/Mj5bUtxaxtstUnKrXn1xRGxqf3f9SR3vXcdgoM2Kbi1q945p+6unncpeFdiWs27RN7edSfXva19sNcmudGQ6+qDI8Zty6LBho1G6KyhudVovLpqlKCROWukqBEPaXigUctfNU6Ds6FAI4HZ6ORtGjlqjF01avmrRuisoWHmQd6iUYJG5qyRokY8pOGBRgGbAvI9Ggo0EpgNkLdo5KgxdtU4w6YM/xuooWFTOnmbRgkambNGihrxkAb+hwVsCshb/o0EZgN+G4tGjhosL2hJRJ8UmRb55uRyFs2i6A9oZmPZeJwtiFEKgCAQRN+aFEF1ge7RHQQvISIiyH55f1qjBzPMG8DzIEyE7euJYzVbEL/bc3H+23Fwx5K0aQ0j9ZaJFBJKs1QCw6yb5RcWigrjAAB4nGNgZsALAAB9AAQ=) }
+</style>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0 }
+  body { font: 17px/1.5 sans-serif; color: #26302c; background: #f6f5ef }
+  section { height: 860px; padding: 40px 60px }
+  h1 { font: italic 400 46px/1.2 Leaning, serif; margin-bottom: 32px }
+  .stack { position: relative }
+  .copy { position: absolute; inset: 0 auto auto 0; font-size: 22px; color: #1f7a5c }
+  .lead { width: 560px; margin-bottom: 32px; font-size: 22px }
+  .screen { --zoom: .5; width: 1000px; height: 420px; overflow: hidden; border: 1px solid #c9cec4; background: #fff }
+  .app { width: calc(100% / var(--zoom)); height: calc(100% / var(--zoom)); scale: var(--zoom); transform-origin: 0 0; padding: 30px; overflow: hidden; font-size: 16px }
+  .app p { height: 88px; white-space: nowrap }
+  .note { width: 420px; height: 27px; margin-top: 24px; overflow: hidden }
+</style>
+<section data-ref-root>
+  <h1>Nets are mended here</h1>
+  <div class="stack"><p class="lead">Bring yours before the tide turns.</p><p class="copy" aria-hidden="true">Bring yours before the tide turns.</p></div>
+  <div class="screen"><div class="app">
+    <p>Monday, eleven nets waiting, two of them from the north harbour and one without a name</p><p>Tuesday, four nets waiting, all of them small and none of them in any kind of hurry</p>
+    <p>Wednesday, the needle broke twice, so the long net stays on the table until Thursday</p><p>Thursday, the long net is finished and hangs outside to dry beside the blue door</p>
+    <p>Friday, closed after noon because the boats come in early and everyone is needed</p><p>Saturday, nine nets waiting, six of them promised for the evening tide</p>
+    <p>Sunday, closed, but the kettle is on for whoever walks past the yard</p><p>Monday, seven nets waiting and a new needle on the table</p>
+  </div></div>
+  <div class="note"><p>Open from eight until the light goes.</p></div>
+</section>
+</html>

@@ -51,9 +51,13 @@ captured code shows the cause without the effect. magpie joins them three ways:
 ## Data
 session.json  {name, url, title, targetId, viewport:{width,height}, openedAt, sections:[{handle, label, y, height, note}]}
 ref.json      {name, url, title, handle, takenAt, widths:[1440,1024,768,390], shots:{"1440":"shots/1440.png",…}, palette:[…], type:[…],
-               omitted:[{what, why}], draft:"draft.html", clean:"clean.html"|null, check:{…}|null, decisions:[Decision], behaviour:{…}}
-Decision      {id:"d3", facet, title, selector, count, props:[{prop, from, to}], code:{file, line, text}|null,
-               reach:{changed, distance, structure}, lift:{…}|null, pair:{with, without, heat}, verdict:null|{pick:"with"|"without"|"rival"|"same", strength:1-3, why, at, earlier},
+               omitted:[{what, why}], draft:"draft.html", clean:"clean.html"|null, check:{…}|null, decisions:[Decision], behaviour:{…},
+               ablation:{at, width, judged, unshown, …},   the run at the width measured first; `ablations` has the others, by width
+               dropped:[…]}                what an earlier run found and the last one at that width did not; its ids stay taken
+Widths        ids are plain at the width measured first (d3). Elsewhere the same decision is d3@390, with pictures and verdicts of its own.
+              No run touches the results of another width. See src/core/widths.js.
+Decision      {id:"d3", width, facet, title, selector, count, props:[{prop, from, to}], code:{file, line, text}|null,
+               reach:{changed, distance, structure}, lift:{…}|null, pair:{with, without, heat}, verdict:null|{pick:"with"|"without"|"rival"|"same", strength:1-3, why, at, earlier}, earlier?,
                origin:"agent"?, source?,   an idea tried with --try, and the text it came from
                rival?,                     another good choice, judged beside the generic one
                shares?, fault?}            ids it collides with when everything is generic; what the agent's version breaks

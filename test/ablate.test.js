@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -116,6 +116,8 @@ test('on a reference: points at the line, keeps other fields, ids and verdicts, 
   ref.decisions.reverse()[0].verdict = { pick: 'with', strength: 2, why: 'kept', at: 'then' }; store.saveRef(ref)
   await command(ablateCommand, ['bakery'], { facet: 'type', max: '3' }); const now = store.ref('bakery')
   assert.deepEqual(Object.fromEntries(now.decisions.map(d => [d.key, d.id])), Object.fromEntries(ref.decisions.map(d => [d.key, d.id]))); assert.equal(now.decisions.find(d => d.id === ref.decisions[0].id).verdict.why, 'kept')
+  const third = now.decisions.filter(d => d.facet === 'type' && d.pair)[2]; third.verdict = { pick: 'with', strength: 2, why: 'seen', at: 'then', against: ['without'] }; store.saveRef(now); const pics = ['with', 'without'].map(k => readFileSync(path.join(dir, third.pair[k])))
+  const fewer = await command(ablateCommand, ['bakery'], { max: '1' }), same = store.ref('bakery').decisions.find(d => d.id === third.id); assert.equal(same.verdict?.why, 'seen', 'too weak to be photographed this time, so it keeps the pictures it was judged by'); assert.deepEqual(['with', 'without'].map(k => readFileSync(path.join(dir, same.pair[k]))), pics); assert.doesNotMatch(fewer.text, new RegExp(`earlier: .*${third.id}`))
 
   seed('restless', 'restless.html'); assert.match((await command(ablateCommand, ['restless'], { facet: 'type', max: '1' })).text, /WARNING: the untouched section changed by itself/)
   await assert.rejects(command(ablateCommand, ['bakery'], { facet: 'motion' }), /says nothing about motion/); await assert.rejects(command(ablateCommand, ['bakery'], { facet: 'colours' }), /--facet takes any of/)
@@ -184,6 +186,68 @@ test('answers can be written by hand or as JSON', () => {
   assert.equal(parseAnswers('q1=D').bad.length, 1); assert.throws(() => parseAnswers('{"q1":'), /not valid JSON/)
 })
 
+const files = dir => Object.fromEntries(readdirSync(dir, { withFileTypes: true }).filter(f => f.isFile()).map(f => [f.name, readFileSync(path.join(dir, f.name)).toString('base64')]))
+const facts = async html => { const page = await browser.newPage({ viewport: { width: 1440, height: 900 } }); await page.setContent(`<style>*{box-sizing:border-box;margin:0;padding:0} body{font:20px/1.4 sans-serif;color:#223;background:#fff} section{position:relative;padding:60px;height:700px}</style><section data-ref-root>${html}</section>`); const h = await resolve(page, '[data-ref-root]'); await tagAll(page, sel(h)); const d = decide(read(await survey(page, h)), RULES).decisions; await page.close(); return d }
+const reds = async file => { const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true }); let n = 0; for (let i = 0; i < data.length; i += info.channels) if (data[i] > 150 && data[i + 1] < 90 && data[i + 2] > 50 && data[i + 2] < 140) n++; return n }
+
+test('each width has pictures, ids, verdicts and questions of its own', async () => {
+  const dir = seed('ferry', 'disc.html'), run = async (width, more) => command(ablateCommand, ['ferry'], { width: String(width), facet: 'type,composition', ...more }), pics = () => files(path.join(dir, 'ablate')), of = (ref, w) => ref.decisions.filter(d => d.width === w)
+  await run(1440); const first = store.ref('ferry'); assert.ok(first.decisions.length >= 4); for (const [i, d] of first.decisions.entries()) d.verdict = { pick: 'with', strength: 2, why: `reason ${i}`, at: '2026-12-01T09:00:00.000Z', against: ['without'] }; store.saveRef(first)
+  const before = pics(), known = JSON.stringify(first.decisions), phone = await run(390)
+  assert.deepEqual(pics(), before, 'no picture of the first width was touched'); assert.match(phone.text, /390 wide/); assert.match(phone.text, /Kept apart from the results at 1440/)
+  const both = store.ref('ferry'), small = of(both, 390); assert.equal(JSON.stringify(of(both, 1440)), known); assert.equal(both.ablation.width, 1440); assert.equal(both.ablations[390].width, 390); assert.ok(small.length >= 3)
+  for (const d of small) { assert.match(d.id, /^d\d+@390$/); assert.equal(d.verdict, null); assert.match(d.pair.with, /^ablate\/390\//); assert.ok(existsSync(path.join(dir, d.pair.with))); const twin = first.decisions.find(q => q.id === d.id.split('@')[0]); if (twin) assert.equal(twin.key.split(':')[0], d.key.split(':')[0]) }
+  assert.ok(small.some(d => first.decisions.some(q => q.key === d.key && `${q.id}@390` === d.id)), 'one decision has one number at both')
+
+  // Questions can be open at both. Answers go to the width they were asked about, and to no other.
+  const judge = flags => command(judgeCommand, ['ferry'], flags), round = (...at) => store.read('refs', 'ferry', 'judge', ...at, 'round.json').items, all = (items, pick) => items.map(i => `${i.q}=${i.control ? 'same' : `${'ABC'[i.order.indexOf(pick)]}:2:seen`}`).join('; ')
+  const wide = await judge(); assert.match(wide.text, /from ferry, 1440 wide/); assert.match(wide.text, /--width 390/); const laid = round(), narrow = await judge({ width: '390', max: '4' }); assert.match(narrow.text, /390 wide/); assert.match(narrow.text, /magpie judge ferry --width 390 --answers/); assert.deepEqual(round(), laid)
+  await assert.rejects(judge({ answers: 'q1=A' }), /Questions are open at 1440 and 390.*--width 1440 or --width 390/); await assert.rejects(judge({ width: '800' }), /no results at 800 wide.*1440, 390/); await assert.rejects(judge({ only: `d1,${small[0].id}` }), /different widths/)
+  await judge({ width: '390', answers: all(round('390'), 'without') }); const judged = store.ref('ferry'); assert.equal(JSON.stringify(of(judged, 1440)), known); assert.ok(of(judged, 390).some(d => d.verdict?.pick === 'without'))
+
+  // Back at the first width everything is as it was.
+  const back = await run(1440), now = store.ref('ferry'); assert.deepEqual(of(now, 1440).map(d => [d.id, d.key, d.verdict]), first.decisions.map(d => [d.id, d.key, d.verdict])); assert.equal(JSON.stringify(of(now, 390)), JSON.stringify(of(judged, 390))); assert.equal(back.data.width, 1440)
+  for (const d of now.decisions) for (const k of ['with', 'without']) assert.ok(existsSync(path.join(dir, d.pair[k])), d.id)
+})
+
+test('a verdict belongs to the pictures it was given for, and an id to one decision for good', async () => {
+  const dir = seed('ostrel', 'disc.html'), page = path.join(dir, 'clean.html'), html = readFileSync(page, 'utf8'), run = () => command(ablateCommand, ['ostrel'], { facet: 'type,composition' }), judge = flags => command(judgeCommand, ['ostrel'], flags), by = (ref, k) => ref.decisions.find(d => d.key.startsWith(k))
+  await run(); const ref = store.ref('ostrel'); for (const d of ref.decisions) d.verdict = { pick: 'with', strength: 2, why: 'good', at: '2026-12-01T09:00:00.000Z', against: ['without'] }; store.saveRef(ref); await judge(); const items = store.read('refs', 'ostrel', 'judge', 'round.json').items
+  // The lines no longer step in, and the letters are green: other pictures, one decision less.
+  writeFileSync(page, html.replace('margin-left: 5%', 'margin-left: 0').replace('color: #10312b', 'color: #1d8a5b')); const changed = await run(), now = store.ref('ostrel'), step = by(ref, 'steps')
+  assert.match(changed.text, /verdicts? (was|were) given for pictures that look different now or are gone.*Ask again: magpie judge ostrel --only d/); assert.equal(by(now, 'weight').verdict, null); assert.equal(by(now, 'weight').earlier[0].why, 'good'); assert.ok(changed.data.setAside.includes(by(now, 'weight').id))
+  assert.equal(by(now, 'steps'), undefined); assert.match(changed.text, new RegExp(`Not found this time: .*${step.id}`)); assert.ok(!now.decisions.some(d => d.id === step.id)); assert.ok(now.dropped.some(d => d.id === step.id))
+  await assert.rejects(judge({ answers: items.map(i => `${i.q}=${i.control ? 'same' : 'A:2:x'}`).join('; ') }), /its pictures have changed, so the answers no longer fit/)
+  writeFileSync(page, html); await run(); assert.equal(by(store.ref('ostrel'), 'steps').id, step.id, 'it comes back under its own number')
+})
+
+test('a shape under the words and lines that step in are proposed; what only looks like them is not', async () => {
+  const { page, handle } = await open('disc'), r = await ablate(page, handle, { rules: RULES, facets: ['composition'], top: 6 }); await page.close(); const shape = r.kept.find(d => d.key.startsWith('shape')), step = r.kept.find(d => d.key.startsWith('steps'))
+  assert.match(shape.title, /Disc in #f2784b, as tall as the section, under the ends of the lines/); assert.ok(shape.against); assert.ok(r.kept.indexOf(shape) < 2, 'it leads the list'); assert.match(step.title, /Every second line steps in by 5\dpx/); assert.ok(step.against); assert.equal(step.targets.length, 2)
+  const rows = await facts('<ul style="list-style:none;display:flex;gap:40px"><li style="width:200px;height:200px;background:#cde">one</li><li style="width:200px;height:200px;background:#cde;margin-top:48px">two</li><li style="width:200px;height:200px;background:#cde">three</li><li style="width:200px;height:200px;background:#cde;margin-top:48px">four</li></ul>'); assert.ok(ids(rows).includes('steps'), ids(rows).join())
+  for (const [what, html] of Object.entries({
+    'centred lines': '<h1 style="text-align:center;font-size:60px">A line that is long enough<br>and a short one<br>then a long one once again<br>and short</h1><p style="text-align:center"><span style="display:block">Rather a long line of words here</span><span style="display:block">a short one</span><span style="display:block">Rather a long line of words here</span></p>',
+    'lines set to the right': '<p style="text-align:right"><span style="display:block">Rather a long line of words here</span><span style="display:block">a short one</span><span style="display:block">Rather a long line of words here</span></p>',
+    'a lit tab and a badge': '<nav style="display:flex;gap:8px"><a style="padding:8px 20px;border-radius:99px;background:#dde">Boats</a><a style="padding:8px 20px">Tides</a><a style="padding:8px 20px">Ropes</a></nav><span style="display:inline-block;padding:4px 12px;border-radius:99px;background:#ffd60a">new</span>',
+    'cards and a band': '<div style="background:#eef;position:absolute;inset:0"></div><div style="position:relative;display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px"><div style="background:#fff;border-radius:16px;padding:24px">One card with words</div><div style="background:#fff;border-radius:16px;padding:24px">Another card with words</div><div style="background:#fff;border-radius:16px;padding:24px">The third card with words</div></div>',
+    'boxes of several kinds': '<div><div style="height:90px;font-size:40px">A title for what follows</div><div style="height:90px;margin-left:40px">Some smaller text below it, set further in</div><div style="height:90px;font-size:28px">And a closing line</div></div>',
+    'a disc nobody reads over': '<p>Words up here on the left.</p><i style="position:absolute;right:40px;bottom:40px;width:260px;height:260px;border-radius:50%;background:#fc0"></i>',
+  })) { const found = ids(await facts(html)); assert.ok(!found.some(k => /^(shape|steps)$/.test(k)), `${what}: ${found}`) }
+})
+
+test('points at the rule of the drawn part, and shows the same lines in both halves', async () => {
+  const dir = seed('sun', 'disc.html'), page = path.join(dir, 'clean.html'); writeFileSync(page, readFileSync(page, 'utf8').replace('</style>', '  .line:first-child { color: #c2185b }\n</style>')); const lines = readFileSync(page, 'utf8').split('\n')
+  const { data } = await command(ablateCommand, ['sun'], { max: '1', facet: 'type', try: ['white sun: .panel::before { background: white }', 'rest small: .line:nth-child(n+2) { font-size: 28px }'] }), own = k => data.decisions.find(d => d.title === k)
+  assert.match(lines[own('White sun').code.line - 1], /background: #f2784b/)
+  const [a, b] = await Promise.all(['with', 'without'].map(k => reds(path.join(dir, own('Rest small').pair[k])))); assert.ok(a > 3000 && b > 3000 && Math.abs(a - b) < a * 0.1, `the first line is whole in both: ${a} and ${b} points of it`)
+})
+
+test('a version is not blamed for what was unreadable before, nor for a face the page does not have', async () => {
+  seed('nets', 'window.html'); const { text, data } = await command(ablateCommand, ['nets'], { max: '3' }); assert.match(text, /Could not be shown[^\n]*Italic for contrast \(Leaning is there in italic only\)/); assert.doesNotMatch(text, /Changed nothing:[^\n]*Italic/); assert.match(text, /1 cannot be shown here/)
+  const own = await command(ablateCommand, ['nets'], { try: ['no copy: .copy { display: none }', 'no words: .stack p { display: none }', 'reading size: .screen { --zoom: 1 }', 'cut note: .note { height: 12px }', 'upright: h1 { font-style: normal }'] }), fault = k => new RegExp(`${own.data.decisions.find(d => d.title === k).id}: your version breaks something \\((.*?)\\)`).exec(own.text)?.[1]
+  assert.deepEqual(['No copy', 'No words', 'Reading size', 'Cut note'].map(fault), [undefined, 'text gone', undefined, 'text clipped']); assert.match(own.text, /"Upright": matches 1, but nothing you could see changes\. Leaning is there in italic only/); assert.ok(data.decisions.length)
+})
+
 test('judging is blind until every question is answered, then gives verdicts by their strength', async () => {
   // Needs only stored pictures, so it does not depend on what ablation finds.
   const dir = store.dir('refs', 'trial', 'ablate'), pic = (r, g, b) => sharp({ create: { width: 360, height: 120, channels: 3, background: { r, g, b } } }).png().toBuffer(), decisions = []
@@ -206,4 +270,9 @@ test('judging is blind until every question is answered, then gives verdicts by 
   assert.equal((await judge({ only: 'd6' })).data.questions.length, 2); const redo = await judge({ answers: round().map(i => (i.control ? `${i.q}=same` : `${i.q}=${'AB'[i.order.indexOf('with')]}:3:clearer now`)).join('; ') })
   assert.match(redo.text, /d6 .*earlier: generic \+/); assert.equal(verdict('d6').pick, 'with'); assert.equal(verdict('d6').earlier.length, 1); assert.equal(verdict('d3').pick, 'without'); await assert.rejects(judge({ only: 'd44' }), /d44 has no pictures/)
   await judge(); const fooled = await judge({ answers: round().map(i => `${i.q}=A:1`).join('; ') }); assert.match(fooled.text, /picked on 2 of 2 sets of identical pictures.*guessing, so nothing was recorded/); assert.equal(verdict('d6').strength, 3)
+
+  // Whoever wrote the versions knows them, so that is not blind, and it says who should look instead.
+  const mine = store.ref('trial'); assert.doesNotMatch(asked.text, /fresh agent/); assert.match(done.text, /judged blind/); for (const d of mine.decisions.slice(0, 5)) d.origin = 'agent'; store.saveRef(mine); const known = await judge()
+  assert.match(known.text, /5 of the 7 decisions here are tested with a version written for --try\. Whoever wrote it knows which one it is, so that is not blind: let a fresh agent look/); assert.match(known.text, /run by the fresh agent: magpie judge trial --answers/)
+  const seen = await judge({ answers: round().map(i => `${i.q}=${i.control ? 'same' : 'A:2:x'}`).join('; ') }); assert.doesNotMatch(seen.text, /judged blind/); assert.match(seen.text, /this was not blind, and a fresh agent should be asked the same/)
 })

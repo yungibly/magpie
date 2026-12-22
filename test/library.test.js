@@ -186,6 +186,22 @@ test('every scaffold is a fair pair before anything is filled in', async () => {
   for (const { k, s, r } of made) { assert.equal(s.kind, k); assert.deepEqual([...r.problems, ...r.unfair, ...r.warnings, ...r.requests], [], k); assert.ok(s.knobs.every(n => r.knobs.some(q => q.name === n.name)), k) }
 })
 
+test('a knob that acts on a phone only is a knob', async () => {
+  const move = ':root { --lead: 1.02; --inset: 48px; --nothing: 3px } h1 { line-height: var(--lead) } @media (max-width: 640px) { h1 { padding-left: var(--inset) } }', r = await proveDemo(browser, demo({ move }))
+  assert.deepEqual(r.warnings.filter(w => /turning/.test(w)).map(w => /--(\w+) changes nothing visible at 1440 or 390/.exec(w)?.[1]), ['nothing'])
+})
+
+test('a move can start from a decision at one of several widths', async () => {
+  const ref = store.read('refs', 'tidewater', 'ref.json'), d = ref.decisions.find(d => d.id === 'd1'), small = { ...d, id: 'd1@390', width: 390, props: [{ prop: 'font-size', from: '31px', to: '28px' }], verdict: { pick: 'without', strength: 2, why: 'calmer', at: '2026-12-03T09:00:00.000Z' } }
+  store.write({ ...ref, decisions: [...ref.decisions, small], ablations: { 390: { at: '2026-12-02T09:00:00.000Z', width: 390 } } }, 'refs', 'tidewater', 'ref.json')
+  try {
+    const phone = await run('move', 'new', path.join(work, 'phone'), '--from', 'tidewater:d1@390'), wide = await run('move', 'new', path.join(work, 'wide'), '--from', 'tidewater:d1')
+    assert.match(phone.out, /The decision, at 390 wide:/); assert.match(phone.out, /font-size: 31px/); assert.match(wide.out, /The decision, at 1440 wide:/); assert.match(wide.out, /letter-spacing: -0\.043em/)
+    const both = await run('move', 'add', put('phone-one', demo(), { from: 'tidewater:d1@390' }), put('wide-one', demo(), { from: 'tidewater:d1' })); assert.equal(both.code, 0, both.err); assert.match(both.out, /d1@390 is the decision as it is at 390 wide, and so is its verdict/); assert.match(both.out, /d1@390 did not win/); assert.doesNotMatch(both.out, /d1 did not win/)
+    assert.equal(store.read('moves', 'phone-one.json').source.decision, 'd1@390')
+  } finally { store.write(ref, 'refs', 'tidewater', 'ref.json'); await run('move', 'rm', 'phone-one', 'wide-one') }
+})
+
 test('a decision that shows only while scrolling starts as a motion move, and says what its verdict rests on', async () => {
   const ref = store.read('refs', 'tidewater', 'ref.json'), held = (id, more) => ({ id, key: id, origin: 'agent', facet: 'composition', title: `Nothing stays ${id}`, props: [{ prop: 'position', from: 'sticky', to: 'static' }], reach: { score: 0, changed: 0 }, verdict: null, ...more }), verdict = { pick: 'with', strength: 3, why: 'the name stays', at: '2026-12-03T09:00:00.000Z' }
   store.write({ ...ref, decisions: [...ref.decisions, held('d41', { moment: { at: 640, reach: { score: 0.09 } } }), held('d42', { moment: { at: 640, reach: { score: 0.09 } }, verdict }), held('d43', { moment: { at: -120, reach: { score: 0.09 } }, reach: { score: 0.02, changed: 0.1 }, verdict: { ...verdict, pick: 'without' } })] }, 'refs', 'tidewater', 'ref.json')
