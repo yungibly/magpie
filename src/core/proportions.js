@@ -5,7 +5,7 @@ import { atRest, position, scrollerOf, scrollToY, shootBox, wake, withoutFloatin
 import { shootElement } from './page.js'
 import { inkText, lab, look } from './seen.js'
 import { areas } from './palette.js'
-import { round, clip } from './util.js'
+import { round, clip, steady } from './util.js'
 import { units } from './facts.js'
 
 /** Measurements for a selector, or the whole page when it is null. */
@@ -18,7 +18,7 @@ export async function proportions(page, sel, base, session) {
   let shots = []
   if (sel) { const b = await shootElement(page, sel, { maxHeight: 6000 }); if (b) shots.push(b) } else {
     const scroll = session?.scroll || await scrollerOf(page), back = await position(page), H = session?.height || dom.box.h, vh = await page.evaluate(() => innerHeight), n = Math.min(12, Math.ceil(H / vh))
-    await withoutFloating(page, null, async () => { for (let i = 0; i < n; i++) { await scrollToY(page, scroll, n > 1 ? (H - vh) * i / (n - 1) : 0, { dwell: 60 }); await wake(page); shots.push(await page.screenshot({ animations: 'allow', caret: 'hide' })) } }); await scrollToY(page, scroll, back, { dwell: 60 })
+    await withoutFloating(page, null, async () => { for (let i = 0; i < n; i++) { await scrollToY(page, scroll, n > 1 ? (H - vh) * i / (n - 1) : 0, { dwell: 60 }); await wake(page); shots.push(await steady(() => page.screenshot({ animations: 'allow', caret: 'hide' }))) } }); await scrollToY(page, scroll, back, { dwell: 60 })
   }
   const c = await areas(shots, [base.bg, ...dom.painted])
   return { ...dom, colours: { ...c, thirds: sel ? c.thirds : null }, sampled: sel ? null : shots.length }

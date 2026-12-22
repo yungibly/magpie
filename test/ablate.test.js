@@ -16,6 +16,7 @@ import { frame } from '../src/core/pairs.js'
 import { Store } from '../src/core/store.js'
 import ablateCommand from '../src/commands/ablate.js'
 import { parseTries } from '../src/core/tries.js'
+import { steady } from '../src/core/util.js'
 import judgeCommand, { parseAnswers } from '../src/commands/judge.js'
 
 const FIX = fileURLToPath(new URL('./fixtures/ablate/', import.meta.url)), home = mkdtempSync(path.join(tmpdir(), 'magpie-ablate-')), store = new Store(home)
@@ -81,7 +82,7 @@ test('only the target counts: what it pushes along does not, and moving counts o
 })
 
 test('ranks decisions, drops what does nothing or breaks the layout, and leaves the page as it was', async () => {
-  const { page, handle } = await open('hero'), look = () => page.evaluate(() => [innerWidth, innerHeight, scrollY, document.adoptedStyleSheets.length, document.querySelectorAll('[data-mp-away]').length, document.documentElement.outerHTML].join()), was = await look(), shot = await page.screenshot()
+  const { page, handle } = await open('hero'), look = () => page.evaluate(() => [innerWidth, innerHeight, scrollY, document.adoptedStyleSheets.length, document.querySelectorAll('[data-mp-away]').length, document.documentElement.outerHTML].join()), was = await look(), shot = await steady(() => page.screenshot())
   const extra = [
     { id: 'breaks', facet: 'type', why: 'test', find: F => ({ title: 'Heading far too tall for its box', of: [F.top], props: [], targets: [{ el: F.text('headline')[0].el, css: { height: '10px' } }] }) },
     { id: 'idle', facet: 'type', why: 'test', find: F => ({ title: 'Nothing changes', of: [F.top], props: [], targets: [{ el: F.top, css: { 'text-indent': '0px' } }] }) },
@@ -92,7 +93,7 @@ test('ranks decisions, drops what does nothing or breaks the layout, and leaves 
   const score = k => r.kept.find(d => d.key.startsWith(k))?.m.score || 0
   assert.ok(score('weight:headline') > score('caps') && score('columns') > score('radius'), r.kept.map(d => `${d.key} ${d.m.score}`).join(', '))
   assert.ok(r.kept[0].lift.score > 0); assert.ok(r.bland.closed.share > 0.2 && r.bland.closed.share <= 1)
-  assert.equal(await look(), was); assert.ok((await page.screenshot()).equals(shot)); await page.close()
+  assert.equal(await look(), was); assert.ok((await steady(() => page.screenshot())).equals(shot)); await page.close()
 })
 
 test('the noise floor is zero on a held page and shows when a page will not stand still, on a slow machine too', async () => {

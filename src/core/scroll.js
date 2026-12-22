@@ -2,7 +2,7 @@
 // script that listens to the wheel and moves things by transform. Positions are "page y": pixels from
 // the top of the content as laid out when nothing has been scrolled.
 // This file must not import page.js: page.js builds shootElement on it.
-import { sleep } from './util.js'
+import { sleep, steady } from './util.js'
 import { inPage } from './scan.js'
 
 /**
@@ -207,10 +207,10 @@ export async function revealed(page, fn) { await keep(page, true); try { return 
 /** The same at another scale, given a CDP session: letters are drawn again at that size, the page notices nothing. */
 export async function shootScaled(page, cdp, clip, scale) {
   const at = await page.evaluate(() => [scrollX, scrollY]) // the protocol counts from the top of the document
-  return Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png', clip: { ...clip, x: clip.x + at[0], y: clip.y + at[1], scale }, optimizeForSpeed: true })).data, 'base64')
+  return Buffer.from((await steady(() => cdp.send('Page.captureScreenshot', { format: 'png', clip: { ...clip, x: clip.x + at[0], y: clip.y + at[1], scale }, optimizeForSpeed: true }))).data, 'base64')
 }
 async function shootLarge(page, clip, scale) { const c = await page.context().newCDPSession(page); try { return await shootScaled(page, c, clip, scale) } finally { await c.detach().catch(() => {}) } }
-export const shootView = (page, clip) => page.screenshot({ ...(clip && { clip }), animations: 'allow', caret: 'hide' })
+export const shootView = (page, clip) => steady(() => page.screenshot({ ...(clip && { clip }), animations: 'allow', caret: 'hide' }))
 
 /**
  * Screenshot of a page-coordinate box {x, y, w, h}, scrolled through one viewport at a time and joined. PNG buffer or null.

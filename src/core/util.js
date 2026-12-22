@@ -9,3 +9,11 @@ export function table(rows, indent = '  ') {
   const w = rows[0].map((_, i) => Math.max(...rows.map(r => String(r[i] ?? '').length)))
   return rows.map(r => indent + r.map((c, i) => i === r.length - 1 ? String(c ?? '') : String(c ?? '').padEnd(w[i])).join('  ').trimEnd()).join('\n')
 }
+
+/**
+ * Takes a picture again when Chromium refuses with "Unable to capture screenshot", which it now and then does on a busy
+ * machine. Only that message: it means there is no picture at all, never a wrong one. Use it around every screenshot.
+ */
+export async function steady(take, tries = 5) {
+  for (let n = 1; ; n++) try { return await take() } catch (e) { if (n >= tries || !/Unable to capture screenshot/.test(e?.message)) throw e; await sleep(100 * n) }
+}

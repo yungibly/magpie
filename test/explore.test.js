@@ -7,7 +7,7 @@ import { visit } from '../src/core/visit.js'
 import { PAGE_RUNTIME } from '../src/core/runtime.js'
 import { freeze, resize, shootElement } from '../src/core/page.js'
 import { compare, size } from '../src/core/image.js'
-import { sleep } from '../src/core/util.js'
+import { sleep, steady } from '../src/core/util.js'
 
 const { store, cli, onPage, close } = await workbench()
 let browser
@@ -43,7 +43,7 @@ test('joined pieces show no seam, no floating menu and no hole where a scroll re
   assert.equal((await bg(joined)).size, 1, 'one background colour from top to bottom')
   const tick = p => p.evaluate(() => { document.getElementById('tick').style.visibility = 'hidden' })
   await tick(page); await tick(big)
-  const one = await shootElement(page, '#tall'), whole = await big.locator('#tall').boundingBox().then(b => big.screenshot({ clip: b }))
+  const one = await shootElement(page, '#tall'), whole = await big.locator('#tall').boundingBox().then(b => steady(() => big.screenshot({ clip: b })))
   const d = await compare(await sharp(one).toBuffer(), whole, { threshold: 0.12 })
   assert.ok(d.changed < 0.0005, `differs in ${d.changed} of pixels at ${JSON.stringify(d.box)}`)
   await page.close(); await big.close()
