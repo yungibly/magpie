@@ -54,7 +54,7 @@ magpie take s4 --as calm-pricing               # saves the section as study mate
 magpie ablate calm-pricing                     # undoes one decision at a time, to see which ones matter
 magpie ablate calm-pricing --try 'loud borders: .plan { border: 2px solid #111 }'   # tests the agent's own theory
 magpie judge calm-pricing                      # compares the versions without knowing which is the original
-magpie canvas s1                                  # animated artwork: reads its shader and undoes one control at a time
+magpie canvas s1                               # animated artwork: reads its shader and undoes one control at a time
 magpie move new moves/quiet-price --from calm-pricing:d3   # d3 is one of the decisions ablate found
 magpie move add moves/quiet-price.json         # checks the example, takes the two pictures, stores it
 ```
