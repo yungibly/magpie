@@ -1,0 +1,43 @@
+<!doctype html><meta charset="utf-8"><title>States fixture</title>
+<style>
+:root{--fast:180ms;--ease:cubic-bezier(.4,0,.2,1)}
+body{margin:0;padding:60px;font:16px/1.5 sans-serif}
+a{color:inherit;text-decoration:none}
+.card{display:block;width:300px;padding:20px;border-radius:12px;background:#fff;color:#333;box-shadow:0 1px 2px rgb(0 0 0/.1);transition:box-shadow var(--fast) var(--ease),background-color .24s ease-out}
+.badge{display:inline-block;transition:transform .15s ease-out,background-color .3s ease-in}
+.card:hover .badge{background-color:#ffd000}
+.card:hover{background:#f4f6ff;box-shadow:0 8px 24px rgb(0 0 0/.2)}
+.arrow{display:inline-block;transition:transform .3s cubic-bezier(.34,1.56,.64,1) 50ms}
+.card:hover .arrow{transform:translateX(6px)}
+.link{position:relative;display:inline-block;margin:30px 0}
+.link::after{content:"";position:absolute;left:0;bottom:0;width:100%;height:2px;background:currentColor;transform:scaleX(0);transform-origin:right;transition:transform .4s var(--ease)}
+.link:hover::after{transform:scaleX(1);transform-origin:left}
+#btn{padding:10px 20px;border:0;background:#111;color:#fff;transition:scale .12s linear}#btn:active{scale:.96}#btn:focus-visible{outline:3px solid #60f;outline-offset:2px}
+.list{display:flex;gap:10px}.list a{padding:10px;background:#eee;transition:opacity .2s}.list:hover a:not(:hover){opacity:.4}
+#js{width:120px;height:60px;background:#cfc}
+#panel{height:0;overflow:hidden;transition:height .25s ease}#panel.open{height:80px}
+#menu{display:none;position:absolute;top:0;right:0;width:200px;height:100px;background:#ffd}#trig:hover+#menu{display:block}
+#tilt{width:200px;height:120px;background:#fcc}#cover{position:relative;width:100px;height:40px}#cover a{position:absolute;inset:0;transition:color .1s;color:#000}#cover a:hover{color:#f00}#cover i{position:absolute;inset:0;z-index:2}
+.asym{width:100px;height:40px;background:#ddd;opacity:.5;transition:opacity .6s ease}.asym:hover{opacity:1;transition:opacity .1s ease}
+</style>
+<section id="s"><a class="card" href="/away"><b>Card</b> <span class="arrow">→</span> <i class="badge">new</i></a>
+<a class="link" href="https://example.com/">Underlined link</a><br>
+<button id="btn" type="button" aria-expanded="false">Toggle</button><div id="panel">Panel text</div>
+<div class="list"><a href="#a">A</a><a href="#b">B</a><a href="#c">C</a></div>
+<div id="js" tabindex="0">Script hover</div><button id="trig" type="button">Menu</button><div id="menu">Menu content</div>
+<div id="tilt"></div><div id="cover"><a href="#x">Covered</a><i></i></div><div class="asym" tabindex="0"></div><div id="tab">Tab</div><div id="pane" style="width:60px;height:20px;background:#fff"></div><i class="drift">a</i><i class="drift">b</i>
+<button id="copy" type="button"><i>*</i> Copy link</button> <span id="clock">0</span>
+<form id="form" action="/submitted"><button id="submit">Send</button></form></section>
+<script>
+const js=document.querySelector('#js');let v=0,target=0,raf=0
+const step=()=>{v+=(target-v)*.2;if(Math.abs(target-v)<.01)v=target;js.style.transform=`translateY(${v.toFixed(3)}px)`;if(v!==target)raf=requestAnimationFrame(step);else raf=0}
+const go=t=>{target=t;if(!raf)raf=requestAnimationFrame(step)}
+js.addEventListener('pointerenter',()=>go(-12));js.addEventListener('pointerleave',()=>go(0))
+btn.onclick=()=>{const o=panel.classList.toggle('open');btn.setAttribute('aria-expanded',o)}
+tilt.addEventListener('pointermove',e=>{const r=tilt.getBoundingClientRect();tilt.style.transform=`perspective(600px) rotateY(${((e.clientX-r.left)/r.width-.5)*20}deg)`});tilt.addEventListener('pointerleave',()=>tilt.style.transform='')
+document.querySelectorAll('.badge').forEach(e=>{let k=0;setInterval(()=>{e.style.transform=`translateY(${(k++*3)%18}px)`},160)})
+document.querySelectorAll('.drift').forEach((e,i)=>{e.style.cssText='display:inline-block;transition:transform .15s ease-out';let k=0;setInterval(()=>{if((k++>>2)%2===i)e.style.transform=`translateX(${(k*7)%40}px)`},160)})
+document.querySelector('#tab').addEventListener('pointerenter',()=>{document.querySelector('#pane').style.background='#0a0'})
+copy.onclick=()=>{copy.lastChild.data=' Copied'};{let k=0;setInterval(()=>{clock.textContent=++k},90)}
+window.submitted=0;form.addEventListener('submit',e=>{window.submitted++})
+</script>

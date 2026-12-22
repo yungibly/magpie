@@ -42,6 +42,9 @@ captured code shows the cause without the effect. magpie joins them three ways:
 - `handles.js`  resolve(page, handleOrSelector) -> handle; sel(handle); tagAll(page, rootSel).
 - `css.js`      openCss(page) -> {nodeId, nodeIds, authored, authoredAll, force, close, cdp}; cascade(); resolveVars(); substitute().
 - `image.js`    compare(a,b,{heat}) -> {changed, distance, structure, box, heat}; sheet(items); crop; fit; size; labelSvg.
+- `behaviour.js` what `sweep`, `act` and `motion` share: enter(ctx, usage, {live, settled}) (`visit` plus a page that is put back when the command is interrupted), putBack, beat, filmstrips, saving into a reference.
+  `behaviour-record.js` runs in the page and notes every style write, class change, transition and animation, frame by frame; `-recipe.js` turns that into moves with a duration, curve, stagger and trigger; `-easing.js` fits curves to scripted motion; `-diff.js` compares two states and keeps clicks from leaving the page; `-responsive.js` finds breakpoints and the rule between them.
+  **Rule: a timing read from CSS is a fact, one fitted to frames is an estimate.** Say which it is, and give a range or nothing when there were too few frames.
 - `store.js`    Store: dir/file/read/write/list, session(), saveSession(), ref(), saveRef().
 - A command is one file in src/commands default-exporting {name, group, summary, usage, flags:{bool,alias}, run(ctx)}; ctx = {args, flags, store, browser(), print(text, data), note(text)}. It is picked up automatically.
 

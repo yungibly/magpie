@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Behaviour fixture: a loading screen and one canvas behind the page</title>
+<!-- The entrance only starts once the loading screen has left, 2.5s in. The canvas belongs to no section. -->
+<style>
+body{margin:0;font:18px/1.5 sans-serif;color:#222}
+#stage{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+#preloader{position:fixed;inset:0;background:#111;z-index:9}
+section{height:100vh;box-sizing:border-box;padding:160px 80px}
+.late{opacity:0;transform:translateY(40px)}
+.ready .late{opacity:1;transform:none;transition:opacity .7s cubic-bezier(.22,1,.36,1),transform .7s cubic-bezier(.22,1,.36,1)}
+</style>
+<canvas id="stage" width="720" height="450"></canvas><div id="preloader"></div>
+<main><section id="first"><h1 class="late">Shown after loading</h1></section><section id="second"><p>More below.</p></section></main>
+<script>
+const c=document.querySelector('#stage').getContext('2d'),f=t=>{c.fillStyle='#f4f4f4';c.fillRect(0,0,720,450);c.fillStyle='#38c';c.fillRect(300+250*Math.sin(t/500),180,140,140);requestAnimationFrame(f)};requestAnimationFrame(f)
+setTimeout(()=>{document.querySelector('#preloader').remove();document.body.classList.add('ready')},2500)
+</script></html>
