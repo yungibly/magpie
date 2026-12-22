@@ -2,6 +2,7 @@
 // on boxes, text lines and paint is measured in the page, so thousands of "is this line needed?" trials take seconds.
 import sharp from 'sharp'
 import { LIB_SOURCE } from './distil-page.js'
+import { steady } from './util.js'
 
 export function labPage(L) {
   const T = 0.2 // px of movement that counts as "the same"
@@ -49,7 +50,7 @@ export function labPage(L) {
     S.frames.forEach(rebase); S.big = S.frames.reduce((s, F) => s + F.base.size, 0) > 700
     return { size: S.frames.map(F => { const r = rootEl(F).getBoundingClientRect(); return [r.width, r.height] }) }
   }
-  const css = r => r.decls.filter(d => d.on).map(d => `${d.prop}:${d.text}`).join(';')
+  const css = r => r.decls.filter(d => d.on).map(d => `${d.prop}:${d.at ?? d.text}`).join(';')
   const rootEl = F => F.d.querySelector('[data-ref-root]')
   const write = r => { const t = css(r); for (const F of S.frames) F.rules[r.i].style.cssText = t }
 
@@ -209,8 +210,11 @@ export function labPage(L) {
   /** Removes elements nobody can see at any width. Returns how many, and how many of those were merely off-screen content. */
   function sweepHidden() {
     let hidden = 0, off = 0; const count = n => 1 + n.kids.reduce((s, k) => s + (k.id !== undefined ? count(k) : 0), 0)
-    const go = n => { for (const k of [...n.kids]) { if (k.id === undefined) continue; if (k.outer || k.root || any(k, x => visibleIn(x.id))) { go(k); continue }
-      const c = count(k), content = any(k, x => S.frames.some(F => F.text.has(x.id) || F.paint.get(x.id)?.[0] === 'R')); if (remove([k])) { hidden += c; if (content) off += c } } }
+    const go = n => { const more = new Map(); for (const k of [...n.kids].reverse()) { // from the end, so that taking one away moves none of the others
+      if (k.id === undefined) continue; if (k.outer || k.root || any(k, x => visibleIn(x.id))) { go(k); continue }
+      const c = count(k), content = any(k, x => S.frames.some(F => F.text.has(x.id) || F.paint.get(x.id)?.[0] === 'R')); if (remove([k])) { hidden += c; if (content) { off += c; more.set(k.tag, (more.get(k.tag) || 0) + 1) } } }
+      // A strip of logos or cards that runs out of view: say how long it really is.
+      for (const [tag, c] of more) if (c > 2 && n.kids.filter(k => k.tag === tag).length > 1) n.more = c }
     go(S.spec.tree); return { hidden, off }
   }
   const paints = n => S.frames.some(F => F.paint.get(n.id))
@@ -222,6 +226,7 @@ export function labPage(L) {
       // Elements without any style of their own have nothing in common, so they are tried by kind: a bare span with words in it must not save every bare wrapper.
       const kinds = [...S.groups].flatMap(([g, l]) => { if ((S.byGroup.get(g) || []).some(r => r.decls.some(d => d.on))) return [[g, null]]; const by = new Map(); for (const n of l) { const k = [n.tag, n.cls, n.parent?.g].join('|'); (by.get(k) ?? by.set(k, []).get(k)).push(n) } return [...by.values()].map(x => [g, x]) })
       for (const [g, some] of kinds) {
+        if ((S.byGroup.get(g) || []).some(r => r.decls.some(d => d.at))) continue // it sticks when the page is scrolled
         const ns = (some || S.groups.get(g) || []).filter(live); if (!ns.length || ns[0].tag === 'BODY' || ns.some(n => n.root || n.pseudo || n.svg || /^(IMG|INPUT|BUTTON|A|LI|TEXTAREA|SELECT|BR|TR|TD|TBODY)$/.test(n.tag))) continue
         if (ns.some(n => n.kids.length === 0)) { if (ns.every(n => n.kids.length === 0) && !ns.some(paints) && remove(ns)) { gone += ns.length; again = true } continue }
         if (ns.some(n => S.frames.some(F => F.text.has(n.id)) && n.parent.kids.length > 1 && !/^(SPAN|STRONG|EM|B|I)$/.test(n.tag))) continue
@@ -357,7 +362,7 @@ export async function labShots(page, widths) {
   for (let i = 0; i < widths.length; i++) {
     const parts = []; let s, W, H
     for (let y = 0; ;) { s = await page.evaluate(([i, y]) => lab.show(i, y), [i, y]); W ??= Math.max(1, Math.floor(s.w)); H ??= Math.max(1, Math.min(9000, Math.floor(s.h))); const h = Math.floor(Math.min(s.vh - s.y, H - y)); if (h < 1 || s.y < -1) break
-      const b = await page.screenshot({ clip: { x: s.x, y: Math.max(0, s.y), width: W, height: h }, animations: 'allow', caret: 'hide' }); parts.push(await sharp(b).removeAlpha().raw().toBuffer({ resolveWithObject: true })); y += h; if (y >= H) break }
+      const b = await steady(() => page.screenshot({ clip: { x: s.x, y: Math.max(0, s.y), width: W, height: h }, animations: 'allow', caret: 'hide' })); parts.push(await sharp(b).removeAlpha().raw().toBuffer({ resolveWithObject: true })); y += h; if (y >= H) break }
     out.push({ w: parts[0]?.info.width ?? 0, data: Buffer.concat(parts.map(p => p.data)) })
   }
   return out
