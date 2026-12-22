@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Asks for WebGPU and goes without</title>
+<h1>Nothing to draw with</h1>
+<script>
+navigator.gpu?.requestAdapter().then(a => document.body.append(a ? 'This page would draw now.' : 'This page needs WebGPU.'))
+</script>
+</html>

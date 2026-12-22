@@ -1,0 +1,19 @@
+{
+  "name": "Light from the squeeze",
+  "facet": "surface",
+  "claim": "Shading a folded surface by how much of it is squeezed into each pixel gives it body without lamps or normals, because cloth that turns away from you packs more of itself into the same width; an evenly lit sheet stays a flat patch of colour however much it bends.",
+  "effect": "The bands of colour turn into cloth: folds get an inside, an edge and a front, and the shape can be followed.",
+  "fails": "The surface is flat or barely bent (the squeeze is the same everywhere, so nothing shows), or the picture already has real lighting and the two disagree about where the light is.",
+  "knobs": [
+    {
+      "name": "depth",
+      "note": "How dark the tightest folds get. 0 is evenly lit; near 1 the creases go to ink."
+    },
+    {
+      "name": "falloff",
+      "note": "How soon the light drops as the cloth turns. Below 1 only the creases darken; above 1 everything but the fronts does."
+    }
+  ],
+  "basis": "general design knowledge",
+  "demo": "light-from-the-squeeze.html"
+}
