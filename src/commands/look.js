@@ -25,6 +25,7 @@ magpie look [handle] --facts       proportions in use: type scale, colour share,
 
 The handle in the picture, the line in the outline and "magpie why <handle>" are the same element.
 In the outline "+24" is the space above an item, ">16" the space beside it, "8u" eight base units.
+"sticky top 116" pins there while the page scrolls on, "invisible at rest" has opacity 0 as the page stands.
 "#41658c on screen (#81b81a, hard-light)" is the colour you see, then the one in the CSS and what changed it.`,
   flags: { bool: ['facts'], alias: { d: 'depth', w: 'width', f: 'facts' } },
   async run(ctx) {
@@ -52,7 +53,7 @@ async function look(ctx, { session, page, width: W, changed }, depth) {
   if (!shot) throw new UserError(`${handle} could not be photographed. Try the section around it.`)
   const o = await outline(page, s, { base, depth, also })
   const seen = await edgeColour(shot); if (seen && !pad && !o.fill && o.content.x - o.box.x > 8 && o.box.x + o.box.w - o.content.x - o.content.w > 8) o.bg = seen // what is on screen wins over what the DOM claims
-  const flat = [], walk = l => { for (const i of l) { flat.push(i, ...(i.like || []).map(k => ({ ...k, role: i.role }))); walk(i.kids) } }; walk(o.items)
+  const flat = [], walk = l => { for (const i of l) { if (i.unseen) continue; flat.push(i, ...(i.like || []).map(k => ({ ...k, role: i.role }))); walk(i.kids) } }; walk(o.items) // nothing invisible is marked, or given the colours of what is seen in its place
   const at = { x: Math.max(0, o.box.x - pad), y: Math.max(0, o.box.y - pad) }, m = await marked(shot, flat.filter(i => i.role !== 'backdrop'), at)
   // A picture or mock-up says little by its size: name its colours, and where in its box they sit.
   for (const i of flat.filter(i => /media|mock/.test(i.role) && i.box.w >= 110 && i.box.h >= 80 && i.box.w * i.box.h > 16000).sort((a, b) => b.box.w * b.box.h - a.box.w * a.box.h).slice(0, 10)) i.made = await composition(shot, { ...i.box, x: i.box.x - at.x, y: i.box.y - at.y })
@@ -62,9 +63,15 @@ async function look(ctx, { session, page, width: W, changed }, depth) {
   if (o.items.every(i => i.media?.kind === 'canvas')) text.push(await emptyReason(page, s))
   text.push('', `marked  ${files.marked}  (${z.width}x${z.height}${m.scale < 0.99 ? `, at ${Math.round(m.scale * 100) / 100} scale` : ''})`, `plain   ${files.plain}`)
   if (box.h > 6000) text.push(`Only the first 6000px of ${Math.round(box.h)} were photographed.`)
+  const lost = missing(o); if (lost) text.splice(1, 0, lost, '')
   if (come?.text.length) text.splice(1, 0, ...come.text.map(t => `  ! ${t}`), '')
   const more = o.items.some(function deep(i) { return i.inside || i.kids.some(deep) }); if (more || flat.some(i => i.media?.kind === 'svg' && i.made)) text.push(`${more ? '[+n inside] can' : 'A drawing can'} be opened with: magpie look <that handle>`)
   ctx.print(text.join('\n'), { ...o, width: W, files, scale: m.scale, arrival: come })
+}
+/** A picture without the headline must not pass for the whole section. */
+function missing(o) {
+  const seen = [], not = [], sort = (l, off) => { for (const i of l) { const hid = off || !!i.unseen; if (i.type) (hid ? not : seen).push(i); sort(i.kids, hid) } }; sort(o.items, false)
+  const size = l => Math.max(0, ...l.map(i => i.type.size)), top = not.find(i => i.type.size === size(not)); return top && top.type.size >= o.base.body * 1.4 && top.type.size > size(seen) * 1.1 ? `  ! its largest text is missing from this picture: "${clip(top.text, 60)}" (${top.handle}) is on the page but has opacity 0 here. It may show after a scroll, a click or a wait` : ''
 }
 const labelOf = (s, h) => s.sections.find(x => x.handle === h)?.label || ''
 
@@ -73,6 +80,7 @@ function head(o, session, W) {
   const parts = [`${box.w}x${box.h}`, `on ${o.bg}${o.fill ? ` with ${o.fill}` : ''}`]
   if (c.w < box.w - 4) parts.push(Math.abs(inset - right) < 8 ? `content ${c.w} wide, ${units(inset, u)} each side` : `content ${c.w} wide, ${units(inset, u)} left, ${units(right, u)} right`)
   if (o.items.length) parts.push(`${units(Math.max(0, c.y - box.y), u)} above, ${units(Math.max(0, box.y + box.h - c.y - c.h), u)} below`)
+  if (o.unseen) parts.unshift('invisible at rest (opacity 0)'); if (o.sticky) parts.splice(1, 0, o.stuck ? `sticky ${o.sticky}` : `inside a part that is sticky ${o.sticky}`)
   if (o.layout && o.layout.widths.filter(w => w > box.w * 0.12).length > 1) parts.push(layoutFacts(o.layout, u))
   return `${o.handle} ${clip(l, 60)}${l ? '  ' : ''}${parts.join(', ')}\nat ${W} wide. Body ${b.body}px ${b.face}, ink ${inkText(b.ink, b.inkAs)}, u = ${b.unit}px. Type reads size/leading weight tracking; colour and face are given only where they differ.\n`
 }

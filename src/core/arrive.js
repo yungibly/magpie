@@ -3,18 +3,20 @@
 import sharp from 'sharp'
 import { sel } from './handles.js'
 import { inPage } from './scan.js'
-import { atRest, calm, position, scrollToY, scrollerOf, shootScaled } from './scroll.js'
+import { atRest, calm, heldAt, holdAt, markHeld, position, scrollToY, scrollerOf, shootScaled, startOf } from './scroll.js'
 import { lab } from './seen.js'
 import { sleep } from './util.js'
 
 /**
  * Brings `target` (a handle or selector) into view on a live page, waits until nothing new has turned up for a while, watches
- * what it does by itself, and leaves the page held still, scrolled to it. Call it before photographing or measuring a section.
+ * what it does by itself, and leaves the page held still, scrolled to it, where the most of it can be seen: some headlines fade
+ * out as one scrolls on, some scenes only fade in. Call it before photographing or measuring a section.
  *   session, store   remember the result per handle and width (session.arrivals), so that the wait is paid once. A remembered
  *                    section is only waited for again when what arrived then is missing now, which is usually not the case.
  *   limit            the longest wait for something to turn up, in ms. Watching what repeats can add about 4 seconds.
  *   fresh            true: watch again even if remembered.
- * Returns {ms, late, moves, empty, timedOut, cached, text}
+ * Returns {ms, at, late, moves, empty, timedOut, cached, text}
+ *   at      page y where it is held
  *   late    [{what: 'canvas'|'video'|'image'|'svg'|'frame'|'part', handle, w, h, after}]                   after: ms in view
  *   moves   [{what: 'states', handles, states, every, whole} | {what: 'loop'|'marquee'|'canvas'|'video'|'script'|'text', handles, every?}]
  *           `whole` is false when the round was not seen to its end, so there may be more states. Times in ms.
@@ -26,18 +28,19 @@ export async function arrive(page, target, { session, store, limit = 6000, fresh
   const css = /^[se]\d+$/.test(target) ? sel(target) : target, sec = session?.sections?.find(s => s.handle === target), roots = [css, ...(sec?.also || []).map(sel)], vp = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }))
   const key = `${target}@${vp.w}`, known = !fresh && session?.arrivals?.[key], scroll = await scrollerOf(page)
   const box = await atRest(page, () => inPage(page, (L, roots) => roots.map(s => document.querySelector(s)).filter(Boolean).reduce((a, e) => L.join(a, L.box(e.getBoundingClientRect())), null), roots)); if (!box) return null
+  const start = sec ? startOf(box, vp.h) : await startIn(page, css, session, vp)
   if (known) {
     // Still as it was left: nothing to wait for.
-    const ready = () => inPage(page, present, { roots, want: known.has })
-    const at = await position(page), inView = box.y < at + vp.h * 0.9 && box.y + box.h > at + vp.h * 0.1; if (inView && await page.evaluate(() => window.__mp?.frozen) && await ready()) return { ...known, cached: true }
-    await thaw(page); await scrollToY(page, scroll, Math.max(0, box.h <= vp.h ? box.y - (vp.h - box.h) / 2 : box.y), { dwell: 0 })
+    const ready = () => inPage(page, present, { roots, want: known.has }), at = known.at ?? start
+    const held = await heldAt(page); if (held !== null && Math.abs(held - at) < 40 && await ready()) { if (Math.abs(await position(page) - at) > 2) await scrollToY(page, scroll, at, { dwell: 0 }); return { ...known, cached: true } }
+    await thaw(page); await scrollToY(page, scroll, at, { dwell: 0 })
     for (const t0 = Date.now(); Date.now() - t0 < Math.min(limit, known.ms + 1500) && !await ready();) await sleep(120)
-    await calm(page, { atLeast: 300, limit: 1500 }); await toStart(page, known); await freeze(page); return { ...known, cached: true }
+    await calm(page, { atLeast: 300, limit: 1500 }); await toStart(page, known); await freeze(page); await markHeld(page, at); return { ...known, cached: true }
   }
   const t0 = Date.now(), cdp = await page.context().newCDPSession(page), out = { ms: 0, late: [], moves: [], empty: [], faint: [], timedOut: false }
   try {
     // A tall section is watched from several places, because parts only start once they are in view.
-    const n = Math.min(4, Math.max(1, Math.ceil(box.h / vp.h - 0.25))), stops = n === 1 ? [box.y + box.h / 2 - vp.h / 2] : Array.from({ length: n }, (_, i) => box.y + (box.h - vp.h) * i / (n - 1))
+    const n = Math.min(4, Math.max(1, Math.ceil(box.h / vp.h - 0.25))), stops = n === 1 ? [start] : Array.from({ length: n }, (_, i) => (i ? box.y + (box.h - vp.h) * i / (n - 1) : start)), views = []
     const before = await page.evaluate(() => (window.__mp?.plans || []).length), share = n === 1 ? limit : Math.max(2200, limit / n)
     await inPage(page, watch, { roots })
     for (const y of stops) {
@@ -62,16 +65,37 @@ export async function arrive(page, target, { session, store, limit = 6000, fresh
       // What happens by itself once everything is there.
       const a = await sample(page, cdp, clip); await sleep(350); const b = await sample(page, cdp, clip)
       const live = await page.evaluate(cells => window.__mpWatch.moving(cells), changed(a, b, clip)); out.moves.push(...live)
+      views.push({ y: at, ...await inPage(page, visible, { roots }) })
     }
     // Turns are watched on the page's own clock, run ahead: half a minute of them takes a few seconds.
     const turns = await page.evaluate(before => window.__mpWatch.turns(before), before); if (turns) out.moves.push(turns)
     await calm(page, { atLeast: 200, limit: 1500 })
     Object.assign(out, await page.evaluate(() => window.__mpWatch.end())); out.empty = await inPage(page, blanks, { roots }); out.moves = merge(out.moves)
-  } finally { await freeze(page); await cdp.detach().catch(() => {}) }
+    // Back to where a visitor meets it, and looked at again there, because by now everything has arrived. Another stop is better
+    // only if clearly more of the words or pictures shows and nothing is lost for it.
+    out.at = views[0]?.y ?? start
+    if (views.length > 1) {
+      const go = async v => { await scrollToY(page, scroll, v.y, { dwell: 0 }); let now; for (const t = Date.now(); Date.now() - t < 2500;) { await calm(page, { atLeast: 300, limit: 800 }); now = await inPage(page, visible, { roots }); if (now.words >= v.words * 0.97 && now.pictures >= v.pictures * 0.97) break } return now }
+      const first = await go(views[0]), more = (v, k, by) => v[k] > first[k] * 1.1 + by, kept = (v, k) => v[k] >= first[k] * 0.9
+      const best = views.slice(1).filter(v => more(v, 'words', 8000) && kept(v, 'pictures') || more(v, 'pictures', 60000) && kept(v, 'words')).sort((a, b) => b.words + b.pictures - a.words - a.pictures)[0]; if (best) { await go(best); out.at = best.y }
+    }
+  } finally { await freeze(page); await markHeld(page, out.at ?? await position(page)); await cdp.detach().catch(() => {}) }
   out.ms = Date.now() - t0; out.has = await inPage(page, count, { roots }); out.text = say(out, box)
   if (session) (session.arrivals ||= {})[key] = out
   if (session && store) { const s = store.read('sessions', session.name, 'session.json'); if (s?.openedAt === session.openedAt) store.write({ ...s, arrivals: { ...s.arrivals, [key]: out } }, 'sessions', session.name, 'session.json') }
   return { ...out, cached: false }
+}
+
+/** Where to hold the page for something inside a section: with the section, as long as it can be seen from there. */
+async function startIn(page, css, session, vp) {
+  const { box, sec, own } = await atRest(page, () => inPage(page, (L, s) => { const e = document.querySelector(s), p = e.closest('[data-mp^="s"]'), b = k => L.box(k.getBoundingClientRect()); return { box: b(e), own: e.getAttribute('data-mp'), sec: p && p !== e ? { handle: p.getAttribute('data-mp'), box: b(p) } : null } }, css))
+  const known = session?.arrivals?.[`${own}@${vp.w}`]?.at; if (known !== undefined) return known
+  if (sec) { const y = session?.arrivals?.[`${sec.handle}@${vp.w}`]?.at ?? startOf(sec.box, vp.h); if (box.y >= y && box.y + box.h <= y + vp.h) return y }
+  return startOf(box, vp.h)
+}
+/** Holds the page where `target` is best seen, without waiting for anything to arrive. For measuring how it looks. */
+export async function meet(page, css, { session } = {}) {
+  const y = await startIn(page, css, session, await page.evaluate(() => ({ w: innerWidth, h: innerHeight }))), held = await heldAt(page); if (held === null || Math.abs(held - y) > 40) await holdAt(page, await scrollerOf(page), y); return y
 }
 
 /** Sections that hold a large place open for something that is not there: [{handle, why, w, h}]. Cheap, and the page may be frozen. */
@@ -126,6 +150,12 @@ function say(r) {
 }
 
 // ---- in the page ------------------------------------------------------------------------------
+/** How much of the section can be seen as the page stands, wherever the window is: area of words and of pictures, each as far as it is faded in. */
+function visible(L, { roots }) {
+  const fades = new Map(), fade = e => { if (!e || e === document.documentElement) return 1; if (!fades.has(e)) fades.set(e, fade(e.parentElement || e.getRootNode().host) * +getComputedStyle(e).opacity); return fades.get(e) }
+  const out = { words: 0, pictures: 0 }; for (const s of roots) { const e = document.querySelector(s), t = e && L.tree(e); if (t) L.walk(t, n => { if (n.own) out.words += n.own.length * parseFloat(n.cs.fontSize) ** 2 / 2 * fade(n.e); if (n.media) out.pictures += n.area * fade(n.e) }) }
+  return out
+}
 /** What is there to be seen, so that a later visit can tell whether anything is missing. */
 function count(L, { roots }) {
   let canvas = 0, video = 0, image = 0; for (const s of roots) { const t = document.querySelector(s) && L.tree(document.querySelector(s), { text: false }); if (t) L.walk(t, n => { if (n.media === 'canvas') canvas++; if (n.media === 'video') video++; if (n.media === 'img' && (n.e.complete && n.e.naturalWidth)) image++ }) }

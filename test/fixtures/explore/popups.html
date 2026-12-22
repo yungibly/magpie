@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Seed swap</title><style>
+*{box-sizing:border-box}body{margin:0;font:18px/1.5 sans-serif;background:#fff;color:#222}main{background:#fff;position:relative;z-index:1}section{padding:120px 80px}h1{font-size:64px;line-height:1.1;margin:0 0 24px}
+.box{position:absolute;left:30%;top:25%;width:40%;padding:32px;background:#123;color:#fff}
+.layer{position:fixed;inset:0;z-index:50}
+.write{pointer-events:none}.write .box{transform:scale(0)}
+.fold .box{clip-path:inset(0 0 100% 0)}
+.under{position:fixed;left:0;right:0;bottom:0;height:300px;z-index:0;background:#efe;padding:40px}
+.letter{z-index:60}.letter[hidden]{display:none}
+</style>
+<div class="under" id="under"><p>Join our newsletter, four times a year</p><input type="email"></div>
+<main><section><h1>Seeds by post</h1><p>Every spring we send ten kinds of seed to anyone who sends us ten of their own, in paper folds.</p></section>
+<section style="height:1400px"><h2>How it works</h2><p>Dry them, fold them, name them, and put them in the post before the end of March.</p></section></main>
+<div class="layer write" id="write"><div class="box"><h2>Write to us</h2><button>Close</button><form><input type="email" placeholder="you@example.com"><button type="submit">Send message</button></form></div></div>
+<div class="layer fold" id="fold" role="dialog" aria-modal="true"><div class="box"><p>Your seeds are in the basket. Choose a country for the parcel.</p><button>Close</button></div></div>
+<div class="layer letter" id="letter" role="dialog"><div class="box"><p>Subscribe to our newsletter and hear about new seeds first.</p><input type="email"><button onclick="window.closed1=true;document.getElementById('letter').hidden=true">Close</button></div></div>
+</html>

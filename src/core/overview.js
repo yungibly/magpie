@@ -14,12 +14,14 @@ export { tag }
  * @param o {scroll, sections, axis, canvas, width, height, vh, given}
  * given: {handle: png} for sections already photographed, because what they show leaves again when they are out of view.
  * canvases, again: a section whose canvases (see arrive.js) came out blank is asked for once more with again(handle) -> png or null.
- * Returns {buf, scale, how, unseen:[handle]}. Pages with a fixed canvas, or that hijack scrolling, are
+ * Returns {buf, scale, how, unseen:[handle], faded:[handle]}; the heading of a faded section was there but could not be seen. Pages with a fixed canvas, or that hijack scrolling, are
  * photographed by scrolling through them; the rest from one flat capture. Long scroll-driven sections are shown as moments.
  */
 export async function overview(page, o) {
   const { scroll, sections, axis, width: W, height: H, vh } = o, budget = Date.now() + (o.budget || 45000), unseen = []
   const byView = axis === 'x' || o.canvas?.fixed || /virtual|element/.test(scroll.kind)
+  // Which headings came into view, and which of them could be seen. Asked in the state each picture was taken in.
+  const met = new Set(), shown = new Set(), look = async () => { for (const [h, on] of await page.evaluate(() => [...(window.__mpTitles || [])].flatMap(([h, e]) => { const r = e.getBoundingClientRect(); if (!e.isConnected || r.height < 2 || r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) return []; let o = getComputedStyle(e).visibility === 'visible' ? 1 : 0; for (let p = e; p; p = p.parentElement || p.getRootNode().host) o *= +getComputedStyle(p).opacity; return [[h, o > 0.1]] }))) { met.add(h); if (on) shown.add(h) } }
   // Cut the page where sections start; bands that start together (a menu over a hero) share a segment.
   let segs = []
   if (axis === 'x') segs = sections.map(s => ({ tags: [s.handle], x: s.x, y0: 0, y1: vh, moments: 1 }))
@@ -46,7 +48,7 @@ export async function overview(page, o) {
     const shot = async y => {
       const at = Math.round(await scrollToY(page, scroll, y, { dwell: 40 }))
       await wake(page); await hold(page)
-      const top = Math.round(at * scale), full = Math.round((at + vh) * scale) - top, h = Math.max(1, Math.min(full, Math.round(H * scale) - top))
+      await look(); const top = Math.round(at * scale), full = Math.round((at + vh) * scale) - top, h = Math.max(1, Math.min(full, Math.round(H * scale) - top))
       parts.push({ input: await sharp(await steady(() => page.screenshot({ type: 'jpeg', quality: 92, animations: 'allow', caret: 'hide' }))).resize({ width: colW, height: full, fit: 'fill' }).extract({ left: 0, top: 0, width: colW, height: h }).png().toBuffer(), left: 0, top })
     }
     await revealed(page, async () => {
@@ -68,8 +70,8 @@ export async function overview(page, o) {
       if (axis === 'x') await sideways(page, scroll, s.tags[0])
       const at = axis === 'x' ? 0 : await scrollToY(page, scroll, to, { dwell: 350 })
       if (axis !== 'x' && Math.abs(at - to) > vh * 0.6) { slow.push(i); if (!k) unseen.push(...s.tags); return }
-      let b = (i > 0 || k > 0) && axis !== 'x' ? await withoutFloating(page, null, () => shootView(page)) : await shootView(page)
-      if (!s.moments) { // keep only this segment's part of the view
+      let b = (i > 0 || k > 0) && axis !== 'x' ? await withoutFloating(page, null, () => shootView(page), { pinned: !!s.moments }) : await shootView(page)
+      await look(); if (!s.moments) { // keep only this segment's part of the view
         const top = Math.max(0, Math.round(from - at)), h = Math.round(Math.min(vh - top, s.y1 - from)); if (h < 4) return
         b = await sharp(b).extract({ left: 0, top, width: W, height: h }).png().toBuffer()
       }
@@ -100,7 +102,7 @@ export async function overview(page, o) {
     const b = await o.again(p.tags.at(-1)); if (b && p.tags.length === 1) Object.assign(p, await small(b))
   }
   pieces.sort((a, b) => a.i - b.i || a.y - b.y)
-  return { buf: await sheet(pieces, segs, cols, colW), scale: Math.round(scale * 100) / 100, how: byView ? 'scrolled' : 'flat', moments: segs.some(s => s.moments), unseen }
+  return { buf: await sheet(pieces, segs, cols, colW), scale: Math.round(scale * 100) / 100, how: byView ? 'scrolled' : 'flat', moments: segs.some(s => s.moments), unseen, faded: [...met].filter(h => !shown.has(h) && !o.given?.[h]) }
 }
 
 /** Brings a panel of a sideways page to the middle by searching the scroll position. */

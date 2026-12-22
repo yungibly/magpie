@@ -14,6 +14,18 @@ function sweepOverlays({ whole }) {
   const name = e => [words(e), e.getAttribute('aria-label'), e.title, e.value].filter(Boolean).map(s => s.trim())
   const inTree = (a, b) => { for (let n = b; n; n = n.parentNode || n.host) if (n === a) return true; return false }
   const said = words(document.body).length
+  // A closed dialog often keeps its full-size wrapper and only shrinks, clips or fades what is in it, so boxes say nothing: ask the
+  // browser whether any of its words can be pointed at on the screen, with nothing solid in front.
+  const fade = e => { let o = 1; for (let n = e; n; n = n.parentElement || n.getRootNode().host) o *= +getComputedStyle(n).opacity; return o }
+  const solid = e => { const c = getComputedStyle(e).backgroundColor, a = /^(rgba|.*\/)/.test(c) ? parseFloat(c.match(/([\d.]+)%?\)$/)?.[1]) / (c.endsWith('%)') ? 100 : 1) : 1; return (/^(IMG|VIDEO|CANVAS)$/.test(e.tagName) || a > 0.5) && fade(e) > 0.5 }
+  const onScreen = e => {
+    const range = document.createRange(), texts = [], go = n => { for (const k of (n.shadowRoot || n).childNodes) { if (texts.length > 80) return; if (k.nodeType === 3 && k.data.trim()) texts.push(k); else if (k.nodeType === 1 && !/^(SCRIPT|STYLE)$/.test(k.tagName)) go(k) } }; go(e)
+    return texts.some(t => {
+      const by = t.parentElement || t.parentNode.host; if (!shown(by) || fade(by) < 0.05) return false; range.selectNodeContents(t)
+      let at = by; while (at !== e && at.parentElement && getComputedStyle(at).pointerEvents === 'none') at = at.parentElement
+      return [...range.getClientRects()].slice(0, 8).some(r => { if (r.width < 3 || r.height < 5) return false; const hits = at.getRootNode().elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2), me = hits.findIndex(h => at.contains(h)); return me >= 0 && !hits.slice(0, me).some(solid) })
+    })
+  }
   let layers = whole ? [document.body] : all.filter(e => {
     if (/^(HTML|BODY|HEADER|NAV|MAIN|IFRAME)$/.test(e.tagName)) return false
     const c = getComputedStyle(e), floats = /fixed|sticky/.test(c.position) || (c.position === 'absolute' && +c.zIndex >= 100), dialog = e.matches('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')
@@ -22,7 +34,7 @@ function sweepOverlays({ whole }) {
     const r = e.getBoundingClientRect(), consent = CONSENT.test(t) || CONSENT.test(e.id + ' ' + e.className)
     const promo = (dialog || floats) && r.width * r.height > vw * vh * 0.05 && (e.querySelector('input[type=email]') || (dialog && (PROMO.test(t) || e.getAttribute('aria-modal') === 'true')))
     e.__mpWhat = consent ? 'cookie banner' : 'pop-up'
-    return consent || promo
+    return (consent || promo) && onScreen(e)
   })
   layers = layers.filter(e => !layers.some(o => o !== e && inTree(o, e)))
   const done = []

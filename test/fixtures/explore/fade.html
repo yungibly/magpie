@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Night ferry</title><style>
+*{box-sizing:border-box}body{margin:0;font:18px/1.5 sans-serif;background:#fff;color:#222}h1,h2,p{margin:0}section{position:relative}
+.hero{height:1300px;background:#f4f7fb}.say{position:sticky;top:60px;padding:80px 80px 0;height:420px}h1{font-size:72px;line-height:1;color:#c2185b}
+.boat{position:absolute;left:80px;top:600px;width:900px;height:500px;background:#0b3d5c}
+.log{padding:100px 80px}h2{font-size:44px;line-height:1.1}
+.rise{height:2000px;background:#102030;color:#fff;padding:0 80px}.rise .hold{position:sticky;top:0;height:900px;padding-top:300px}.rise h2{font-size:80px;color:#ffd54f;opacity:0}
+.never{padding:100px 80px 700px}.never h2{opacity:0;font-size:64px}
+</style>
+<section class="hero"><div class="say" id="say"><h1>Sleep, and wake up abroad</h1><p>The ferry leaves at ten and is there before the bakers are.</p></div><div class="boat"></div></section>
+<section class="log"><h2>What happens on board</h2><p>Supper until midnight, a bar that closes when the last one leaves, and cabins with a round window each.</p></section>
+<section class="rise"><div class="hold"><h2 id="rise">Then the light comes</h2><p>From four in the morning in June, and not at all in December.</p></div></section>
+<section class="never" id="last"><h2>A line that waits for a click</h2><p>The timetable for next year is printed in the autumn, and posted to anyone who asks for it.</p></section>
+<script>
+// The headline leaves as one scrolls on; the one over the dark part comes only as one scrolls.
+const at = (e, a, b) => Math.min(1, Math.max(0, (scrollY - e.offsetTop - a) / (b - a))), hero = document.querySelector('.hero'), room = document.querySelector('.rise')
+const fit = () => { document.getElementById('say').style.opacity = 1 - at(hero, 100, 300); document.getElementById('rise').style.opacity = at(room, 300, 700) }
+addEventListener('scroll', fit); fit()
+</script></html>

@@ -111,6 +111,19 @@ export async function atRest(page, fn) {
   await scrollToY(page, scroll, 0, { dwell: 0 }); try { return await fn() } finally { await scrollToY(page, scroll, back, { dwell: 0 }) }
 }
 
+/**
+ * A held page looks the way it did where it last ran: a headline may fade out as one scrolls on, and is then gone from every
+ * picture taken after. So it matters where a page is held. This is where a visitor first meets a box: at the top of the page if
+ * it is on the opening screen, in the middle of the window if it fits there, else at its upper edge.
+ */
+export const startOf = (box, vh) => (box.y + box.h <= vh || box.y < vh * 0.5 ? 0 : Math.max(0, Math.round(box.h <= vh ? box.y - (vh - box.h) / 2 : box.y)))
+/** Lets the page run at page y until it is calm and holds it there. */
+export async function holdAt(page, scroll, y, o = {}) { await page.evaluate(() => window.__mp?.thaw()); await scrollToY(page, scroll, y, { dwell: 0 }); await calm(page, { atLeast: 300, limit: 1500, ...o }); await page.evaluate(() => window.__mp?.freeze()); await markHeld(page, y) }
+/** Remembers where the page was held, until it runs again: thaw() sends a scroll event, which a frozen page never lets through. */
+export const markHeld = (page, y) => page.evaluate(y => { if (window.__mpHeld === undefined) addEventListener('scroll', () => { window.__mpHeld = null }, true); window.__mpHeld = y }, y)
+/** Where it was held, or null when it has run somewhere since. */
+export const heldAt = page => page.evaluate(() => (window.__mp?.frozen ? window.__mpHeld ?? null : null))
+
 /** Runs fn with the page live, then holds it still again. */
 export async function live(page, fn) { await page.evaluate(() => window.__mp?.thaw()); try { return await fn() } finally { await page.evaluate(() => window.__mp?.freeze()) } }
 
@@ -125,24 +138,30 @@ export const calm = (page, { atLeast = 150, limit = 4000 } = {}) => page.evaluat
 }, [atLeast, limit])
 
 /**
- * Runs fn with the target at rest: sticky menus, chat buttons and other small fixed things that float over it
- * are hidden, and sticky parts inside it sit where they are laid out instead of following the scroll.
- * Left alone: anything that contains the target, fixed parts inside it, and large fixed layers (usually the backdrop).
+ * Runs fn with the target at rest: menus, chat buttons and other small fixed things that float over it are hidden, and every
+ * sticky part of the page sits where atRest() measured it, wherever the page is scrolled. Not only those inside the target:
+ * a row that pins is covered by the rows after it as soon as they catch up. Without a target sticky menus are kept, at their place.
+ * Left alone: fixed parts that contain the target or are inside it, and large fixed layers (usually the backdrop).
+ *   pinned  leave sticky parts where the scroll has them and hide sticky menus: a moment of a scene that plays while it is pinned.
  */
-export async function withoutFloating(page, target, fn) {
-  await page.evaluate(sel => {
+export async function withoutFloating(page, target, fn, { pinned = false } = {}) {
+  await page.evaluate(([sel, pinned]) => {
     const t = sel ? document.querySelector(sel) : document.body, H = document.body.scrollHeight
-    if (!window.__mpHide) { window.__mpHide = new CSSStyleSheet(); window.__mpHide.replaceSync('[data-mp-hide],[data-mp-hide] *{visibility:hidden!important;transition:none!important}[data-mp-rest]{position:relative!important;inset:auto!important;transition:none!important}') }
+    if (!window.__mpHide) { window.__mpHide = new CSSStyleSheet(); window.__mpHide.replaceSync('[data-mp-hide],[data-mp-hide] *{visibility:hidden!important;transition:none!important}[data-mp-rest]{position:relative!important;inset:var(--mp-rest,auto) auto auto!important;isolation:isolate;transition:none!important}') }
     if (!document.adoptedStyleSheets.includes(window.__mpHide)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, window.__mpHide]
+    const rest = [], own = e => sel && (t.contains(e) || e.contains(t))
     for (const e of document.querySelectorAll('body *')) {
-      const p = getComputedStyle(e).position; if (p !== 'fixed' && p !== 'sticky') continue
-      if (e.contains(t) || e.matches('[data-mp-scroll]') || e.querySelector('[data-mp-scroll]')) continue
+      const c = getComputedStyle(e), p = c.position; if (p !== 'fixed' && p !== 'sticky' || e.matches('[data-mp-scroll]') || e.querySelector('[data-mp-scroll]')) continue
       const r = e.getBoundingClientRect(), menu = r.height < 200 && r.width > innerWidth * 0.5 && e.parentElement.offsetHeight > H * 0.4
-      if (sel && t.contains(e)) { if (p === 'sticky') e.setAttribute('data-mp-rest', '') } else if (p === 'fixed' ? r.width * r.height < innerWidth * innerHeight * 0.6 : menu) e.setAttribute('data-mp-hide', '')
-      else if (p === 'sticky' && !sel) e.setAttribute('data-mp-rest', '')
+      if (p === 'sticky' && !((sel || pinned) && menu && !own(e))) pinned || rest.push([e, parseFloat(c.top)])
+      else if (!own(e) && (p === 'sticky' || r.width * r.height < innerWidth * innerHeight * 0.6)) e.setAttribute('data-mp-hide', '')
     }
-  }, target)
-  try { return await fn() } finally { await page.evaluate(() => { for (const a of ['data-mp-hide', 'data-mp-rest']) for (const e of document.querySelectorAll(`[${a}]`)) e.removeAttribute(a) }) }
+    for (const [e] of rest) e.setAttribute('data-mp-rest', '')
+    // One that is pinned from the start (a bar 16px from the top) never sits where the flow would put it.
+    const a = document.querySelector('[data-mp-scroll=element]'), from = a ? a.getBoundingClientRect().top - a.scrollTop : -scrollY
+    for (const [e, top] of rest) { const r = e.getBoundingClientRect(), lack = top - (r.top - from), b = lack > 0.5 && e.parentElement.getBoundingClientRect(), by = b ? Math.min(lack, b.bottom - r.bottom) : 0; if (by > 0.5) e.style.setProperty('--mp-rest', by + 'px') }
+  }, [target, pinned])
+  try { return await fn() } finally { await page.evaluate(() => { for (const a of ['data-mp-hide', 'data-mp-rest']) for (const e of document.querySelectorAll(`[${a}]`)) { e.removeAttribute(a); if (e.style.getPropertyValue('--mp-rest')) { e.style.removeProperty('--mp-rest'); if (!e.getAttribute('style')) e.removeAttribute('style') } } }) }
 }
 
 /**
@@ -173,10 +192,11 @@ export const hold = page => page.evaluate(async () => {
 export async function wake(page) {
   const waiting = await page.evaluate(() => {
     if (!window.__mp?.frozen) return 0
-    const known = (window.__mpKnown ??= { shy: new WeakSet(), shown: new Map() }), list = []
+    // What stayed hidden here may still come further on, so "stays hidden" counts for one place in the window only.
+    const known = (window.__mpKnown ??= { shy: new WeakMap(), shown: new Map() }), list = [], shy = (e, r) => known.shy.has(e) && Math.abs(known.shy.get(e) - r.top) < innerHeight * 0.2
     for (const e of document.querySelectorAll('body *')) {
       const c = getComputedStyle(e); if (+c.opacity > 0.15 || c.display === 'none' || (c.pointerEvents === 'none' && c.position === 'absolute')) continue
-      const r = e.getBoundingClientRect(); if (r.width < 40 || r.height < 12 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth || known.shy.has(e) || known.shown.has(e)) continue
+      const r = e.getBoundingClientRect(); if (r.width < 40 || r.height < 12 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth || shy(e, r) || known.shown.has(e)) continue
       if (e.textContent.trim().length > 1 || /^(IMG|VIDEO|CANVAS|svg|PICTURE)$/.test(e.tagName) || e.querySelector('img,video,canvas,svg')) list.push(e)
     }
     known.waiting = list; return list.length
@@ -189,7 +209,7 @@ export async function wake(page) {
   })
   await page.evaluate(() => {
     const k = window.__mpKnown
-    for (const e of k.waiting) { const c = getComputedStyle(e); if (+c.opacity <= 0.15) k.shy.add(e); else k.shown.set(e, Object.fromEntries(['opacity', 'transform', 'translate', 'scale', 'filter', 'clip-path', 'visibility'].map(p => [p, c.getPropertyValue(p)]))) }
+    for (const e of k.waiting) { const c = getComputedStyle(e); if (+c.opacity <= 0.15) k.shy.set(e, e.getBoundingClientRect().top); else k.shown.set(e, Object.fromEntries(['opacity', 'transform', 'translate', 'scale', 'filter', 'clip-path', 'visibility'].map(p => [p, c.getPropertyValue(p)]))) }
     delete k.waiting
   })
   await keep(page, true); return true
@@ -227,7 +247,7 @@ export async function shootBox(page, scroll, box, { dwell = 60, wake: rouse = fa
   const go = y => scrollToY(page, scroll, height <= vh ? Y - (vh - height) / 2 : Y + y, { dwell })
   const shoot = async () => {
     // Let everything arrive first, then photograph it all in one held state, so colours that follow the scroll cannot change mid-picture.
-    if (rouse) { let woke = 0; for (let y = 0; y < height; y += vh) { await go(y); woke += await wake(page) } if (woke) { await go(Math.max(0, (height - vh) / 2)); await live(page, () => calm(page, { atLeast: 300, limit: 2000 })) } }
+    if (rouse) { const home = await heldAt(page) ?? startOf(box, vh); let woke = 0; for (let y = 0; y < height; y += vh) { await go(y); woke += await wake(page) } if (woke) await holdAt(page, scroll, home, { limit: 2000 }) }
     for (let y = 0; y < height;) {
       const at = Math.round(await go(y)); await hold(page)
       const top = Y + y - at, h = Math.min(vh - top, height - y); if (top < 0 || h < 1) break

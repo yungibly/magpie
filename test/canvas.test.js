@@ -11,7 +11,8 @@ import { outline, parse, roles, trim, unsettled } from '../src/core/gl-glsl.js'
 import { GL_HOOK } from '../src/core/gl-hook.js'
 import { privateBrowser } from '../src/core/browser.js'
 import { Store } from '../src/core/store.js'
-import { seen } from '../src/core/gl.js'
+import { seen, study } from '../src/core/gl.js'
+import { reason } from '../src/commands/canvas.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)), FIX = path.join(ROOT, 'test/fixtures/canvas'), home = mkdtempSync(path.join(tmpdir(), 'magpie-canvas-')), store = new Store(home), at = name => path.join(FIX, name + '.html')
 const run = (...args) => new Promise(done => { const p = spawn(process.execPath, [path.join(ROOT, 'bin/magpie.js'), ...args], { env: { ...process.env, MAGPIE_HOME: home } }); let out = '', err = ''; p.stdout.on('data', d => { out += d }); p.stderr.on('data', d => { err += d }); p.on('close', code => done({ code, out, err })) })
@@ -24,7 +25,8 @@ before(async () => {
   store.write({ name: 'sheet', url: 'https://example.com', decisions: [{ id: 'd1' }], mine: 'keep this' }, 'refs', 'sheet', 'ref.json')
   jobs.sheet = canvas(at('sheet'), '--as', 'sheet'); jobs.sheet.catch(() => {}); await new Promise(r => setTimeout(r, 1500)) // the first one starts the browser
   Object.assign(jobs, { shut: canvas(at('places'), '--on', '#shut', '--as', 'shut', '--film', 'none'), worker: canvas(at('places'), '--on', '#w', '--as', 'worker', '--film', 'none'), later: canvas(at('places'), '--on', '#later', '--as', 'later', '--quick'), once: canvas(`file://${at('lost')}?once`, '--as', 'once', '--quick'), lost: ask(at('lost'), '--as', 'lost', '--quick') })
-  jobs.flat = run('open', at('places'), '--as', 'places').then(r => { assert.equal(r.code, 0, r.err); const s = store.read('sessions', 'places', 'session.json').sections.find(q => q.y > 1300 && q.y < 1600); return canvas(s.handle, '--film', 'none') }); jobs.none = run('canvas', at('none')); jobs.wrong = run('canvas', at('places'), '--on', '#nowhere')
+  Object.assign(jobs, { shelf: canvas(at('shelf'), '--as', 'shelf', '--film', 'none'), begins: canvas(`file://${at('shelf')}?dark=22000`, '--as', 'begins', '--film', 'none', '--max', '2'), black: run('canvas', `file://${at('shelf')}?dark=900000`, '--as', 'black', '--film', 'none') })
+  jobs.flat = run('open', at('places'), '--as', 'places').then(r => { assert.equal(r.code, 0, r.err); const s = store.read('sessions', 'places', 'session.json').sections.find(q => q.y > 1300 && q.y < 1600); return canvas(s.handle, '--film', 'none') }); jobs.gone = jobs.flat.then(() => run('canvas', 'e9999', '--session', 'places')); jobs.none = run('canvas', at('none')); jobs.wrong = run('canvas', at('places'), '--on', '#nowhere')
   for (const j of Object.values(jobs)) j.catch(() => {})
 })
 after(async () => { await run('close'); rmSync(home, { recursive: true, force: true }) })
@@ -82,11 +84,27 @@ test('undoes a two-pass drawing one control at a time, though its names say noth
 })
 test('reaches a closed shadow root and a worker', async () => {
   const [a, b] = await Promise.all([jobs.shut, jobs.worker]); assert.equal(a.canvases.find(c => c.id === a.read).shadow, 'closed'); assert.ok(b.canvases.find(c => c.id === b.read).worker)
-  for (const d of [a, b]) { assert.equal(d.type, 'webgl'); assert.equal(d.noise.changed, 0); const k = [...d.decisions, ...d.nothingLeft].find(q => q.title === 'k'); assert.ok(k.to === '1' || d.nothingLeft.includes(k), 'at 0 nothing would be left'); assert.ok(d.decisions.some(q => q.kind === 'colour')) }
+  for (const d of [a, b]) { assert.equal(d.type, 'webgl'); assert.equal(d.noise.changed, 0); const k = [...d.decisions, ...d.onlyHides].find(q => q.title === 'k'); assert.ok(k.to === '1' || d.onlyHides.includes(k), 'at 0 nothing would be left'); assert.ok(d.decisions.some(q => q.kind === 'colour')) }
+})
+test('controls that only hide the drawing or turn it over are named in passing, not ranked', async () => {
+  const d = await jobs.shelf, only = Object.fromEntries(d.onlyHides.map(t => [t.title, t])), top = d.decisions.flatMap(q => [q, ...(q.like || [])]).map(q => q.title), text = JSON.stringify(d.onlyHides)
+  assert.equal(only.h?.how, 'hides', text); assert.equal(only.u?.flip, 'upside down', text); assert.equal(only.r?.flip, 'only the red, upside down', text)
+  for (const k of ['h', 'u', 'r']) assert.ok(!top.includes(k), `${k} is ranked: ${top}`)
+  for (const k of ['k', 's']) { assert.ok(top.includes(k), `${k} is missing from ${top}`); assert.ok(!only[k], text) } // k makes it far darker, but everything is still there
+})
+test('waits once more for a scene that has not begun, and says so when it never does', async () => {
+  const begins = (await jobs.begins).decisions.map(q => q.title), black = await jobs.black; assert.ok(begins.includes('k'), `read before it began: ${begins}`)
+  assert.equal(black.code, 0, black.err); assert.match(black.out, /BUT this frame is nearly one flat colour/); assert.doesNotMatch(black.out, /only hide or flip/) // there is nothing there to hide
 })
 test('never takes a canvas that lost its context for a blank one', async () => {
   const [once, lost] = await Promise.all([jobs.once, jobs.lost]); assert.equal(once.passes.length, 1); assert.ok(once.notes.some(n => /second one/.test(n)), once.notes.join(' '))
   assert.match(lost.why, /lost its graphics context twice/); assert.ok(lost.lost && !lost.original && !lost.passes && !lost.decisions.length)
+})
+test('a page that does not answer in time is called busy, not empty', async () => {
+  const browser = await privateBrowser(), look = (file, o) => study(browser, 'file://' + file, { quick: true, films: [], ...o })
+  try {
+    const busy = await look(at('shelf'), { patience: 1 }); assert.equal(busy.never, undefined); assert.equal(busy.busy, true); assert.match(reason(busy), /did not answer in time/); assert.doesNotMatch(reason(busy), /never/)
+  } finally { await browser.close() }
 })
 test('what a page sends a worker waits for the recorder, and arrives as it was sent', async () => {
   const browser = await privateBrowser()
@@ -104,8 +122,9 @@ test('what a page sends a worker waits for the recorder, and arrives as it was s
 })
 test('waits for a canvas that mounts only after seconds in view', async () => { const d = await jobs.later; assert.equal(d.canvases.find(c => c.id === d.read).element, 'canvas#late'); assert.equal(d.passes.length, 1) })
 test('takes a handle, reads a 2D drawing, and says when there is nothing', async () => {
-  const [none, wrong, d] = await Promise.all([jobs.none, jobs.wrong, jobs.flat])
+  const [none, wrong, d, gone] = await Promise.all([jobs.none, jobs.wrong, jobs.flat, jobs.gone])
   assert.equal(none.code, 0, none.err); assert.match(none.out, /no visible canvas/); assert.equal(wrong.code, 1); assert.match(wrong.err, /Nothing on the page matches "#nowhere".*c1/)
+  assert.equal(gone.code, 1); assert.match(gone.err, /There is no e9999 on this page as it was last loaded\. For new handles: magpie look/)
   assert.equal(d.type, '2d'); assert.equal(d.drawing.ops.stroke, 14); assert.ok(d.decisions.some(q => q.title === 'line width')); assert.equal(d.noise.changed, 0)
 })
 

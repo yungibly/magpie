@@ -27,6 +27,7 @@ function note({ kind, facts: f, moments, also }) {
   if (/nav|footer/.test(kind) && f.links) out.push(`${f.links} links${f.position ? ', ' + f.position : ''}`)
   if (f.bg) out.push(`on ${f.bg}`)
   if (moments) out.push(`scroll-driven over ${moments} screens`)
+  else if (f.pins) out.push('parts of it pin while the page scrolls')
   if (also?.length) out.push(`split across ${also.length + 1} siblings`)
   return out.join(', ') || 'text only'
 }
@@ -209,7 +210,10 @@ function detect(L, { ATTR }) {
   }
 
   // ---- describing -------------------------------------------------------------------------------
-  const visual = n => n.w * n.h
+  const visual = n => n.w * n.h, painted = k => !!(k.bg || k.border || k.shadow)
+  const picture = n => { let a = 0; walk(n, k => { if (k.media) a = Math.max(a, k.area) }); return a }, classes = n => new Set((n.e.getAttribute('class') || '').split(/\s+/).filter(Boolean))
+  /** The same kind of thing in another size: a row that also holds the heading, or a tile twice as wide, still counts. */
+  const kin = (a, like, card) => { if (card && painted(a)) return true; const b = like[like.length >> 1], p = picture(b); if (p > 5000 && Math.abs(picture(a) - p) < p * 0.15) return true; const own = classes(a), shared = [...classes(b)].filter(c => like.every(k => classes(k).has(c))); return a.tag === b.tag && shared.length > 0 && shared.every(c => own.has(c)) }
   function repeats(els) {
     let best = null
     for (const e of els) walk(e, n => {
@@ -220,13 +224,15 @@ function detect(L, { ATTR }) {
       const across = like.filter(k => Math.abs(k.full.y - like[0].full.y) < 6).length, area = like.reduce((a, k) => a + visual(k.full), 0)
       const rich = like.filter(k => k.count > 2 || k.area > 0).length
       if (rich < 2 || (like.length === 2 && across < 2)) return
-      if (!best || area > best.area * 1.15) best = { n: like.length, across, area, w: m.full.w, h: m.full.h, card: like.filter(k => k.bg || k.border || k.shadow).length >= like.length / 2, off: like.filter(k => k.full.x + k.full.w * 0.5 > vw || k.full.x + k.full.w * 0.5 < 0).length, media: m.area > visual(m.full) * 0.5 }
+      const card = like.filter(painted).length >= like.length / 2, all = ks.filter(k => like.includes(k) || kin(k, like, card))
+      if (!best || area > best.area * 1.15) best = { n: like.length, all: all.length, row: Math.max(...all.map(a => all.filter(k => Math.abs(k.full.y - a.full.y) < 6).length)), mixed: all.some(k => Math.abs(k.full.w - m.full.w) > m.full.w * 0.12), across, area, w: m.full.w, h: m.full.h, card, off: like.filter(k => k.full.x + k.full.w * 0.5 > vw || k.full.x + k.full.w * 0.5 < 0).length, media: m.area > visual(m.full) * 0.5 }
     })
     return best
   }
   const nextSize = i => Math.max(0, ...(bands[i + 1]?.els || []).map(n => n.big?.size || 0)) * 0.9
   /** Prices side by side, set alike. */
   const plans = l => { const p = l.filter(n => /^[$€£]\s?\d[\d.,]*/.test(L.clean(n.e.innerText)) && n.big.size >= TITLE * 0.9); return p.some((a, i) => p.some((b, j) => j > i && a.big.size === b.big.size && Math.abs(a.textBox.y - b.textBox.y) < 10 && Math.abs(a.textBox.x - b.textBox.x) > 120)) }
+  const titles = window.__mpTitles = new Map() // the overview checks that they can be seen in it
   const describe = (b, i) => {
     const els = b.els, text = els.map(n => n.e.innerText || '').join(' '), chars = els.reduce((a, n) => a + n.chars, 0), h = b.b - b.y
     const links = els.reduce((a, n) => a + n.links, 0), buttons = els.reduce((a, n) => a + n.buttons, 0)
@@ -234,17 +240,20 @@ function detect(L, { ATTR }) {
     const cand = []; for (const e of els) walk(e, n => { if (n.big && n.big.e === n.e && n.big.size >= base.body * 1.15) cand.push(n) })
     const words = cand.filter(n => !/^[\d\s$€£%.,+kKmMbBxX–-]+$/.test(n.own)), max = Math.max(0, ...cand.map(n => n.big.size)), top = Math.max(0, ...words.map(n => n.big.size))
     const first = words.filter(n => n.big.size >= top * 0.62).sort((a, z) => a.textBox.y - z.textBox.y || a.textBox.x - z.textBox.x)[0]
+    if (first && !b.nav) titles.set('s' + (i + 1), first.e)
     const title = first ? L.phraseText(first.e) : axis === 'x' ? L.clean(els[0].e.getAttribute('aria-label') || (chars < 80 ? text : '')) : ''
     let align = ''
     if (first && axis === 'y') { const p = L.phrase(first.e), r = L.box(p.getBoundingClientRect()), t = first.cs.textAlign; const c = Math.abs(first.textBox.x + first.textBox.w / 2 - vw / 2); align = t === 'center' || (c < 12 && r.w < vw * 0.7) ? 'centred' : first.textBox.x > vw * 0.45 ? 'right-hand' : '' }
     const rep = repeats(els)
-    let sticky = 0, canvas = 0, video = 0, pics = 0, mediaBox = 0
+    let sticky = 0, pins = false, canvas = 0, video = 0, pics = 0, mediaBox = 0
     const lines = []
     for (const e of els) walk(e, n => {
+      if (n.cs.position === 'sticky' && n.cs.top !== 'auto' && n.box.h > 20 && n.up && n.up.box.h > n.box.h * 1.2 && n.up.box.h > vh * 0.5) pins = true // it has room to stay behind in
       if (n.cs.position === 'sticky' && n.box.h >= vh * 0.6 && n.up && n.up.box.h >= n.box.h * 1.6) sticky = Math.max(sticky, n.up.box.h)
       if (n.media === 'canvas' && n.area > 20000) canvas += n.area; if (n.media === 'video') video += n.area
       if (/img|image/.test(n.media || '') && n.area > 6000) { pics++; mediaBox += n.area }
-      if ((n.own && n.textBox) || n.media) { const q = n.textBox || n.box; lines.push([q.y, q.y + q.h]) }
+      const panel = n.bg && n.bg[3] > 0.5 && n.box.w > 40 && n.box.w < vw * 0.92 && n.box.h < vh && far(n.bg, L.behind(n)) > 12 // a plain coloured tile fills its place like a picture does
+      if ((n.own && n.textBox) || n.media || panel) { const q = n.textBox || n.box; lines.push([q.y, q.y + q.h]) }
     })
     lines.sort((a, z) => a[0] - z[0]); let covered = 0, end = -Infinity; for (const [a, z] of lines) { if (z > end) { covered += z - Math.max(a, end); end = z } }
     const sparse = h > vh * 1.8 && covered < h * 0.4 && !(canvasLayer && rep && rep.n > 3)
@@ -276,8 +285,8 @@ function detect(L, { ATTR }) {
     const logos = els.reduce((a, n) => a + n.imgs, 0)
     const media = kind === 'logos' ? (logos ? `${logos} marks` : '') : [canvas && `${b.canvas && b.main === canvasLayer ? 'fixed ' : ''}canvas`, video && 'video', pics && pics <= 3 && !rep?.media && `${pics} image${pics > 1 ? 's' : ''}`].filter(Boolean).join(' + ')
     return { kind, facts: { title, titleSize: first ? Math.round(first.big.size) : 0, align, links, position: b.nav && /fixed|sticky/.test(b.main.cs.position) ? b.main.cs.position : '',
-      repeat: rep && !/nav|footer|banner/.test(kind) ? `${rep.n} ${rep.card ? 'cards' : rep.media ? 'images' : 'items'}${rep.across > 1 && rep.across < rep.n ? `, ${rep.across} across` : rep.across === rep.n && rep.n > 1 ? ' in a row' : rep.across === 1 ? ' stacked' : ''}${rep.off ? ' (runs off screen)' : ''}` : '',
-      columns: cols, media, bg: solidBg && far(solidBg, pageBg) > 6 ? hex(solidBg) : '' }, moments }
+      repeat: rep && !/nav|footer|banner/.test(kind) ? `${rep.all} ${rep.card ? 'cards' : rep.media ? 'images' : 'items'}${rep.mixed ? ' of mixed widths' : ''}${rep.row === rep.all ? ' in a row' : rep.row === 1 ? ' stacked' : `, ${rep.mixed ? 'up to ' : ''}${rep.row} across`}${rep.off ? ' (runs off screen)' : ''}` : '',
+      pins: pins && !b.nav, columns: cols, media, bg: solidBg && far(solidBg, pageBg) > 6 ? hex(solidBg) : '' }, moments }
   }
   // Handles must be reachable from the document: for something inside a shadow root, its host, or the first box around it with a size.
   const host = e => { while (e.getRootNode() !== document) { e = e.getRootNode().host; while (e.getBoundingClientRect().height < 20 && e.parentElement && e.parentElement !== document.body) e = e.parentElement } return e }
@@ -288,7 +297,7 @@ function detect(L, { ATTR }) {
   })
   let n = Math.max(window.__mpN || 0, 0, ...[...document.querySelectorAll(`[${ATTR}^="e"]`)].map(x => +x.getAttribute(ATTR).slice(1) || 0))
   for (const s of sections) { s.also = s.alsoEls.filter(k => k.box.h >= s.height * 0.12 || k.big?.size >= TITLE).map(k => { const e = host(k.e); if (!e.hasAttribute(ATTR)) e.setAttribute(ATTR, 'e' + ++n); return e.getAttribute(ATTR) }); delete s.alsoEls; if (!s.also.length) delete s.also }
-  window.__mpN = n
+  window.__mpN = n; window.__mpS = sections.length // how many were given out on this load of the page, see resolve()
 
   // How much of what is seen has no CSS behind it.
   let drawn = 0; walk(root, k => { if (k.media === 'canvas') { const b = k.box; drawn = Math.max(drawn, Math.max(0, Math.min(vh, b.y + b.h) - Math.max(0, b.y)) * Math.max(0, Math.min(vw, b.x + b.w) - Math.max(0, b.x))) } })

@@ -1,6 +1,6 @@
 // Undoes one thing a canvas does at a time, on a frame that stands still, and measures how much of the picture it caused.
 import { compare } from './image.js'
-import { Lost } from './gl-read.js'
+import { Lost, bare } from './gl-read.js'
 import { sleep } from './util.js'
 
 const guard = (p, ms, other = null) => Promise.race([p.catch(e => { if (process.env.MAGPIE_TIME) console.error(String(e).slice(0, 300)); return other }), sleep(ms).then(() => other)])
@@ -72,18 +72,20 @@ export function trials(U) {
     if (!n.grey && !n.tries.length) continue
     const key = (base ? `${base}*${n.role}:${n.grey ? 'grey' : n.tries[0]}` : u.name + ':' + u.type) + (u.name.length < 4 || serial(u.name) ? `:${sketchy}:${P.id}` : ''); (found.get(key) || found.set(key, []).get(key)).push({ P, u, n })
   }
+  // Which draws a program makes, unless it paints over the whole picture: leaving such a pass out would say nothing.
+  const drawn = new Map(), whole = new Set(); for (const p of U.passes) for (const m of p.materials.values()) if (p.full) whole.add(m.program); else drawn.set(m.program, [...(drawn.get(m.program) || []), ...m.draws.map(d => d.i)]); for (const p of whole) drawn.delete(p)
   const out = []
   for (const [key, list] of found) {
     const { n } = list[0], names = [...new Set(list.map(q => q.u.name))], tries = n.grey ? [null] : n.tries, label = names.length === 1 ? names[0] + (serial(names[0]) ? ` in ${list[0].P.id}` : '') : names.length <= 3 ? join(names) : `${stem(names[0]) || names[0]}… (${names.length})`
     const vals = [...new Map(list.map(q => [q.u.name, q.u])).values()], varies = list.some(q => q.u.list?.length > 1), from = n.grey ? [...new Set(vals.flatMap(u => (u.list || [u.value]).map(hex)))].slice(0, 4).join(' ') : vals.slice(0, 3).map(u => say(u.value)).join(' / ') + (varies ? ' (differs per object)' : '')
-    out.push({ key, kind: n.grey ? 'colour' : 'control', names, title: label, from, tos: tries.map(t => (n.grey ? 'grey of the same lightness' : sig(t))), role: n.role, with: n.with, one: !n.grey && list.every(q => q.n.one), programs: [...new Set(list.map(q => q.P.id))], specs: tries.map(t => ({ set: list.map(q => ({ p: q.P.id, name: q.u.name, ...(n.grey ? { grey: true } : { v: [t] }) })) })) })
+    out.push({ key, kind: n.grey ? 'colour' : 'control', names, title: label, from, tos: tries.map(t => (n.grey ? 'grey of the same lightness' : sig(t))), role: n.role, with: n.with, one: !n.grey && list.every(q => q.n.one), programs: [...new Set(list.map(q => q.P.id))], draws: list.every(q => drawn.has(q.P.id)) ? [...new Set(list.flatMap(q => drawn.get(q.P.id)))] : null, specs: tries.map(t => ({ set: list.map(q => ({ p: q.P.id, name: q.u.name, ...(n.grey ? { grey: true } : { v: [t] }) })) })) })
   }
   // Textures: replaced by their own average colour, which keeps the tone and removes what is drawn on them.
   const uses = new Map(); for (const p of U.passes) for (const m of p.materials.values()) if (live.has(m.program)) for (const [t, name] of m.textures) { const k = U.textures.get(t)?.kind; if (!k || /frame|volume|blank|data/.test(k)) continue; const e = uses.get(t) || uses.set(t, { t, k, on: new Map(), share: 0 }).get(t); e.on.set(m.program, name); e.share = Math.max(e.share, m.share?.diff || 0) }
   const flat = list => ({ flat: list.flatMap(e => [...e.on].map(([p, name]) => ({ p, name }))) }), art = [...uses.values()].sort((a, b) => b.share - a.share)
   for (const e of art.slice(0, 6)) { const T = U.textures.get(e.t); out.push({ key: `texture:${T.url || `${[...e.on.values()][0]}:${T.w}x${T.h}`}`, kind: 'texture', tex: e.t, title: `${KIND[e.k]} ${T.w}x${T.h} (${[...e.on.values()][0]})`, from: 'as drawn', tos: ['its average colour'], programs: [...e.on.keys()], specs: [flat([e])], names: [] }) }
   const pics = art.filter(e => /picture|video|drawn|surroundings/.test(e.k)); if (pics.length > 1) out.push({ key: 'textures', kind: 'textures', title: `all ${pics.length} pictures`, from: 'as drawn', tos: ['their average colours'], programs: [], specs: [flat(pics)], names: [] })
-  U.passes.forEach((p, i) => { if (!p.full) return; const m = [...p.materials.values()][0]; if (m.through) out.push({ key: `pass:${i}:${m.draws.length}`, kind: 'pass', title: `pass ${i + 1} (${m.program}), over the whole picture`, from: 'on', tos: ['skipped'], programs: [m.program], specs: [{ through: m.draws.map(d => [d.i, m.through]) }], names: [] }) })
+  U.passes.forEach((p, i) => { if (!p.full) return; const m = [...p.materials.values()][0]; if (m.through) out.push({ key: `pass:${i}:${m.draws.length}`, kind: 'pass', title: `pass ${i + 1} (${m.program}), over the whole picture`, from: 'on', tos: ['skipped'], known: m.share, programs: [m.program], specs: [{ through: m.draws.map(d => [d.i, m.through]) }], names: [] }) })
   // Strongest programs first, so that a slow scene still gets its main controls undone when time runs out.
   const rank = new Map(); for (const p of U.passes) for (const m of p.materials.values()) rank.set(m.program, Math.max(rank.get(m.program) || 0, m.share ? 0.2 + m.share.diff * 20 : p.worth * 0.5)); const of = t => (t.kind === 'textures' ? 9 : Math.max(0, ...t.programs.map(p => rank.get(p) || 0)))
   return { trials: out.map((t, i) => [t, i]).sort((a, b) => of(b[0]) - of(a[0]) || a[1] - b[1]).map(q => q[0]), idle }
@@ -106,6 +108,16 @@ export function trials2d(D) {
 
 const blankish = (r, base) => (base.spread > 0.008 && r.spread < base.spread * 0.15) || (base.stuff > 0.02 && r.stuff < base.stuff * 0.12) || (base.alpha > 0.02 && r.alpha < base.alpha * 0.05)
 /**
+ * Whether a result teaches nothing, judged by the picture and not by the control's name: 'blank' when next to nothing is left,
+ * 'flips' when it is the same picture mirrored, 'hides' when it is the picture without the things this control belongs to.
+ * The last takes one more drawing, so it is only asked where much of the detail is gone.
+ */
+async function empty(c, t, r, base) {
+  if (bare(base)) return null; if (blankish(r, base)) return { how: 'blank' }; if (r.flip) return { how: 'flips', flip: r.flip }
+  if (!t.draws?.length || !(r.missing > 0.4)) return null; const without = await draw(c, { drop: t.draws }, { like: true })
+  return without && without.like < without.diff * 0.25 ? { how: 'hides' } : null
+}
+/**
  * Measures the trials on one held frame. Small copies decide the order and which neutral value to use; the strongest `max` are then
  * photographed at full size and compared. The untouched frame is photographed first and last: `floor` is how much it changed by itself.
  */
@@ -115,15 +127,16 @@ export async function ablate(c, list, { max = 10, budget = 60000, together = tru
   if (list.some(t => t.specs[0].flat)) { const ids = [...new Set(list.flatMap(t => t.tex || []))]; await guard(c.scope.evaluate(([n, ids]) => { const G = __mpGl; return G.means(n, ids.length ? ids : []) }, [c.n, ids]), 20000) }
   for (const t of list) {
     if (Date.now() - t0 > budget * 0.6) { left++; continue }
-    let hit = null; for (const [i, spec] of t.specs.entries()) { const r = await draw(c, spec); if (!r) continue; const b = blankish(r, first); if (!hit || (hit.blank && !b)) hit = { r, spec, to: t.tos[i], blank: b }; if (!b) break }
+    let hit = null; for (const [i, spec] of t.specs.entries()) { const r = t.known || await draw(c, spec); if (!r) continue; const b = await empty(c, t, r, first); if (!hit || (hit.blank && !b)) hit = { r, spec, to: t.tos[i], blank: b }; if (!b) break }
     if (!hit) { left++; continue } Object.assign(t, { spec: hit.spec, to: hit.to, quick: hit.r.diff, part: hit.r.changed, blank: hit.blank })
     if (hit.r.diff < 2e-5 && hit.r.changed === 0) still.push(t); else (hit.blank ? ruined : kept).push(t)
   }
   kept.sort((a, b) => (a.one ? 0.0001 : 1) * -a.quick + (b.one ? 0.0001 : 1) * b.quick) // a factor of exactly 1 is most often just the default
   // Several controls can have exactly the same effect. One stands for them all and names the others.
   const seen = new Map(), alone = []; for (const t of kept) { const k = `${t.quick}/${t.part}`, first = seen.get(k); if (first && t.quick) (first.like ||= []).push(t); else { seen.set(k, t); alone.push(t) } } kept.splice(0, kept.length, ...alone)
-  const shown = kept.slice(0, max); let all = null
-  for (const t of shown) { if (Date.now() - t0 > budget) { t.shot = null; continue } const q = await picture(c, t.spec); if (!q) continue; t.shot = q.png; const { heat, ...m } = await compare(first.png, q.png); t.m = m }
+  const shown = kept.slice(0, max), sums = []; let all = null
+  for (const t of shown) { if (Date.now() - t0 > budget) { t.shot = null; continue } const q = await picture(c, t.spec); if (!q) continue; t.shot = q.png; sums.push(compare(first.png, q.png).then(({ heat, ...m }) => { t.m = m })) }
+  await Promise.all(sums) // worked out while the next one is being drawn
   if (together && shown.filter(t => t.kind === 'control' || t.kind === 'colour' || t.kind === '2d').length > 1) { const spec = {}; for (const t of shown) if (!t.one && t.kind !== 'textures') for (const [k, v] of Object.entries(t.spec)) spec[k] = k === 'fix' ? { ...spec[k], ...v } : Array.isArray(v) ? [...(spec[k] || []), ...v] : v; if (spec.drop && c.type === '2d') delete spec.drop; const q = await picture(c, spec); if (q) all = { png: q.png, m: await compare(first.png, q.png), blank: blankish(q, first) } }
   const last = await picture(c, {}), floor = last ? await compare(first.png, last.png) : null
   return { base: first, shown: shown.filter(t => t.shot).sort((a, b) => (!!a.one - !!b.one) || b.m.distance - a.m.distance), more: kept.slice(max).concat(shown.filter(t => !t.shot)).sort((a, b) => b.quick - a.quick), still, ruined, left, floor, all, seconds: (Date.now() - t0) / 1000 }

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Shelves in front of a pale wall: two controls worth reading, three that only hide or flip</title>
+<style>body { margin: 0; font: 18px/1.5 sans-serif; background: #f4f1ea } canvas { width: 480px; height: 300px; display: block; margin: 20px }</style>
+<h1>Seed library</h1><canvas id="a" width="480" height="300"></canvas>
+<script>
+// Written for these tests. Names say nothing on purpose: whether a control teaches something has to be seen in the picture.
+// h fades out all the shelves and leaves the wall and three lamps. u turns the finished picture upside down, r only its red part.
+// With ?dark=<ms> there is only black with film grain (z) for that long, like a scene that is still loading.
+// k bends the tones (much darker at 1, but all of it still there) and s darkens the edges.
+const gl = a.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true }), make = (v, f) => { const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const q = gl.createShader(k); gl.shaderSource(q, '#version 300 es\nprecision highp float;\n' + s); gl.compileShader(q); if (!gl.getShaderParameter(q, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(q)); gl.attachShader(p, q) } gl.linkProgram(p); return p }
+const box = 'uniform vec4 b; out vec2 w; void main() { w = vec2(gl_VertexID % 2, gl_VertexID / 2); gl_Position = vec4((b.xy + w * b.zw) * 2. - 1., 0., 1.); }'
+const shelf = make(box, `in vec2 w; out vec4 o; uniform float h, n; void main() { vec3 q = mix(vec3(.30, .16, .09), vec3(.62, .38, .20), step(.5, fract(w.x * 3. + n * .37))) * (.55 + .45 * w.y); o = vec4(q * h, h); }`)
+const lamp = make(box, 'in vec2 w; out vec4 o; void main() { o = vec4(1., .72, .35, 1.) * step(length(w - .5), .5); }')
+const last = make('out vec2 w; void main() { w = vec2(gl_VertexID % 2, gl_VertexID / 2) * 2.; gl_Position = vec4(w * 2. - 1., 0., 1.); }', `in vec2 w; out vec4 o; uniform sampler2D t; uniform float u, r, k, s, z;
+void main() { vec2 q = vec2(w.x, mix(w.y, 1. - w.y, u)); vec3 c = texture(t, q).rgb; c.r = texture(t, vec2(q.x, mix(q.y, 1. - q.y, r))).r; c = pow(c, vec3(k)); c *= 1. - s * smoothstep(.2, .75, length(w - .5)); c += z * fract(sin(dot(gl_FragCoord.xy, vec2(37.7, 193.1))) * 7351.9); o = vec4(c, 1.); }`)
+const t = gl.createTexture(), f = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 480, 300, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.bindVertexArray(gl.createVertexArray())
+const at = (p, n) => gl.getUniformLocation(p, n), one = (p, n, v) => gl.uniform1f(at(p, n), v)
+const wait = +new URLSearchParams(location.search).get('dark')
+function draw() {
+  const dark = performance.now() < wait
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, 480, 300); gl.clearColor(...(dark ? [0, 0, 0, 1] : [.55, .66, .72, 1])); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+  gl.useProgram(shelf); one(shelf, 'h', 1); for (let i = dark ? 30 : 0; i < 30; i++) { one(shelf, 'n', i); gl.uniform4f(at(shelf, 'b'), i % 6 / 6 + .004, (i / 6 | 0) / 5 + .006, .152, .12 + .012 * (i % 5)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4) }
+  gl.useProgram(lamp); for (const [x, y] of dark ? [] : [[.2, .86], [.52, .9], [.8, .1]]) { gl.uniform4f(at(lamp, 'b'), x, y, .04, .064); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4) }
+  gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(last); one(last, 'u', 1); one(last, 'r', 1); one(last, 'k', .45); one(last, 's', .7); one(last, 'z', dark ? .03 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3)
+  requestAnimationFrame(draw)
+}
+draw()
+</script>
+</html>

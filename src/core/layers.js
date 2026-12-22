@@ -14,7 +14,7 @@ import { hex, lab } from './seen.js'
  */
 export async function layers(page, handle) {
   const scroll = await scrollerOf(page), back = await position(page), box = await atRest(page, () => inPage(page, (L, s) => { const e = document.querySelector(s); return { ...L.box(e.getBoundingClientRect()), vh: innerHeight } }, sel(handle))); if (!(box.w > 0 && box.h > 0)) return null
-  try { await scrollToY(page, scroll, Math.max(0, box.y - Math.max(0, (box.vh - box.h) / 2)), { dwell: 0 }); return await inPage(page, stack, sel(handle)) } finally { await scrollToY(page, scroll, back, { dwell: 0 }) }
+  try { return await withoutFloating(page, sel(handle), async () => { await scrollToY(page, scroll, Math.max(0, box.y - Math.max(0, (box.vh - box.h) / 2)), { dwell: 0 }); return await inPage(page, stack, sel(handle)) }) } finally { await scrollToY(page, scroll, back, { dwell: 0 }) }
 }
 
 /**
