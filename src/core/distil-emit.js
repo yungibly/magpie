@@ -2,7 +2,9 @@
 import { fold, WHOLE } from './distil-css.js'
 import { close } from './distil-build.js'
 import { byCond, tokenDefs, tidyValue } from './distil-build.js'
-import { parseClass, role, modifier, namer, GENERIC } from './distil-names.js'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { parseClass, role, modifier, namer, GENERIC, STATE } from './distil-names.js'
 import { varsIn, reset } from './distil.js'
 
 const esc = s => s.replace(/&/g, '&amp;').replace(/\u00a0/g, '&nbsp;').replace(/\u200b/g, '&#8203;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), attr = s => esc(s).replace(/"/g, '&quot;')
@@ -11,8 +13,8 @@ const isEl = k => k.id !== undefined
 const ws = s => s.replace(/[ \t\n\r\f]+/g, ' '), trimWs = s => ws(s).replace(/^ | $/g, '')
 const num = n => String(Math.round(n * 1000) / 1000)
 
-/** The way a person writes it: 0 rather than 0px, four decimals at most in a colour, none for no border. */
-export const plain = (p, v) => { if (!/\(/.test(v)) v = v.replace(/(^|\s)-?0(?:px|rem|em)(?=\s|$)/g, '$10'); if (/^border/.test(p)) v = v.replace(/^medium none currentcolor$/i, 'none')
+/** The way a person writes it: 0 rather than 0px (but not in a variable: calc(1px - 0) is an error), four decimals at most in a colour, none for no border. */
+export const plain = (p, v) => { if (!/\(/.test(v) && !p.startsWith('--')) v = v.replace(/(^|\s)-?0(?:px|rem|em)(?=\s|$)/g, '$10'); if (/^border/.test(p)) v = v.replace(/^medium none currentcolor$/i, 'none')
   return v.replace(/\bcolor\([^)]*\)/g, m => m.replace(/\d*\.\d{4,}/g, x => String(Math.round(x * 1e4) / 1e4))) }
 
 /** Works out arithmetic on plain numbers, e.g. calc(-1 * 183px) or (4 - 1). Anything with a variable or mixed units is left as written. */
@@ -77,6 +79,8 @@ export function emit({ doc, res, sp, ft, rename, tags }, { name, m, dir, putAsse
     if (c.names) continue
     let mates = [c]
     for (const o of byRaw.get(c.raw)) { if (o === c || o.names) continue; const set = new Set(o.lines), common = mates.reduce((l, x) => l.filter(y => new Set(x.lines).has(y)), c.lines).filter(l => set.has(l)); if (common.length >= 3 && common.length >= 0.55 * Math.max(...[...mates, o].map(x => x.lines.length))) mates.push(o) }
+    // A telling word on one look of many ("gradient--pre-dawn") is often the only trace of an idea. It stays, also where nothing is shared.
+    const told = mates.length === 1 && (mods.get(c.key) || []).find(k => !STATE.test(k) && !c.raw.includes(k) && c.raw.length + k.length < 30); if (told) c.raw = `${c.raw}-${told}`
     const p = parentName(c.members[0]), short = p && c.raw.startsWith(p) ? c.raw : `${p}-${c.raw}`
     const blk = c.block && !c.raw.startsWith(c.block) ? `${c.block}-${c.raw}` : '', base = unique(c.raw, blk && blk.length < 32 ? blk : null, p && short.length < 28 ? short : null)
     if (mates.length === 1) { c.names = [base]; sheet.push({ name: base, style: c.style }); continue }
@@ -124,7 +128,7 @@ export function emit({ doc, res, sp, ft, rename, tags }, { name, m, dir, putAsse
   for (const e of doc.rem) (T.get(e.cond) ?? T.set(e.cond, new Map()).get(e.cond)).set('font-size', e.text)
   for (const [n, l] of [...defs].sort((a, b) => a[0] < b[0] ? -1 : 1)) for (const e of l) (T.get(e.cond) ?? T.set(e.cond, new Map()).get(e.cond)).set(n, e.text)
   if (T.size) css.push(block(':root', T))
-  const usedTags = new Set(nodes.map(n => n.retag || n.tag)); const base = reset(usedTags).join('\n')
+  const usedTags = new Set(nodes.map(n => n.retag || n.tag))
   if (bodyStyle?.get('')) css.push(block('body', bodyStyle.get('')))
   const rules = sheet.map(s => [...s.style].map(([p, c]) => block(`.${s.name}${p}`, c, s.of && sheet.find(b => b.name === s.of).style.get(p))).join('\n')).filter(Boolean)
   const anims = new Set(); for (const s of all) for (const c of s.values()) for (const d of c.values()) for (const [k, v] of d) if (/^animation(-name)?$/.test(k)) for (const n of m.css.keyframes.keys()) if (new RegExp(`(^|[\\s,])${n.replace(/[^\w-]/g, '\\$&')}([\\s,]|$)`).test(v)) anims.add(n)
@@ -132,6 +136,9 @@ export function emit({ doc, res, sp, ft, rename, tags }, { name, m, dir, putAsse
 
   // ---- html text
   const symbols = new Map(); let ids = 0
+  // A picture file cannot see the page's fonts, so it brings those of its words along.
+  const lettering = body => { const fams = /<text[\s>]/.test(body) ? new Set([...body.matchAll(/font-family="([^"]*)"/g)].map(x => x[1].replace(/&quot;/g, '"').split(',')[0].replace(/["']/g, '').trim())) : [], css = ft.css.filter(l => [...fams].some(f => l.includes(`font-family: "${f}"`))).map(l => l.replace(/url\("(assets\/[^"]+)"\)/g, (x, f) => { try { return `url(data:font/${f.split('.').pop()};base64,${readFileSync(path.join(dir, f)).toString('base64')})` } catch { return x } }))
+    return css.length ? `<style>${css.join('')}</style>` : '' }
   const svgTag = (n, cls) => {
     const src = m.svgs[n.svgId ?? n.id] || { html: n.svg || '', defs: [] }; let h = src.html, mm = h.match(/^<svg([^>]*)>([\s\S]*)<\/svg>$/i); if (!mm) return ''
     const at = {}; for (const a of mm[1].matchAll(/([\w:-]+)="([^"]*)"/g)) at[a[1]] = a[2]
@@ -139,9 +146,14 @@ export function emit({ doc, res, sp, ft, rename, tags }, { name, m, dir, putAsse
     const own = n.style?.get('')?.get('') || new Map(), size = own.has('width') && own.has('height') ? '' : ['width', 'height'].filter(a => at[a] && !own.has(a)).map(a => ` ${a}="${at[a]}"`).join('')
     const par = at.preserveAspectRatio ? ` preserveAspectRatio="${at.preserveAspectRatio}"` : '', paint = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin'].filter(a => at[a] && !own.has(a)).map(a => ` ${a}="${at[a]}"`).join(''), vb = at.viewBox ? ` viewBox="${at.viewBox}"` : ''
     if (body.length + extra.length < 160 && !/ id="/.test(body)) return `<svg${cls}${vb}${par}${size}${paint}>${body}</svg>`
-    if (body.length > 9000 && putAsset) { // artwork, not an icon: a file of its own
-      const c = src.color || '#000', file = symbols.get(body + c) || putAsset(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"${vb}${par}${['width', 'height'].filter(a => at[a]).map(a => ` ${a}="${at[a]}"`).join('')}${paint}>${extra ? `<defs>${extra}</defs>` : ''}${body}</svg>`.replace(/currentColor/gi, c)), n.label || n.cl?.names[0] || 'artwork', 'svg'); symbols.set(body + c, file); n.asImg = true
-      return `<img${cls} src="${file}" alt="${attr(n.label || '')}"${size}>` }
+    // Artwork, or a shape too long to read past: a file of its own, unless its colour is decided by the page and changes from width to width.
+    const steady = !['fill', 'stroke'].some(p => own.has(p)) && ['color', 'fill', 'stroke'].every(p => new Set(sec.W.map((w, wi) => sec.at[wi].has(n.id) ? sec.computed(n.id, wi, p) : null).filter(Boolean)).size < 2)
+    if ((body.length + extra.length > 9000 || body.length + extra.length > 1200 && steady) && putAsset) {
+      const c = src.color || '#000', given = !at.fill && steady && sec.computed(n.id, 0, 'fill'), tint = given && !/^(rgb\(0, 0, 0\)|none)$/.test(given) ? ` fill="${attr(given)}"` : '', key = body + paint + tint + c
+      const file = symbols.get(key) || putAsset(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"${vb}${par}${['width', 'height'].filter(a => at[a]).map(a => ` ${a}="${at[a]}"`).join('')}${paint}${tint}>${lettering(body)}${extra ? `<defs>${extra}</defs>` : ''}${body}</svg>`.replace(/currentColor/gi, c)), n.label || n.cl?.names[0] || 'artwork', 'svg'); symbols.set(key, file); n.asImg = true
+      // Drawings may be wider than the box they are in, pictures by the baseline below may not.
+      const w = i => sec.W.map((_, wi) => sec.at[wi].get(i)?.rect[2] || 0), mine = w(n.id), wider = usedTags.has('IMG') && !own.has('max-width') && n.parent && w(n.parent.id).some((p, i) => mine[i] > p + 1)
+      return `<img${cls} src="${file}" alt="${attr(n.label || '')}"${size}${wider ? ' style="max-width: none"' : ''}>` }
     const key = body + paint + vb; if (!symbols.has(key)) { const id = `${(n.label || n.cl?.names[0] || 'icon').toLowerCase().replace(/[^a-z\d]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'icon'}`; let k = id, i = 2; while ([...symbols.values()].some(s => s.id === k)) k = `${id}-${i++}`
       const prefix = `${k}-paint-`, local = new Map([...(body + extra).matchAll(/ id="([^"]+)"/g)].map((x, i) => [x[1], prefix + (i + 1)])), fix = s => { for (const [a, b] of local) s = s.replaceAll(` id="${a}"`, ` id="${b}"`).replaceAll(`url(#${a})`, `url(#${b})`).replaceAll(`url(&quot;#${a}&quot;)`, `url(#${b})`).replaceAll(`href="#${a}"`, `href="#${b}"`); return s }
       symbols.set(key, { id: k, text: `<symbol id="${k}"${vb}${paint}>${extra ? `<defs>${fix(extra)}</defs>` : ''}${fix(body)}</symbol>` }) }
@@ -172,13 +184,15 @@ export function emit({ doc, res, sp, ft, rename, tags }, { name, m, dir, putAsse
     const T = tagOf(n), kids = n.kids.filter(k => !k.pseudo && (isEl(k) || /\S/.test(k.text))), flexy = /flex|grid/.test(n.disp || ''), line = one(n)
     if (line.startsWith('<picture>') && line.length > 130) return line.replace(/<picture>|<source[^>]*>|<img[^>]*>|<\/picture>/g, x => /picture/.test(x) ? `\n${pad}${x}` : `\n${pad}  ${x}`).slice(1).split('\n')
     if (T === 'svg' || VOID.test(T) || !kids.length || n.pre) return [pad + line]
-    const inlineRun = !flexy && kids.some(k => !isEl(k) || k.inline)
+    const inlineRun = !flexy && kids.some((k, i) => !isEl(k) || k.inline && i && kids[i - 1].inline) // a line break next to a block is no space
     if (kids.length === 1 && !isEl(kids[0]) || inlineRun) return [pad + (/^\s|\s$/.test(line) ? line : line)]
     if (line.length < 90 && kids.length < 3) return [pad + line]
-    return [pad + open(n), ...kids.flatMap(k => write(k, pad + '  ')), `${pad}</${T.toLowerCase()}>`]
+    return [pad + open(n), ...kids.flatMap(k => write(k, pad + '  ')), ...(n.more ? [`${pad}  <!-- ${n.more} more like these on the page, out of sight at every width -->`] : []), `${pad}</${T.toLowerCase()}>`]
   }
   const body = res.tree.kids.flatMap(k => write(k, ''))
-  const syms = [...symbols.values()].filter(s => s.id)
+  const syms = [...symbols.values()].filter(s => s.id), svgs = nodes.filter(n => (n.retag || n.tag) === 'svg'), files = svgs.filter(n => n.asImg).length
+  if (files && files === svgs.length && !syms.length) usedTags.delete('svg')
+  const base = reset(usedTags).join('\n').replace(/^svg \{ display/m, files ? 'svg, img { display' : 'svg { display') + (files && !usedTags.has('svg') && !usedTags.has('IMG') ? '\nimg { display: block }' : '')
   const out = [`<!doctype html>`, `<html lang="${attr(m.lang || 'en')}">`, `<meta charset="utf-8">`, `<meta name="viewport" content="width=device-width, initial-scale=1">`, `<title>${esc(name)}: study draft</title>`,
     `<style>`, css.join('\n'), '', '/* baseline */', base, '', rules.join('\n\n'), frames.length ? '\n' + frames.join('\n') : null, `</style>`,
     ft.css.length ? `<!-- The source's fonts, for comparing only. Swap for your own; the stacks above already name fallbacks. -->\n<style data-ref-fonts>\n${ft.css.join('\n')}\n</style>` : null,

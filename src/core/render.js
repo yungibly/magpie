@@ -30,7 +30,7 @@ export async function render(browser, file, widths, { height = 900, root = '[dat
       await page.goto(ORIGIN + name, { waitUntil: 'load' })
       await page.evaluate(`window.__mpLib = ${LIB_SOURCE}`)
       if (tops[width]) await page.addStyleTag({ content: `html{padding-top:${tops[width]}px!important}` })
-      const found = await page.evaluate(async s => { await document.fonts.ready; await Promise.all([...document.images].map(i => i.decode?.().catch(() => {}))); window.__mpLib.rest(document); return !!document.querySelector(s) }, root)
+      const found = await page.evaluate(async s => { await document.fonts.ready; await Promise.all([...document.images].map(i => i.decode?.().catch(() => {}))); window.__mpLib.rest(document); window.__mpLib.lay(); return !!document.querySelector(s) }, root)
       const sel = found ? root : 'body'
       // Same camera as the reference: scroll and stitch, never past the viewport, so vh units and resize handlers stay put.
       const look = () => page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height } }, sel)
