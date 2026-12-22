@@ -6,7 +6,7 @@ import { ATTR, sel } from './handles.js'
 
 /** Computed properties we look at. Values equal to the default are not sent back. */
 const PROPS = {
-  display: 'block', position: 'static', 'flex-direction': 'row', 'justify-content': 'normal', 'align-items': 'normal', 'align-content': 'normal', 'text-align': 'start',
+  display: 'block', position: 'static', 'flex-direction': 'row', 'justify-content': 'normal', 'align-items': 'normal', 'align-content': 'normal', 'text-align': 'start', 'align-self': 'auto', 'justify-self': 'auto', left: 'auto', top: 'auto',
   'grid-template-columns': 'none', 'grid-column-start': 'auto', 'grid-column-end': 'auto', 'grid-row-start': 'auto', 'grid-row-end': 'auto', 'row-gap': 'normal', 'column-gap': 'normal',
   'margin-top': '0px', 'margin-right': '0px', 'margin-bottom': '0px', 'margin-left': '0px', 'padding-top': '0px', 'padding-right': '0px', 'padding-bottom': '0px', 'padding-left': '0px',
   'max-width': 'none', isolation: 'auto', transform: 'none', translate: 'none', rotate: 'none', scale: 'none', 'z-index': 'auto', 'overflow-x': 'visible', 'pointer-events': 'auto',
@@ -15,7 +15,7 @@ const PROPS = {
   'text-indent': '0px', 'hanging-punctuation': 'none', '-webkit-text-fill-color': '', 'background-clip': 'border-box', 'text-shadow': 'none', 'white-space-collapse': 'collapse', 'text-wrap-mode': 'wrap',
   'background-color': 'rgba(0, 0, 0, 0)', 'background-image': 'none', 'border-top-width': '0px', 'border-right-width': '0px', 'border-bottom-width': '0px', 'border-left-width': '0px',
   'border-top-color': '', 'border-right-color': '', 'border-bottom-color': '', 'border-left-color': '', 'border-top-left-radius': '0px', 'border-top-right-radius': '0px', 'border-bottom-right-radius': '0px', 'border-bottom-left-radius': '0px',
-  'corner-shape': 'round', 'box-shadow': 'none', 'backdrop-filter': 'none', filter: 'none', 'mix-blend-mode': 'normal', 'background-blend-mode': 'normal', opacity: '1', 'mask-image': 'none',
+  'corner-shape': 'round', 'box-shadow': 'none', 'backdrop-filter': 'none', filter: 'none', 'mix-blend-mode': 'normal', 'background-blend-mode': 'normal', opacity: '1', 'mask-image': 'none', 'clip-path': 'none',
 }
 const COLOURS = ['color', '-webkit-text-fill-color', 'background-color', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'text-decoration-color']
 
@@ -35,6 +35,16 @@ export async function survey(page, handle, { limit = 4000 } = {}) {
     const read = cs => { const s = {}; for (const p in PROPS) { const v = cs.getPropertyValue(p); if (v !== PROPS[p] && v !== '') s[p] = COLOURS.includes(p) ? rgba(v) : v } return s }
     const box = r => [r.left - rr.left, r.top - rr.top, r.width, r.height].map(n => Math.round(n * 10) / 10)
     const els = [], index = new Map(); let skipped = 0
+    /** Where a ::before or ::after that is positioned sits. The browser does not say, but it does give the offsets it used. */
+    const holds = c => c.position !== 'static' || ['transform', 'translate', 'scale', 'rotate', 'filter', 'perspective', 'backdropFilter'].some(p => c[p] !== 'none') || /paint|layout|strict|content/.test(c.contain)
+    const spot = (e, ps) => {
+      let q = e; while (q.parentElement && !holds(getComputedStyle(q))) q = q.parentElement
+      const n = v => parseFloat(v) || 0, sum = (...of) => of.reduce((a, p) => a + n(ps[p]), 0), qc = getComputedStyle(q), qr = q.getBoundingClientRect(), k = q.offsetWidth ? qr.width / q.offsetWidth : 1, inner = ps.boxSizing === 'border-box'
+      const w = n(ps.width) + (inner ? 0 : sum('paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth')), h = n(ps.height) + (inner ? 0 : sum('paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth')), x = n(qc.borderLeftWidth) + n(ps.left) + n(ps.marginLeft), y = n(qc.borderTopWidth) + n(ps.top) + n(ps.marginTop)
+      const part = (v, of) => (/%$/.test(v || '') ? n(v) / 100 * of : n(v)), [tx, ty] = ps.translate === 'none' ? [] : ps.translate.split(' '), [sx, sy = sx] = ps.scale === 'none' ? [1] : ps.scale.split(' ').map(Number), [ox, oy] = ps.transformOrigin.split(' ').map(n)
+      const m = new DOMMatrix().scale(sx, sy).multiply(ps.transform === 'none' ? new DOMMatrix() : new DOMMatrix(ps.transform)), c = [[0, 0], [w, 0], [0, h], [w, h]].map(([u, v]) => new DOMPoint(u - ox, v - oy).matrixTransform(m)), xs = c.map(p => p.x + ox + x + part(tx, w)), ys = c.map(p => p.y + oy + y + part(ty, h)), l = Math.min(...xs), t = Math.min(...ys)
+      return box({ left: qr.left + l * k, top: qr.top + t * k, width: (Math.max(...xs) - l) * k, height: (Math.max(...ys) - t) * k })
+    }
     const walk = (e, parent, op) => {
       if (/^(script|style|template|noscript|option|br|wbr|source|track|link|meta)$/i.test(e.localName)) return
       const cs = getComputedStyle(e); if (cs.display === 'none') return
@@ -49,7 +59,7 @@ export async function survey(page, handle, { limit = 4000 } = {}) {
       if (e.localName === 'a' && e.hasAttribute('href')) x.href = true
       const cls = typeof e.className === 'string' ? e.className.trim() : ''; if (cls) x.cls = cls.slice(0, 200); if (e.id) x.id = e.id
       if (!hidden && !svg && !e.childElementCount && /^(img|video|canvas)$/.test(e.localName)) x.media = true
-      for (const k of ['before', 'after']) { const ps = getComputedStyle(e, '::' + k); if (ps.content !== 'none' && ps.content !== 'normal' && ps.display !== 'none') { const s = read(ps); s.width = ps.width; s.height = ps.height; s.content = ps.content.slice(0, 40); x[k] = s } }
+      for (const k of ['before', 'after']) { const ps = getComputedStyle(e, '::' + k); if (ps.content !== 'none' && ps.content !== 'normal' && ps.display !== 'none') { const s = read(ps); s.width = ps.width; s.height = ps.height; s.content = ps.content.slice(0, 40); if (ps.position === 'absolute' && ps.visibility === 'visible' && !hidden) s.r = spot(e, ps); x[k] = s } }
       els.push(x); index.set(e, x.i)
       if (svg) { const q = e.querySelector('path,line,circle,rect,polyline,polygon'); if (q) { const c = getComputedStyle(q); x.icon = { stroke: c.stroke !== 'none' ? rgba(c.stroke) : null, fill: c.fill !== 'none' ? rgba(c.fill) : null, width: parseFloat(c.strokeWidth) || 0, vb: e.viewBox?.baseVal?.width || 0 } } return }
       for (const c of e.children) walk(c, x.i, op)
@@ -64,7 +74,7 @@ export async function survey(page, handle, { limit = 4000 } = {}) {
       const b = range.getBoundingClientRect(); if (b.width < 1 || b.height < 1) continue
       runs.push({ el: o, text: t.slice(0, 240), n: t.length, r: box(b), lines: new Set([...rects].map(q => Math.round(q.top / 4))).size })
     }
-    const fonts = {}; for (const f of document.fonts) (fonts[f.family.replace(/["']/g, '')] ||= []).push(f.weight)
+    const fonts = {}, faces = {}; for (const f of document.fonts) { const name = f.family.replace(/["']/g, ''); (fonts[name] ||= []).push(f.weight); if (f.status !== 'error') (faces[name] ||= []).push([f.weight, f.style]) }
     let bg = [255, 255, 255, 1]; for (let e = root; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3] > 0.5) { bg = c; break } }
     // Is Inter installed or loaded here? If not, the generic face is whatever the system offers, and we should say so.
     const wide = f => { g.font = `40px ${f}`; return g.measureText('Generic Rag 0129').width }, inter = ['monospace', 'serif'].every(f => wide(`Inter, ${f}`) !== wide(f))
@@ -72,7 +82,7 @@ export async function survey(page, handle, { limit = 4000 } = {}) {
     const ink = document.createElement('canvas'); ink.width = 160; ink.height = 24; const ig = ink.getContext('2d', { willReadFrequently: true }), stem = font => { ig.clearRect(0, 0, 160, 24); ig.font = font; ig.fillText('l', 40, 92); const d = ig.getImageData(0, 0, 160, 24).data; let sum = 0; for (let i = 3; i < d.length; i += 4) sum += d[i]; return sum / 255 / 24 / 200 }
     const stems = {}; for (const r of runs) { const s = els[r.el].s, k = `${s['font-family']}|${s['font-weight']}`; stems[k] ??= stem(`${s['font-weight']} 200px ${s['font-family']}`) }
     const plain = []; for (let w = 100; w <= 900; w += 50) plain.push([w, stem(`${w} 200px Inter, system-ui, sans-serif`)])
-    return { inter, stems, plain, root: { w: Math.round(rr.width), h: Math.round(rr.height), y: Math.round(rr.top + scrollY), bg }, vw: innerWidth, vh: innerHeight, els, runs, fonts, skipped }
+    return { inter, stems, plain, root: { w: Math.round(rr.width), h: Math.round(rr.height), y: Math.round(rr.top + scrollY), bg }, vw: innerWidth, vh: innerHeight, els, runs, fonts, faces, skipped }
   }, [sel(handle), ATTR, PROPS, COLOURS, limit])
 }
 
@@ -102,6 +112,7 @@ const mode = pairs => { const m = new Map(); for (const [k, w] of pairs) m.set(k
 export function read(facts, shot, { kind } = {}) {
   const F = { ...facts }, { els } = F
   for (const e of els) { e.kids = []; e.get = p => e.s[p] ?? PROPS[p]; e.parent = els[e.p] || null; if (e.parent) e.parent.kids.push(e) }
+  for (const e of els) for (const k of ['before', 'after']) if (e[k]?.r) { let last = e; while (last.kids.length) last = last.kids.at(-1); const s = e[k]; e[k] = { ...s, s, pseudo: k, parent: e, i: k === 'before' ? e.i + 0.1 : last.i + 0.5, get: p => s[p] ?? PROPS[p] } } // enough of an element to ask where it is and what it covers
   F.top = els[0]
   F.up = function* (e) { for (let q = e.parent; q; q = q.parent) yield q }
   F.under = e => { const out = []; const go = x => { for (const k of x.kids) { out.push(k); go(k) } }; go(e); return out }
@@ -237,7 +248,7 @@ export function decide(facts, rules, { facets } = {}) {
       const names = [...new Set(d.of.map(e => label(e)))], base = rule.id + (d.key ? ':' + d.key : ''), n = (keys.get(base) || 0) + 1; keys.set(base, n)
       out.push({ key: n > 1 ? `${base}#${n}` : base, facet: d.facet || rule.facet, title: d.title, why: rule.why, count: d.of.length, selector: names.slice(0, 3).join(', ') + (names.length > 3 ? `, +${names.length - 3}` : ''),
         of: d.of.map(e => e.h), probe: d.of.map(e => (F.blocks.find(b => b.el === e)?.o || e).h), props: d.props, targets: plainTargets(targets), ...(d.hold && { hold: d.hold }), ...(d.whole && { whole: true }), ...(d.strong && { strong: true }),
-        ...(d.places && { places: d.places }), ...(d.keep && { keep: d.keep.map(e => e.h) }), ...(d.crops && { crops: d.crops }), ...(d.about && { about: d.about.map(e => e.h) }), ...(d.withs && { withs: Object.fromEntries(Object.entries(d.withs).map(([k, v]) => [k, plainTargets(v)])) }),
+        ...(d.places && { places: d.places }), ...(d.keep && { keep: d.keep.map(e => e.h) }), ...(d.crops && { crops: d.crops }), ...(d.about && { about: d.about.map(e => e.h) }), ...(d.scope && { scope: d.scope.map(e => e.h) }), ...(d.withs && { withs: Object.fromEntries(Object.entries(d.withs).map(([k, v]) => [k, plainTargets(v)])) }),
         ...(d.instead && { instead: { ...d.instead, ...(d.instead.of && { of: d.instead.of.map(e => e.h) }), targets: plainTargets(d.instead.targets) } }), ...(d.rival && { rival: { ...d.rival, targets: plainTargets(d.rival.targets) } }) })
     }
   }

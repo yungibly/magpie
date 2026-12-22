@@ -5,6 +5,7 @@ import { privateBrowser } from '../core/browser.js'
 import { proveDemo, splitDemo } from '../core/demo.js'
 import { NOOP } from '../core/ablate.js'
 import { scaffold } from '../core/scaffolds.js'
+import { named, runAt, widthOf, widthsOf } from '../core/widths.js'
 import { FACETS, STARTER_HINT, facetName, facts, getMove, leaks, listMoves, moveFile, normValue, removeMove, saveMove, sourceOf, whole, words } from '../core/library.js'
 
 const usage = `magpie move new <file> [--from <ref>[:decision]] [--facet type]
@@ -100,9 +101,10 @@ async function readSource(item, store, html, problems, warnings, proof) {
     return { url: null, ref: null, decision: null, basis: item.basis || null }
   }
   const [refName, decision = null] = item.from.split(':'), ref = store.ref(refName)
-  const d = decision && ref.decisions?.find(x => x.id === decision)
+  const d = decision && named(ref, decision)
   if (decision && !d) problems.push(`${refName} has no decision ${decision}. It has: ${(ref.decisions || []).map(x => x.id).join(', ') || 'none; run magpie ablate ' + refName}`)
-  if (d?.verdict && d.verdict.pick !== 'with') warnings.push(lost(d, ref, refName))
+  if (d && widthsOf(ref).length > 1) proof.push(`${d.id} is the decision as it is at ${widthOf(ref, d)} wide${d.verdict ? ', and so is its verdict' : ''}`)
+  if (d?.verdict ? d.verdict.pick !== 'with' : d?.earlier?.length && d.earlier.at(-1).pick !== 'with') warnings.push(lost(d, ref, refName))
   if (d?.moment) proof.push(`${d.id} ${scrolled(d, refName)}`)
   const read = f => { const x = f && path.join(store.home, 'refs', refName, f); return x && existsSync(x) ? readFileSync(x, 'utf8') : null }
   const draft = read(ref.draft || 'draft.html'), clean = read(ref.clean)
@@ -113,7 +115,7 @@ async function readSource(item, store, html, problems, warnings, proof) {
     const colours = h => new Set((facts(h).css.match(/#[0-9a-f]{3,8}\b|(?:rgb|hsl|oklch|oklab|lab)a?\([^()]*\)/gi) || []).map(normValue).filter(c => !/^#(.)\1+$|^#(..)\2\2$|,?0?\)$/.test(c))), theirs = colours(draft), same = [...colours(html)].filter(c => theirs.has(c))
     if (same.length) warnings.push(`uses the source's exact colour${same.length > 1 ? 's' : ''} ${same.slice(0, 4).join(', ')}. Keep the relationship, pick your own.`)
   }
-  return { url: ref.url, ref: refName, decision }
+  return { url: ref.url, ref: refName, decision: d?.id || decision }
 }
 
 /** Does a decision change nothing until the section is scrolled? Its reach at rest is then 0, which says nothing about how much it matters. */
@@ -126,7 +128,7 @@ function scrolled(d, name) {
 
 /** A decision that did not win, and what that is worth: it may have been an idea of the agent's own, or judged on pictures that have been taken again since. */
 function lost(d, ref, name) {
-  const { pick, why, at } = d.verdict, own = d.origin === 'agent' && clip(d.title, 50), old = at && Date.parse(ref.ablation?.at) > Date.parse(at)
+  const { pick, why, at } = d.verdict || d.earlier.at(-1), own = d.origin === 'agent' && clip(d.title, 50), old = at && (!d.verdict || !d.width && Date.parse(runAt(ref, widthOf(ref, d))?.at) > Date.parse(at)) // ablate sets a verdict aside when its pictures change, but did not always
   const how = pick === 'same' ? `nobody saw a difference${own ? ` between the original and your own version, "${own}"` : ''}` : pick === 'rival' ? `another good choice was better${d.rival?.title ? `, "${clip(d.rival.title, 60)}"` : ''}` : own ? `your own version, "${own}", was better than the original` : 'the version without it was better'
   return `${d.id} did not win when it was judged: ${how}${why ? ` (${clip(why, 80)})` : ''}. ${pick === 'rival' ? 'Claim what the two have in common, or make the move about the winner.' : 'A move should be something that won.'}${old ? ` But that was ${at.slice(0, 16).replace('T', ' ')}, and ${name} has been ablated again since, so it may be outdated. Ask again: magpie judge ${name} --only ${d.id}` : ''}`
 }
@@ -183,10 +185,10 @@ function create({ args, flags, store, print }) {
   for (const f of files) if (existsSync(f)) throw new UserError(`${f} already exists. Pick another name, or edit it.`)
   let hint = '', about = '', scrolls = false, facet = flags.facet ? facetName(flags.facet) : ''
   if (flags.from) {
-    const [name, id] = flags.from.split(':'), ref = store.ref(name), d = id && ref.decisions?.find(x => x.id === id)
+    const [name, id] = flags.from.split(':'), ref = store.ref(name), d = id && named(ref, id)
     if (id && !d) throw new UserError(`${name} has no decision ${id}. It has: ${(ref.decisions || []).map(x => x.id).join(', ') || 'none yet'}`)
     // What shows only while scrolling can only be stored as motion: at rest its pair would look the same.
-    if (d) { scrolls = onlyScrolled(d) && (!facet || facet === 'motion'); facet ||= scrolls ? 'motion' : facetName(d.facet); about = d.origin === 'agent' ? `what the source does, against your own version "${d.title}"` : d.title; hint = `\nThe decision: ${about}${d.moment ? `\n  It ${scrolled(d, name)}` : ''}${d.why ? `\n  ${d.why}` : ''}\n${d.props.slice(0, 8).map(p => `  ${p.prop}: ${clip(p.from, 60)}, where ${d.origin === 'agent' ? 'your version without it had' : 'a generic page has'} ${clip(p.to, 60)}`).join('\n')}\nKeep the relationship. Choose your own values, names and words.` }
+    if (d) { scrolls = onlyScrolled(d) && (!facet || facet === 'motion'); facet ||= scrolls ? 'motion' : facetName(d.facet); about = d.origin === 'agent' ? `what the source does, against your own version "${d.title}"` : d.title; hint = `\nThe decision${widthsOf(ref).length > 1 ? `, at ${widthOf(ref, d)} wide` : ''}: ${about}${d.moment ? `\n  It ${scrolled(d, name)}` : ''}${d.why ? `\n  ${d.why}` : ''}\n${d.props.slice(0, 8).map(p => `  ${p.prop}: ${clip(p.from, 60)}, where ${d.origin === 'agent' ? 'your version without it had' : 'a generic page has'} ${clip(p.to, 60)}`).join('\n')}\nKeep the relationship. Choose your own values, names and words.` }
   }
   mkdirSync(path.dirname(base), { recursive: true })
   const start = scaffold(facet || 'type', about, { scrolls }); writeFileSync(files[0], start.html)

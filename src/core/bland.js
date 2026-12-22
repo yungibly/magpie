@@ -106,6 +106,60 @@ const raise = (F, e, m) => { let q = e; while (q.parent && q.parent !== F.top &&
 const NEUTRAL = /^(inter|inter ?var|inter variable|system-ui|-apple-system|blinkmacsystemfont|arial|helvetica|helvetica neue|roboto|segoe ui|sans-serif|ui-sans-serif|open sans|lato)$/i
 const family = f => f.replace(/^_+|_[0-9a-f]{5,}$/g, '')
 
+/** The colours of a gradient without see-through parts; one that fades to nothing is an edge or a glow rather than a shape. */
+const solid = v => { const c = (/^(linear|radial|conic|repeating-\w+)-gradient/.test(v) && v.match(/rgba?\([^)]*\)/g) || []).map(x => x.match(/[\d.]+/g).map(Number)); return c.length > 1 && c.every(x => (x[3] ?? 1) > 0.9) ? c : null }
+/**
+ * Shapes: painted, empty, and lying where words are, be it an element or a ::before. What merely backs some text, as a card or
+ * the pill under a chosen tab does, is a box; a shape is one that words cross the edge of, or a disc.
+ * Answers with {e, el, pseudo, r, form, fill, lines: [runs it touches], front, where}.
+ */
+function shapes(F) {
+  if (F._shapes) return F._shapes
+  const { w: W, h: H } = F.root, empty = e => !e.kids.some(k => !k.hidden) && !F.runs.some(r => F.els[r.el] === e), all = []
+  for (const el of F.els) { if (el.art || !F.seen(el)) continue
+    if (el !== F.top && !el.media && !el.icon && !/^(svg|img|video|canvas|iframe|picture|input|textarea|select)$/.test(el.tag) && el.kind !== 'button' && empty(el)) all.push({ e: el, el })
+    for (const k of ['before', 'after']) if (el[k]?.r && +el[k].get('opacity') > 0.04) all.push({ e: el[k], el, pseudo: k }) }
+  const words = seenText(F).filter(b => !b.inButton && !b.twin).flatMap(b => b.runs.map(q => ({ ...q, b }))), share = v => (/%/.test(v) ? parseFloat(v) / 100 : null)
+  return (F._shapes = all.map(({ e, el, pseudo }) => {
+    const [x, y, w, h] = e.r, vw = Math.min(W, x + w) - Math.max(0, x), vh = Math.min(H, y + h) - Math.max(0, y); if (vw < 40 || vh < 40 || vw * vh < W * H * 0.008) return null
+    const c = e.s['background-color'], grad = solid(e.get('background-image')), under = F.ground(e.parent || F.top); if (!grad && !(c?.[3] > 0.3 && delta(over(c, under), under) > 0.03)) return null
+    const low = Math.min(w, h), round = ['top-left', 'top-right', 'bottom-left', 'bottom-right'].every(k => { const v = e.get(`border-${k}-radius`); return (share(v) ?? px(v) / low) >= 0.45 }), disc = round && w / h > 0.8 && w / h < 1.25, form = disc ? 'disc' : round ? (share(e.get('border-top-left-radius')) ? 'oval' : 'pill') : e.get('clip-path') !== 'none' ? 'cut shape' : 'block'
+    if (!round && vw > W * 0.97) return null // a band or a ground
+    /** From where to where the shape reaches at a height: a disc is narrow at its ends. */
+    const span = v => { const k = (v - y - h / 2) / (h / 2), half = w / 2 * (disc || form === 'oval' ? Math.sqrt(Math.max(0, 1 - k * k)) : 1); return [x + w / 2 - half, x + w / 2 + half] }
+    const lines = words.map(q => { const [a, b] = span(q.r[1] + q.r[3] / 2), from = Math.max(q.r[0], a), to = Math.min(q.r[0] + q.r[2], b), tall = Math.min(q.r[1] + q.r[3], y + h) - Math.max(q.r[1], y); return { q, across: Math.max(0, to - from) / q.r[2], down: Math.max(0, tall) / q.r[3], end: q.r[0] + q.r[2] <= b + 2, start: q.r[0] >= a - 2 } }).filter(l => l.across > 0.05 && l.down > 0.3)
+    const cut = lines.filter(l => l.across < 0.95), big = Math.max(0, ...lines.map(l => l.q.b.size)); if (!cut.length && !(disc && low >= 90 && lines.some(l => l.q.n > 3)) || h < big * 0.8) return null
+    const front = F.above(e, lines[0].q.o); if (front && !grad && c[3] > 0.9 && +e.get('opacity') > 0.9 && e.get('mix-blend-mode') === 'normal') return null // it would hide them: a curtain, waiting
+    const ends = cut.filter(l => l.end && !l.start).length, starts = cut.filter(l => l.start && !l.end).length
+    return { e, el, pseudo, r: e.r, form, fill: grad ? null : c, lines, front, where: !cut.length ? 'the words' : ends > cut.length / 2 ? 'the ends of the lines' : starts > cut.length / 2 ? 'the starts of the lines' : 'part of the words' }
+  }).filter(Boolean).sort((p, q) => q.r[2] * q.r[3] - p.r[2] * p.r[3]))
+}
+/**
+ * Neighbours that step out of line: every second one pushed in or down, or each further than the one before.
+ * What is centred, or lined up by its far edge, has no steps, however ragged the near edge looks.
+ */
+function steps(F) {
+  const same = v => Math.max(...v) - Math.min(...v) <= 3, inked = i => { const q = F.boxed(i) ? [] : F.runs.filter(q => F.isIn(F.els[q.el], i)); return q.length ? union(q.map(x => x.r)) : i.r }, out = [] // letters where there are only letters: their boxes are stretched
+  for (const { el, items } of F.sets) {
+    if (items.length < 3 || el.kind === 'button') continue
+    const down = items.every((k, i) => !i || k.r[1] >= items[i - 1].r[1] + items[i - 1].r[3] * 0.5), list = down ? items : items.filter(k => k === items[0] || F.beside(items[0], k)); if (list.length < 3 || uniq(list.map(k => k.tag)).length > 1) continue
+    const type = list.map(k => Math.max(0, ...seenText(F).filter(b => F.isIn(b.el, k) || F.isIn(k, b.el)).map(b => b.size))); if (Math.min(...type) < Math.max(...type) * 0.95 || !type[0] && !(same(list.map(k => k.r[2])) && same(list.map(k => k.r[3])))) continue // things of one kind, not whatever happens to follow
+    const box = list.map(down ? inked : k => k.r), at = box.map(b => b[down ? 0 : 1]), size = box.map(b => b[down ? 2 : 3]), text = down && box.some((b, i) => b !== list[i].r); if (same(at) || !same(size) && (text && same(at.map((v, i) => v + size[i])) || same(at.map((v, i) => v + size[i] / 2)))) continue
+    const by = at.map(v => v - Math.min(...at)), far = Math.max(...by), turn = same(by.filter((_, i) => i % 2)) && same(by.filter((_, i) => !(i % 2))), inc = by.slice(1).map((v, i) => v - by[i]), stair = !turn && inc.every(v => v > 8) && same(inc)
+    if (!turn && !stair || (turn ? far : inc[0]) < 12 || far > (down ? F.root.w : F.root.h) * 0.5) continue
+    // Which property does it? Found by comparing with one that has not moved, here or in the only thing inside it. It has to account for the step, or it is a coincidence.
+    const ref = list[by.indexOf(Math.min(...by))], only = e => { const k = e.kids.filter(F.flow); return k.length === 1 ? k[0] : null }, moved = [], k = down ? 0 : 1, free = e => /relative|sticky/.test(e.get('position'))
+    const shift = { transform: e => px(e.get('transform').match(/^matrix\((.*)\)$/)?.[1].split(',')[4 + k]), translate: e => px(e.get('translate').split(' ')[k]) }, PUSH = down ? ['margin-left', 'padding-left', 'text-indent', 'left', 'translate', 'transform'] : ['margin-top', 'top', 'translate', 'transform'], PLACE = down ? ['align-self', 'justify-self', 'grid-column-start', 'grid-column-end'] : ['align-self', 'grid-row-start', 'grid-row-end']
+    const pushed = (e, p) => (shift[p]?.(e) ?? (/^(left|top)$/.test(p) && !free(e) ? 0 : px(e.get(p)))), take = (e, q, list) => Object.fromEntries(list.filter(p => e.get(p) !== q.get(p)).map(p => [p, q.get(p)]))
+    for (const [n, i] of list.entries()) if (by[n] > 4) for (let e = i, q = ref; e && q; e = only(e), q = only(q)) {
+      const add = PUSH.map(p => [p, pushed(e, p) - pushed(q, p)]).filter(([, v]) => Math.abs(v) > 1), sum = add.reduce((a, [, v]) => a + v, 0), css = sum > by[n] * 0.6 && sum < by[n] * 1.6 ? take(e, q, add.map(([p]) => p)) : add.length || !same(list.map(k => k.r[down ? 2 : 3])) ? {} : take(e, q, PLACE), p = Object.keys(css)[0] // a page can be scaled, so roughly
+      if (p) { moved.push({ el: e, css, p, was: e.get(p), base: q.get(p), step: sum }); break }
+    }
+    if (moved.length === by.filter(v => v > 4).length) out.push({ el, list, down, turn, by: turn ? far : inc[0], moved, first: by[0] > 4 })
+  }
+  return out
+}
+
 /** Splits a block into a lead and the rest, where the tone changes once and stays changed. */
 function split(b) {
   const r = b.runs.filter(r => r.n > 2).map(r => ({ ...r, ink: r.o.s['-webkit-text-fill-color'] || r.o.s.color || [0, 0, 0, 1], weight: +r.o.get('font-weight'), size: px(r.o.get('font-size')) }))
@@ -313,6 +367,22 @@ const composition = [
         places: [{ els: outer.map(o => ({ h: o.h, scale: px(o.get('scale')) || 1 })), into, css: k => (outer.every(o => o.media) ? { 'border-radius': num(B.radius.media / k) + 'px', 'mask-image': 'none' } : {}) }],
         targets: [...(side ? [] : [{ el: x, css: { 'margin-bottom': num(h + 48 + Math.max(0, 40 - px(F.top.get('padding-bottom'))), 0) + 'px' } }, ...boxes([...F.up(x)], { height: 'auto', 'max-height': 'none' })]), ...boxes(uniq(outer.flatMap(o => [...F.up(o)])).filter(q => q !== F.top && !F.isIn(x, q)), REGULAR)], instead: gone, rival: { ...hide, title: 'no artwork at all' } }
     } },
+  { id: 'shape', facet: 'composition', why: 'Generic pages draw no shapes; text stands on a plain ground.',
+    find: F => {
+      const groups = [], within = (a, b) => a[0] >= b[0] - 1 && a[1] >= b[1] - 1 && a[0] + a[2] <= b[0] + b[2] + 1 && a[1] + a[3] <= b[1] + b[3] + 1; for (const s of shapes(F)) { const g = groups.find(([t]) => t.form === s.form && !t.fill === !s.fill && (!s.fill || delta(t.fill, s.fill) < 0.02)); if (g) g.push(s); else groups.push([s]) }
+      return groups.slice(0, 3).map(g => {
+        const [{ r: [, y, w, h], form, fill, front, where }] = g, tall = Math.min(F.root.h, y + h) - Math.max(0, y) > F.root.h * 0.9, name = g.length > 1 ? `${g.length} ${form}s` : form[0].toUpperCase() + form.slice(1), put = css => g.map(s => ({ el: s.el, ...(s.pseudo && { pseudo: s.pseudo }), css }))
+        return { hold: 'parent', scope: uniq(g.map(s => (within(s.r, s.el.r) ? s.el : F.top))), // a ::before can reach out of its element
+          title: `${name} ${fill ? `in ${hex(fill)}` : 'filled with a gradient'}, ${tall ? 'as tall as the section' : `${num(w, 0)}${form === 'disc' ? 'px across' : `x${num(h, 0)}px`}`}, ${front ? 'over' : 'under'} ${where}`, of: uniq(g.map(s => s.el)), about: uniq(g.flatMap(s => s.lines.map(l => l.q.o))),
+          props: [{ prop: 'background', from: fill ? hex(fill) : 'gradient', to: 'none' }], targets: put({ visibility: 'hidden' }), rival: /disc|oval/.test(form) && { title: 'the same colour as a straight-edged block', targets: put({ 'border-radius': '0px' }) } }
+      })
+    } },
+  { id: 'steps', facet: 'composition', why: 'Generic lists start every line at the same edge, and every card of a row at the same height.',
+    find: F => steps(F).map(({ el, list, down, turn, by, moved, first }) => {
+      const words = down && list.every(k => !F.boxed(k) && k.r[3] < 200 && F.runs.some(q => F.isIn(F.els[q.el], k))), one = words ? 'line' : 'item', d = num(by, 0) + 'px', { p, was, base } = moved[0], push = turn && /^(margin|padding|text-indent|left|top)/.test(p) && moved.every(m => m.p === p && m.step && /px$/.test(m.was) && Object.keys(m.css).length === 1)
+      return { key: label(el), hold: 'parent', title: turn ? `Every second ${one}${first ? ', from the first on,' : ''} ${down ? `steps in by ${d}` : `sits ${d} lower`}` : `Each ${one} ${down ? `starts ${d} further in` : `sits ${d} lower`} than the one before`, of: moved.map(m => m.el), about: list, props: [{ prop: p, from: push ? range(moved.map(m => px(m.was)), 'px', 0) : was, to: base }], targets: moved.map(({ el, css }) => ({ el, css })),
+        rival: push && { title: `twice the step, ${num(by * 2, 0)}px`, targets: moved.map(m => ({ el: m.el, css: { [p]: num(px(m.was) + m.step, 1) + 'px' } })) } }
+    }) },
   { id: 'stack', facet: 'composition', why: 'Generic text is one layer in front of everything.',
     find: F => {
       const art = F.els.filter(e => F.seen(e) && (e.media || e.artRoot || e.tag === 'svg') && F.area(e) > 20000), between = t => art.some(m => F.above(m, t.under.o) && F.above(t.over.o, m) && hits(m.r, t.over.r)), t = F.twins.filter(t => t.over.size > 20 || between(t))
@@ -416,7 +486,7 @@ const composition = [
 const surface = [
   { id: 'radius', facet: 'surface', why: 'Stock radii: 12px on cards and pictures, 8px on fields, full pills on chips.',
     find: F => ['card', 'panel', 'media', 'field', 'chip'].map(k => {
-      const to = B.radius[k], e = F.kind(k).filter(e => e.r[2] < F.vw * 0.97 && Math.abs(corner(e) - Math.min(to, e.r[3] / 2)) >= 3 && (k !== 'media' || e.tag !== 'svg' && !e.artRoot && !backdrop(F, e) && !clipped(F, e))); if (!e.length) return
+      const to = B.radius[k], e = F.kind(k).filter(e => e.r[2] < F.vw * 0.97 && !shapes(F).some(s => s.e === e) && Math.abs(corner(e) - Math.min(to, e.r[3] / 2)) >= 3 && (k !== 'media' || e.tag !== 'svg' && !e.artRoot && !backdrop(F, e) && !clipped(F, e))); if (!e.length) return
       const from = range(e.map(corner), 'px', 0), fills = x => F.under(x).filter(y => y.r[2] > x.r[2] * 0.96 && y.r[3] > x.r[3] * 0.96 && Math.abs(corner(y) - corner(x)) < 3)
       return { key: k, title: `${NAME[k]} with ${e.every(x => corner(x) === 0) ? 'square' : e.every(x => corner(x) > x.r[3] * 0.45) ? 'fully round' : from} corners, not ${to > 99 ? 'pills' : to + 'px'}`, of: e, props: [{ prop: 'border-radius', from, to: to + 'px' }], targets: boxes(uniq([...e, ...e.flatMap(fills)]), { 'border-radius': to + 'px' }),
         rival: k !== 'chip' && (r => ({ title: `${r < 10 ? 'soft' : 'crisp'} corners, ${r < 10 ? 24 : 2}px`, targets: boxes(uniq([...e, ...e.flatMap(fills)]), { 'border-radius': (r < 10 ? 24 : 2) + 'px' }) }))(corner(e[0])) }

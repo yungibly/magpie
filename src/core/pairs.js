@@ -56,7 +56,7 @@ export function inLine(a, b, { moved, things, parents, texts = new Map(), turned
 /**
  * Picks matching windows in the shots with (a) and without (b) a decision, and how far they may shrink: {a, b, scale}.
  * A change to the text is shown where it is strongest, large enough to see its details; a change to the layout is shown whole.
- * `targets` are indexes into rects; `texts` gives {size, box} for those that are text, since a heading's box is often far wider than its words, and `room`, the box of the button it is in.
+ * `targets` are indexes into rects; `texts` gives {size, box} for those that are text, since a heading's box is often far wider than its words, and `room`, the box of the button it is in, `within`, the boxes around it that cut things off, and `tiny` for what is too small to read.
  * `about` lists what the decision is a statement about. All of it is in the picture, whatever changed: one item lit among
  * four says nothing when the lit one is outside the frame. `third` is another version, {shot, m}, to go beside the two; the
  * result then has a window `c` for it.
@@ -95,8 +95,32 @@ export function frame(a, b, m, { hold, whole = false, targets = [], texts = new 
   }
   for (const k of ['x', 'y', 'w', 'h']) at[k] = Math.round(at[k])
   const near = layout || must ? null : list.reduce((p, r) => (!p || Math.abs(middle(r) - middle(at)) < Math.abs(middle(p) - middle(at)) ? r : p), null) // follow the target if something above it pushed it along
-  const follow = s => ({ ...at, y: at.y + (near ? s.rects[near.i * 4 + 1] - a.rects[near.i * 4 + 1] : 0) })
-  return { a: at, b: follow(b), ...(third && { c: follow(third.shot) }), scale: Math.min(least, FULL / 2 / at.w) }
+  const shots = [a, b, ...(third ? [third.shot] : [])], pushed = s => (near ? s.rects[near.i * 4 + 1] - a.rects[near.i * 4 + 1] : 0), stay = (s, w) => w.y, along = (s, w) => Math.max(0, Math.min(w.y + pushed(s), Math.max(w.y, s.height - w.h)))
+  if (!layout) { // letters that reach further in the other version may not be cut there when they are whole here
+    const mine = [A, extent(m.gridB, m.cwB, 0.12), third && extent(third.m.gridB, third.m.cwB, 0.12)].filter(Boolean), l = Math.max(0, Math.min(at.x, ...mine.map(r => r.x))), e = Math.min(a.width, Math.max(at.x + at.w, ...mine.map(r => r.x + r.w)))
+    if (A && A.x >= at.x && A.x + A.w <= at.x + at.w && e - l > at.w) Object.assign(at, { x: l, w: e - l })
+  }
+  // The same place in all of them, so that nothing seems to move that stays. Only when that would take a much taller picture does the window go along with what was pushed.
+  const core = Math.max(box.y + box.h, layout ? 0 : Math.min(at.y + at.h, Z ? Z.y + Z.h : 0)), go = from => { const w = { ...at }, odd = alike(w, { shots, from, texts, core, tall: Math.min(tall, Math.max(at.h, 1400)) }), p = odd && !from.moves ? at : w; return { odd, h: p.h, views: shots.map(s => ({ ...p, y: from(s, p) })) } }
+  along.moves = true; let best = go(stay); if (shots.some(pushed) && (best.odd || best.h > at.h + Math.max(80, at.h * 0.35))) { const other = go(along); if (!best.odd || other.odd < best.odd) best = other }
+  const [first, second, last] = best.views; return { a: first, b: second, ...(third && { c: last }), scale: Math.min(least, FULL / 2 / at.w) }
+}
+/**
+ * Makes the window `at` show the same lines in every version. One that is whole in one half and cut or missing in the other
+ * would be judged for that. A line below what has changed (`core`) is left out of all of them, anything else is taken in.
+ * Answers with the number of lines it could not do that for.
+ */
+function alike(at, { shots, from, texts, core, tall }) {
+  const [a] = shots, spot = (s, i) => { const [x, y, w, h] = texts.get(i).box, t = i * 4, k = a.rects[t + 3] ? s.rects[t + 3] / a.rects[t + 3] : 0; if (!k || !s.rects[t + 2]) return null
+    const top = y + s.rects[t + 1] - a.rects[t + 1], end = top + h * k, hid = (texts.get(i).within || []).some(q => Math.min(end, s.rects[q * 4 + 1] + s.rects[q * 4 + 3]) - Math.max(top, s.rects[q * 4 + 1]) < (end - top) / 2); return hid ? null : { x: x + s.rects[t] - a.rects[t], w, top, end } } // what a box hides cannot be shown by any window
+  const list = [...texts.keys()].filter(i => !texts.get(i).tiny).map(i => shots.map(s => spot(s, i))).filter(t => t.every(Boolean) && t[0].x < at.x + at.w && t[0].x + t[0].w > at.x); let odd = []
+  for (let turn = 0; turn < 12; turn++) {
+    const ys = shots.map(s => from(s, at)); odd = list.map(t => t.map((r, k) => ({ top: r.top - ys[k], end: r.end - ys[k] }))).filter(t => { const part = t.map(r => Math.max(0, Math.min(at.h, r.end) - Math.max(0, r.top)) / Math.max(1, r.end - r.top)); return Math.max(...part) - Math.min(...part) > 0.2 }); if (!odd.length) return 0
+    const top = t => Math.min(...t.map(r => r.top)), end = t => Math.max(...t.map(r => r.end)), low = Math.min(...odd.map(top).filter(y => y - 6 >= Math.max(90, core - at.y))); if (low < 1e9) { at.h = Math.floor(low - 6); continue }
+    const up = Math.min(at.y, Math.max(0, ...odd.map(t => 6 - top(t)))), down = Math.min(tall - at.h - up, Math.max(0, ...odd.map(t => end(t) + 6 - at.h))); if (up < 1 && down < 1) break
+    at.y = Math.floor(at.y - up); at.h = Math.min(tall, Math.ceil(at.h + up + Math.max(0, down)))
+  }
+  return odd.length
 }
 
 const BAR = 24, TAG = 16
