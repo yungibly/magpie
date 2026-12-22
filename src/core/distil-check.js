@@ -4,8 +4,12 @@ import path from 'node:path'
 import * as csstree from 'css-tree'
 import sharp from 'sharp'
 import { compare } from './image.js'
-import { render } from './render.js'
-import { facts, explain, gather, channels } from './distil-facts.js'
+import { render, ORIGIN } from './render.js'
+import { excuse, kinship, sizeOf } from './distil-pictures.js'
+import { clip } from './util.js'
+import { facts, explain, gather, channels, reworded } from './distil-facts.js'
+import { lost, sayLost } from './distil-lost.js'
+import { known as expected, sayStuck, stuckWords } from './distil-room.js'
 
 const WORDS = [[0.995, 0.01, 'the same to the eye'], [0.98, 0.04, 'very close'], [0.95, 0.12, 'close, small differences'], [0.88, 0.3, 'visibly off'], [-1, 2, 'a different picture']]
 export const inWords = (structure, changed) => WORDS.find(([s, c]) => structure >= s && changed <= c)[2]
@@ -33,6 +37,7 @@ function unlike(A, B) {
   return { W, H, map,
     /** Words and pictures: does anything differ where they are? */
     mark([x, y, w, h]) { const [s, n] = share(x - 1, y - 1, x + w + 1, y + h + 1, 2); return n > 3 && s > 0.012 },
+    any([x, y, w, h]) { return share(x, y, x + w, y + h, 2)[1] > 3 },
     /** A box is its surface and its four edges. What differs inside it belongs to its content. */
     box([x, y, w, h]) { if (share(x, y, x + w, y + h, 1)[0] > 0.4) return true
       const line = (x0, y0, x1, y1) => share(x0, y0, x1, y1, 1)[0] > 0.6
@@ -102,23 +107,47 @@ async function standing(ref, shot, rects, keep, [W, H]) {
 
 /**
  * Renders `file` at every width and compares it with the shots in the ref folder.
- * known: {top, widths:{1440:{size, items}}} written by take. Returns {widths:[…], findings:[…]}
+ * draft: it is the draft itself, which holds what moves at the moment of the shots; any other page may be at another.
+ * known: {top, sticks, widths:{1440:{size, items}}} written by take. Returns {widths:[…], findings:[…]}
+ * The page is judged twice if it has to be: with its sticky parts at rest, as in the shots, and as it looks when opened. The worse one counts.
  */
-export async function review(browser, { dir, file, widths, known, html }) {
-  const shots = await render(browser, file, widths, { html, tops: Object.fromEntries(widths.map(w => [w, known.widths[w]?.top || 0])) })
+export async function review(browser, { dir, file, widths, known, html, draft = false }) {
+  const shots = await render(browser, file, widths, { html, tops: Object.fromEntries(widths.map(w => [w, known.widths[w]?.top || 0])), minor: (w, p) => expected(known.sticks, w, p) })
+  // How large the files behind the pictures are, which the browser does not say.
+  const sizes = new Map(), at = path.dirname(path.resolve(file)), within = f => { if (!f.startsWith(at + path.sep)) throw Error('outside the folder'); return f }, local = u => u.startsWith(ORIGIN) ? readFileSync(within(path.join(at, decodeURIComponent(new URL(u).pathname)))) : /^data:[^,]*;base64,/.test(u) ? Buffer.from(u.slice(u.indexOf(',') + 1), 'base64') : null
+  for (const s of shots) for (const n of s.snap.nodes) if (n.tag === 'IMG' && n.src && !sizes.has(n.src)) { let b = null, gone; try { b = local(n.src) } catch { gone = n.src.startsWith(ORIGIN) && decodeURIComponent(new URL(n.src).pathname.slice(1)) } const px = b && await sizeOf(b); sizes.set(n.src, gone ? { gone } : px && { px, src: n.src }) }
+  const asked = new Map(), kin = (p, q) => { const k = p.in + '|' + q.src; if (!asked.has(k)) asked.set(k, (async () => { try { return await kinship(readFileSync(path.join(dir, p.in)), local(q.src)) } catch { return undefined } })()); return asked.get(k) }
   const out = await Promise.all(shots.map(async s => {
-    const w = s.width, ref = readFileSync(path.join(dir, 'shots', `${w}.png`)), orig = known.widths[w], mine = facts(s.snap), why = explain(orig, mine), [c, A, B] = await Promise.all([compare(ref, s.shot, { heat: true }), raw(ref), raw(s.shot)]), diff = unlike(A, B)
+    s.snap.file = n => sizes.get(n.src)
+    const w = s.width, ref = readFileSync(path.join(dir, 'shots', `${w}.png`)), orig = known.widths[w], mine = facts(s.snap), why = explain(orig, mine), [A, B] = await Promise.all([raw(ref), raw(s.shot)]), plain = unlike(A, B)
+    // Another file of the same picture is nobody's fault, so there the original's pixels stand in. Everything lying over it still counts.
+    const files = await excuse(A, B, why.pairs, plain, [...orig.items, ...mine.items].filter(i => i.k === 'text').map(i => i.r), kin), shot = files.data ? await sharp(files.data, { raw: { width: B.W, height: B.H, channels: 3 } }).png().toBuffer() : s.shot
+    const diff = files.data ? unlike(A, { ...B, data: files.data }) : plain; let c = await compare(ref, shot, { heat: true })
     // What a script moves or draws is at another moment in any rewrite, so it is judged apart from what stands still.
     const live = (orig.moving || []).map(m => m.r), soft = orig.items.filter(i => i.soft).map(i => i.r), off = [...live, ...soft], over = orig.items.filter(i => i.k === 'text' && !i.live && !i.moving && !live.some(r => inside(i.r, r))).map(i => i.r)
-    const split = off.length && c.structure < 0.9995 ? await standing(ref, s.shot, off, over, [A.W, A.H]) : null, score = split && (live.length || c.structure < 0.98 && split.structure > c.structure + 0.005) ? split : c
-    const findings = [...why.findings, ...visible(A, B, why.pairs)]; for (const f of findings) f.looks = /^(foot|tall|unseen|ink)/.test(f.key) || [f.o, f.c].some(i => i && (/^(text|media)$/.test(i.k) ? diff.mark(i.r) : diff.box(i.r) && !(/^(missing|extra)/.test(f.key) && !shows(i === f.o ? A : B, i))))
+    const split = off.length && c.structure < 0.9995 ? await standing(ref, shot, off, over, [A.W, A.H]) : null, rest = !!split && (live.length > 0 || c.structure < 0.98 && split.structure > c.structure + 0.005), score = { ...(rest ? split : c) }
+    // As opened. Held against the same page at rest, so that all it shows is what the sticking does, whatever else moves or differs.
+    let early = [], shown = s.shot
+    if (s.opened) { const moved = unlike(B, await raw(s.opened)); early = s.stuck.filter(p => !expected(known.sticks, w, p) && (moved.any(p.r) || moved.any([p.r[0] + p.dx, p.r[1] + p.dy, p.r[2], p.r[3]])))
+      if (early.length) { const by = await compare(s.shot, s.opened); score.structure *= by.structure; score.changed = Math.min(1, score.changed + by.changed); shown = s.opened; c = await compare(ref, shown, { heat: true }) } }
+    const gone = [...new Set(s.snap.nodes.map(n => sizes.get(n.src)?.gone).filter(Boolean))].map(g => ({ key: `gone|${g}`, what: `this picture cannot load: there is no ${g} beside ${path.basename(file)}`, prop: 'src', weight: 900, looks: true, c: mine.items.find(i => i.file?.gone === g) || { k: 'media', tag: 'img', cls: '', r: [0, 0, 0, 0] } }))
+    const named = p => { const n = s.snap.nodes.find(n => n.id === p.id); return { k: 'box', tag: n.tag.toLowerCase(), cls: (n.attrs?.class || '').trim(), r: p.r } }
+    const findings = [...gone, ...sayStuck(early, named), ...why.findings, ...visible(A, B, why.pairs), ...files.findings]; for (const f of findings) f.looks ||= /^(foot|tall|unseen|ink)/.test(f.key) || [f.o, f.c].some(i => i && (/^(text|media)$/.test(i.k) ? diff.mark(i.r) : plain.box(i.r) && !(/^(missing|extra)/.test(f.key) && !shows(i === f.o ? A : B, i))))
     // Last resort, for a width at which the pictures differ and nothing above says why.
-    if (score.structure < 0.9995 && Math.abs(why.tall) <= 60 && !findings.some(f => f.looks)) for (const p of patches(A, B, diff, [...off, ...why.moved]).slice(0, 3)) { const at = l => l.filter(i => inside([p.x + p.w / 2, p.y + p.h / 2, 0, 0], i.r)).sort((a, b) => a.r[2] * a.r[3] - b.r[2] * b.r[3])[0]
+    if (score.structure < 0.9995 && !early.length && Math.abs(why.tall) <= 60 && !findings.some(f => f.looks)) for (const p of patches(A, B, diff, [...off, ...why.moved]).slice(0, 3)) { const at = l => l.filter(i => inside([p.x + p.w / 2, p.y + p.h / 2, 0, 0], i.r)).sort((a, b) => a.r[2] * a.r[3] - b.r[2] * b.r[3])[0]
       findings.push({ looks: true, key: `patch|${Math.round(p.x / 40)}|${Math.round(p.y / 40)}`, what: `the ${p.w}x${p.h} area at ${p.x},${p.y} is ${p.is} on average, should be ${p.was}`, prop: 'something painted over or under it: gradient, image, mask, opacity, z-index', weight: Math.min(60, p.n), o: at(orig.items), c: at(mine.items) || { k: 'box', tag: 'section', cls: '', r: [p.x, p.y, p.w, p.h] } }) }
-    const rest = score === split, seen = findings.filter(f => f.looks); let words = inWords(score.structure, score.changed)
-    if (words === WORDS[0][2]) words = seen.some(f => /^(missing|unseen)/.test(f.key)) ? 'close, but something is missing' : seen.some(f => /^(patch|ink|text-decoration|color|background)/.test(f.key)) ? WORDS[1][2] : words
-    if (rest) words = `${words}${split.share > 0.7 ? ' in what stands still, which is little here' : ''}; ${live.length ? `${count(orig.moving)} judged apart: ${split.apart.toFixed(2)}` : `the canvas or video differs: ${split.apart.toFixed(2)}`}`
-    return { width: w, score: score.structure, structure: c.structure, changed: c.changed, distance: c.distance, still: rest ? split.structure : null, apart: rest ? split.apart : null, words, size: mine.size, want: orig.size, tall: why.tall, blocked: s.blocked, found: s.found, findings, shot: s.shot, ref, heat: c.heat }
+    // Small things that are gone barely touch the score, so each is looked for on its own, also in what moves. What is named above is not said twice.
+    const told = new Set(findings.filter(f => f.looks && /^(missing|unseen|gone|picture|file|coarse|part|ink|background|border|box-shadow|opacity)\b/.test(f.key)).map(f => f.o || why.all.find(p => p[1] === f.c)?.[0])), beside = a => { const t = orig.items.filter(i => i.k === 'text').map(i => [Math.hypot(Math.max(0, i.r[0] - a.r[0] - a.r[2], a.r[0] - i.r[0] - i.r[2]), Math.max(0, i.r[1] - a.r[1] - a.r[3], a.r[1] - i.r[1] - i.r[3])), i.t]).sort((x, y) => x[0] - y[0])[0]; return t && t[0] < 90 ? clip(t[1], 30) : '' }
+    const small = lost(A, files.data ? { ...B, data: files.data } : B, { items: orig.items, pairs: why.all, areas: off, same: draft }), missed = sayLost(small.lost.filter(m => !told.has(m.of)), beside); findings.push(...missed)
+    const seen = findings.filter(f => f.looks), other = reworded(orig, mine); let words = inWords(score.structure, score.changed)
+    if (words === WORDS[0][2] || missed.length && words === WORDS[1][2]) words = seen.some(f => /^(missing|unseen|lost)/.test(f.key)) ? 'close, but something is missing' : seen.some(f => /^(patch|ink|text-decoration|color|background)/.test(f.key)) ? WORDS[1][2] : early.length || other.length ? WORDS[1][2] : words
+    const still = s.stuck.filter(p => !early.includes(p) && expected(known.sticks, w, p)); if (still.length) words += ' at rest'
+    if (rest) words = `${words}${split.share > 0.7 && !missed.length ? ' in what stands still, which is little here' : ''}; ${live.length ? `${count(orig.moving)} judged apart: ${split.apart.toFixed(2)}` : `the canvas or video differs: ${split.apart.toFixed(2)}`}`
+    if (early.length) words += `; ${stuckWords(early)}`
+    if (still.length) words += `; ${still.length > 1 ? `${still.length} sticky parts stick` : '1 sticky part sticks'} as soon as the page is opened, which the shot does not show`
+    if (other.length) words += `; ${other.length > 1 ? `${other.length} texts read` : '1 text reads'} otherwise than in the shot`
+    if (files.notes.length) words += `; ${files.notes.length > 1 ? `${files.notes.length} pictures` : '1 picture'} from ${files.notes.length > 1 ? 'other files' : 'another file'}, not counted`
+    return { pictures: files.notes.map(({ kind, page, mine, sharper }) => ({ width: w, kind, page, mine, ...(sharper && { sharper }) })), width: w, score: score.structure, structure: c.structure, changed: c.changed, distance: c.distance, still: rest ? split.structure : null, apart: rest ? split.apart : null, words, size: mine.size, want: orig.size, tall: why.tall, blocked: s.blocked, found: s.found, findings, reworded: other, elsewhen: small.apart, sticks: still.map(p => ({ ...p, name: named(p) })), shot: shown, ref, heat: c.heat }
   }))
   return { widths: out, findings: gather(out) }
 }

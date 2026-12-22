@@ -109,7 +109,7 @@ export function pageLib(PROPS) {
   // so that boxes and shots agree wherever we stand. Scrolling to the top instead would switch off what is only drawn or shown in view.
   const LAID = 'data-mp-laid'; let sheet
   function lay() {
-    if (!sheet) { sheet = new CSSStyleSheet(); sheet.replaceSync(`[${LAID}]{position:relative!important;inset:auto!important;isolation:isolate!important;transition:none!important}`) }
+    if (!sheet) { sheet = new CSSStyleSheet(); sheet.replaceSync(`[${LAID}]{position:relative!important;inset:auto!important;isolation:isolate!important;transition:none!important}[${LAID}=held]{inset:var(--mp-y) auto auto var(--mp-x)!important}`) }
     const go = r => { if (!r.adoptedStyleSheets.includes(sheet)) r.adoptedStyleSheets = [...r.adoptedStyleSheets, sheet]
       const list = []; for (const e of r.querySelectorAll('*')) { if (getComputedStyle(e).position === 'sticky') list.push(e); if (e.shadowRoot) go(e.shadowRoot) } for (const e of list) e.setAttribute(LAID, '') }
     go(document)
@@ -119,6 +119,26 @@ export function pageLib(PROPS) {
     const go = r => { for (const e of r.querySelectorAll('*')) { e.removeAttribute(LAID); if (e.shadowRoot) go(e.shadowRoot) } r.adoptedStyleSheets = r.adoptedStyleSheets.filter(s => s !== sheet) }
     go(document)
   }
+
+  /**
+   * The sticky parts of `root` that already stick although nobody has scrolled, with how far that takes them from where they are laid
+   * out. need: how much more room above would set them at rest; 0 if room above cannot. from: how much there is. said: `top` as written, if one plain line says it.
+   */
+  function stuck(root) {
+    const list = [], go = r => { for (const e of r.querySelectorAll('*')) { if (getComputedStyle(e).position === 'sticky') list.push(e); if (e.shadowRoot) go(e.shadowRoot) } }; go(root)
+    const at = () => { const o = root.getBoundingClientRect(); return list.map(e => { const r = e.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.width, r.height, r.top + scrollY] }) }
+    if (!list.length) return []
+    const now = at(); lay(); const home = at(); unlay()
+    const up = (e, f) => { for (let p = parentOf(e); p; p = parentOf(p)) if (f(p)) return p }, off = list.map((e, i) => [now[i][0] - home[i][0], now[i][1] - home[i][1]])
+    const boxed = e => up(e, p => p !== document.body && p !== document.documentElement && /auto|scroll|hidden/.test(getComputedStyle(p).overflow))
+    const said = e => { const l = [], read = (rules, own, cond) => { for (const r of rules) { let hit = own; if (r.selectorText) try { hit = own ? r.selectorText.startsWith('&') && !/[ >+~:]/.test(r.selectorText) : e.matches(r.selectorText) } catch { continue } if (hit && r.style?.top) l.push([r.style.top, cond]); if (r.cssRules && (hit || !r.selectorText)) read(r.cssRules, hit, true) } }
+      for (const s of document.styleSheets) try { read(s.cssRules, false, false) } catch {} return l.length === 1 && !l[0][1] ? l[0][0] : null }
+    // A part inside another one that sticks is carried along; only what it does on top of that is its own.
+    return list.map((e, i) => { const h = list.indexOf(up(e, p => list.includes(p))), [dx, dy] = off[i].map((v, k) => v - (h < 0 ? 0 : off[h][k])), c = getComputedStyle(e), top = parseFloat(c.top)
+      return { id: idOf(e), r: home[i].slice(0, 4).map(r1), dx: r1(dx), dy: r1(dy), by: ['top', 'bottom', 'left', 'right'].filter(k => c[k] !== 'auto').map(k => `${k}: ${r1(parseFloat(c[k]))}px`).join(', '), from: r1(root.getBoundingClientRect().top + scrollY), need: dy >= 1 && !boxed(e) ? r1(Math.max(0, top - home[i][4])) || 0 : 0, said: said(e) } }).filter(p => Math.abs(p.dx) >= 1 || Math.abs(p.dy) >= 1)
+  }
+  /** After lay(): puts these parts where stuck() found them, so that the camera may scroll past them. For pages thrown away afterwards. */
+  function hold(parts) { for (const p of parts) { const e = els[p.id]; e.style.setProperty('--mp-x', `${p.dx}px`); e.style.setProperty('--mp-y', `${p.dy}px`); e.setAttribute(LAID, 'held') } }
 
   /** Puts running motion into a repeatable state: endless loops at their first frame, everything else at its end. */
   function rest(doc) {
@@ -135,6 +155,18 @@ export function pageLib(PROPS) {
   }
 
   /** A standalone copy of an inline svg: styles that came from the page's CSS are written onto the shapes. */
+  /** The box [left, top, right, bottom] of all an svg draws if it reaches beyond the svg's own box and is not cut off there, otherwise null. */
+  function drawn(svg) {
+    if (getComputedStyle(svg).overflowX !== 'visible') return null
+    const b = svg.getBoundingClientRect(); if (!b.width || !b.height) return null // of no size, it draws nothing
+    let r = [b.left, b.top, b.right, b.bottom], more = false
+    for (const e of svg.querySelectorAll('path,rect,circle,ellipse,line,polyline,polygon,text,image,use')) { if (e.closest('defs,symbol,clipPath,mask,pattern,marker')) continue
+      const c = getComputedStyle(e), q = e.getBoundingClientRect(), k = e.getScreenCTM?.(), s = c.stroke === 'none' ? 0 : parseFloat(c.strokeWidth) / 2 * (k ? Math.sqrt(Math.abs(k.a * k.d - k.b * k.c)) : 1) || 0
+      if (c.display === 'none' || !e.getClientRects().length || !q.width && !q.height) continue; const x = [q.left - s, q.top - s, q.right + s, q.bottom + s]
+      if (x[0] < b.left - 0.3 || x[1] < b.top - 0.3 || x[2] > b.right + 0.3 || x[3] > b.bottom + 0.3) more = true // half of a hairline that runs along the edge
+      r = [Math.min(r[0], x[0]), Math.min(r[1], x[1]), Math.max(r[2], x[2]), Math.max(r[3], x[3])] }
+    return more ? r : null
+  }
   function svgSource(svg) {
     const copy = svg.cloneNode(true), A = [svg, ...svg.querySelectorAll('*')], B = [copy, ...copy.querySelectorAll('*')], defs = []
     const P = { fill: 'rgb(0, 0, 0)', stroke: 'none', 'stroke-width': '1px', 'stroke-linecap': 'butt', 'stroke-linejoin': 'miter', 'stroke-dasharray': 'none', 'stroke-dashoffset': '0px', opacity: '1', 'fill-opacity': '1', 'stroke-opacity': '1', 'fill-rule': 'nonzero', 'clip-rule': 'nonzero', 'stop-color': 'rgb(0, 0, 0)', 'stop-opacity': '1', transform: 'none', 'mix-blend-mode': 'normal', filter: 'none', mask: 'none', 'clip-path': 'none', display: 'inline', visibility: 'visible', 'font-size': '', 'font-family': '', 'font-weight': '', 'text-anchor': 'start' }
@@ -160,8 +192,10 @@ export function pageLib(PROPS) {
     // References such as fill="url(#g)" that live elsewhere in the document.
     for (const m of copy.outerHTML.matchAll(/url\(["']?#([^"')]+)/g)) { const d = document.getElementById(m[1]); if (d && !svg.contains(d) && !defs.includes(d.outerHTML)) defs.push(d.outerHTML) }
     const rootStyle = getComputedStyle(svg)
+    // Drawing beyond its own box is a decision about the drawing. Said on the svg itself, it survives whatever becomes of the page's rules.
+    if (drawn(svg) || rootStyle.overflowX === 'visible' && !svg.getClientRects().length) copy.setAttribute('overflow', 'visible'); else copy.removeAttribute('overflow')
     return { html: copy.outerHTML, defs, animated: !!svg.querySelector('animate,animateTransform,animateMotion') || (svg.getAnimations?.({ subtree: true }).length > 0), color: rootStyle.color }
   }
-  return { els, ids, idOf, snap, measure, match, vars, rest, lay, unlay, svgSource, parentOf, kidsOf, textRect, rectOf, REPLACED }
+  return { els, ids, idOf, snap, measure, match, vars, rest, lay, unlay, stuck, hold, svgSource, drawn, parentOf, kidsOf, textRect, rectOf, REPLACED }
 }
 export const LIB_SOURCE = `(${pageLib})(${JSON.stringify(PROPS)})`

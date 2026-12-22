@@ -25,6 +25,7 @@ export class Section {
     this.tokens = new Map(); this.usage = new Map()
   }
   computed(id, wi, prop, pseudo = '') { const n = this.at[wi].get(id), a = pseudo ? n?.pseudo?.[pseudo] : n?.cs; return a && this.m.snaps[wi].pool[a[PI.get(prop)]] }
+  state(id, wi, prop, value) { const { pool } = this.m.snaps[wi]; this.at[wi].get(id).cs[PI.get(prop)] = pool.push(value) - 1 }
   varValue(id, wi, name) { for (let e = id; e !== undefined; e = this.parent.get(e)) { const d = this.varAt[wi].get(e); if (d && name in d) return d[name] } return '' }
 
   holds(cond, id, wi) {
@@ -50,12 +51,12 @@ export class Section {
     const covered = new Set()
     // Custom properties first: other values depend on them.
     for (const c of cands) if (c.prop.startsWith('--') && !covered.has(c.prop)) { covered.add(c.prop); out.set(c.prop, { text: c.value, conds: c.conds, cand: c }) }
-    const peek = t => t.includes('var(') ? this.literal(t, id, wi) : t
+    const at = pseudo ? id + pseudo : id, peek = t => t.includes('var(') ? this.literal(t, at, wi) : t
     for (const c of cands) {
       if (c.prop.startsWith('--')) continue
       let value = c.value, extra = []
       if (value.includes('var(')) { // a variable holding several parts has to be opened before the shorthand can be split
-        for (let g = 0; g < 6; g++) { const t = split(value).find(x => /^var\(/.test(x) && close(x, 3) === x.length - 1 && split(peek(x)).length !== 1); if (!t) break; const o = this.open(t, id, wi); if (!o) { value = null; break } value = value.replace(t, () => o.text); extra.push(...o.conds) }
+        for (let g = 0; g < 6; g++) { const t = split(value).find(x => /^var\(/.test(x) && close(x, 3) === x.length - 1 && split(peek(x)).length !== 1); if (!t) break; const o = this.open(t, at, wi); if (!o) { value = null; break } value = value.replace(t, () => o.text); extra.push(...o.conds) }
         if (value === null || value.trim() === '') continue
       }
       for (const [p, text] of expand(c.prop, value, peek)) {
@@ -68,8 +69,8 @@ export class Section {
     return out
   }
 
-  /** Where a custom property comes from: {text, conds, owner}. */
-  define(name, id, wi) { for (let e = id; e !== undefined; e = this.parent.get(e)) { const w = this.winners(e, wi).get(name); if (w) return /^(initial|unset)$/.test(w.text) && w.text === 'initial' ? null : w.text === 'inherit' ? this.define(name, this.parent.get(e), wi) : { ...w, owner: e } } return null }
+  /** Where a custom property comes from: {text, conds, owner}. A pseudo-element ("12::before") may state its own, and has its element's. */
+  define(name, id, wi) { for (let e = id; e !== undefined; e = typeof e === 'string' ? parseInt(e) : this.parent.get(e)) { const w = (typeof e === 'string' ? this.winners(parseInt(e), wi, e.slice(e.indexOf(':'))) : this.winners(e, wi)).get(name); if (w) return /^(initial|unset)$/.test(w.text) && w.text === 'initial' ? null : w.text === 'inherit' ? this.define(name, typeof e === 'string' ? parseInt(e) : this.parent.get(e), wi) : { ...w, owner: e } } return null }
 
   /** Opens one var(...) a single level. */
   open(expr, id, wi) {
@@ -110,6 +111,10 @@ const insideCalc = (t, j) => /(calc|min|max|clamp)\([^)]*$/.test(t.slice(0, j))
 const px = v => { const m = v.match(/^([\d.]+)(px|r?em)$/); return m ? +m[1] * (m[2] === 'px' ? 1 : 16) : null }
 /** "(width >= 48rem)", "screen and (min-width:768px)" -> "(min-width: 768px)". Non-width features are left as they are. */
 export function tidyMedia(text) {
+  // "not all and (min-width: 62rem)" is how some tools write "narrower than 62rem". Only a single bound can be turned round.
+  const not = text.trim().match(/^not\s+(?:(?:all|screen)\s+and\s+)?(\(.+\))$/is)
+  if (not) { const t = tidyMedia(not[1]), low = t.min > 0, high = t.max < Infinity; if (!t.rest && low !== high) return { min: high ? t.max + 0.02 : 0, max: low ? t.min - 0.02 : Infinity, rest: '', width: true }
+    return { min: 0, max: Infinity, rest: `(not ${/^\([^()]*\)$/.test(not[1]) ? not[1] : `(${not[1]})`})`, width: false } }
   const keep = [], rest = []
   for (let p of text.split(/\s+and\s+/i)) {
     p = p.trim(); if (/^(only\s+)?(screen|all)$/i.test(p)) continue
@@ -187,8 +192,28 @@ const BLOCKS = new Set('ADDRESS ARTICLE ASIDE BLOCKQUOTE DETAILS DIV DL FIELDSET
 const KNOWN = new Set([...BLOCKS, ...'A ABBR B BDI BDO BR BUTTON CITE CODE DATA DD DEL DFN DT EM I IMG INPUT INS KBD LABEL LEGEND LI MARK OPTION OUTPUT PROGRESS Q S SAMP SELECT SMALL SPAN STRONG SUB SUMMARY SUP TBODY TD TEXTAREA TFOOT TH THEAD TIME TR U VAR VIDEO WBR BODY CAPTION COL COLGROUP HGROUP SEARCH'.split(' ')])
 const ATTRS = new Set('alt href type placeholder value width height colspan rowspan open checked disabled dir start rows cols datetime'.split(' '))
 
+/**
+ * A script may hang an element elsewhere at another width. One element cannot stand in two places of a draft, so where it does not have
+ * the parent it has at the widest, it counts as an element of its own from here on, with everything in it.
+ */
+function separate(m) {
+  const home = new Map(), twins = new Map(); let next = Math.max(...m.snaps.flatMap(s => s.nodes.map(n => n.id)))
+  for (const s of m.snaps) {
+    const by = new Map(s.nodes.map(n => [n.id, n])), fresh = new Map()
+    const go = (n, at) => { for (const k of n.kids || []) { if (typeof k !== 'number') continue
+      if (!home.has(k)) home.set(k, at); else if (home.get(k) !== at) { const key = `${k}|${at}`; if (!twins.has(key)) twins.set(key, ++next); fresh.set(k, twins.get(key)) }
+      if (by.has(k)) go(by.get(k), fresh.get(k) ?? k) } }
+    go(by.get(s.root), s.root); if (!fresh.size) continue
+    const now = id => fresh.get(id) ?? id, frozen = m.frozen[s.width] || {}
+    for (const n of s.nodes) { n.id = now(n.id); if (n.scope !== undefined) n.scope = now(n.scope); if (n.kids) n.kids = n.kids.map(k => (typeof k === 'number' ? now(k) : k)) }
+    s.hits = new Map([...s.hits].map(([id, l]) => [now(id), l])); s.vars = s.vars.map(([id, v]) => [now(id), v]); s.container = new Map([...s.container].map(([c, l]) => [c, new Set([...l].map(now))]))
+    for (const p of s.moving || []) p.id = now(p.id)
+    for (const [id, to] of fresh) { if (m.svgs[id]) m.svgs[to] = m.svgs[id]; if (frozen[id]) { frozen[to] = frozen[id]; delete frozen[id] } }
+  }
+}
+
 export function build(m) {
-  const sec = new Section(m), nodes = new Map(), notes = [], cuts = breakpoints(sec)
+  separate(m); const sec = new Section(m), nodes = new Map(), notes = [], cuts = breakpoints(sec)
   const first = id => { for (let wi = 0; wi < sec.W.length; wi++) { const n = sec.at[wi].get(id); if (n) return n } }
   // Indentation: white space that meets the edge of a block draws nothing, at any width.
   const idle = (id, k, prev, next) => !/\S/.test(k.text) && sec.W.every((_, wi) => {
@@ -216,7 +241,9 @@ export function build(m) {
     node.label = n.attrs?.['aria-label'] || n.attrs?.title || ''
     if (n.svg) { node.tag = 'svg'; node.svg = id; if (n.attrs.viewBox) node.viewBox = n.attrs.viewBox; node.attrs = Object.fromEntries(['width', 'height'].filter(a => n.attrs[a]).map(a => [a, n.attrs[a]])) }
     else if (T === 'CANVAS' || T === 'IFRAME' || T === 'OBJECT' || T === 'EMBED' || T === 'VIDEO') { node.tag = 'IMG'; node.frozen = T.toLowerCase(); node.attrs = { alt: '' } }
-    else if (T === 'IMG') { node.src = {}; sec.W.forEach((_, wi) => { const s = sec.at[wi].get(id); if (s?.src) node.src[sec.W[wi]] = { url: s.src, natural: s.natural } }); delete node.attrs.value; node.attrs.alt ??= '' }
+    else if (T === 'IMG') { // where it is hidden, its file says nothing: often a blank dot that saves the download
+      const at = sec.W.map((w, wi) => [w, sec.at[wi].get(id)]).filter(([, s]) => s?.src), seen = at.filter(([, s]) => s.rect[2] > 0 && s.rect[3] > 0)
+      node.src = Object.fromEntries((seen.length ? seen : at).map(([w, s]) => [w, { url: s.src, natural: s.natural }])); delete node.attrs.value; node.attrs.alt ??= '' }
     else if (!KNOWN.has(T)) node.tag = /^(inline|contents)/.test(sec.computed(id, sec.W.findIndex((_, wi) => sec.at[wi].has(id)), 'display') || '') ? 'SPAN' : 'DIV'
     if (T === 'INPUT' || T === 'TEXTAREA') { if (n.value) node.attrs.value = n.value }
     nodes.set(id, node)
@@ -242,7 +269,7 @@ export function build(m) {
     const want = (wi, prop, from = id) => {
       const w = sec.winners(from, wi, from === id ? pseudo : '').get(prop); if (!w) return undefined
       if (GLOBAL.has(w.text)) return { text: w.text, conds: w.conds, unit: w.cand }
-      const r = sec.rewrite(w.text, from, wi, keepToken); if (!r || !r.text) return undefined
+      const r = sec.rewrite(w.text, pseudo && from === id ? id + pseudo : from, wi, keepToken); if (!r || !r.text) return undefined
       return { text: tidyValue(r.text), conds: [...w.conds, ...r.conds], used: r.used, unit: w.cand }
     }
     if (node.outer || node.root) for (const p of INHERIT) props.add(p)
@@ -275,6 +302,8 @@ export function build(m) {
     node.wants.set(k, wants); node.decls = node.decls.filter(d => !(d.pseudo === pseudo && d.prop === prop))
     for (const e of layer(sec, node.id, wants, cuts)) node.decls.push({ pseudo, cond: e.cond, prop, text: e.text, unit: ++un })
   }
+  /** A value per width for something that is not in the tree, as [{cond, text}]. */
+  const spread = (prop, values) => layer(sec, body.id, values.map(text => ({ text: tidyValue(text), conds: [], unit: { fix: prop } })), cuts).map(({ cond, text }) => ({ cond, text }))
   const UNIT = new Map(); let un = 0
   for (const node of nodes.values()) {
     node.wants = new Map()
@@ -296,14 +325,36 @@ export function build(m) {
     for (const e of layer(sec, html, wants, cuts)) if (e.cond || e.text !== '16px') rem.push(e) }
 
   // ---- what stands behind the section
+  // A page may be shown in a frame: something around the section is cut with clip-path, and what lies behind that shows at the edges.
+  const frame = sec.W.map((_, wi) => {
+    if (sec.computed(sec.root, wi, 'clip-path') !== 'none') return null
+    for (const u of sec.up) { const c = inset(sec.computed(u, wi, 'clip-path'), sec.at[wi].get(u)?.rect, sec.m.snaps[wi].size); if (!c) continue
+      const at = sec.up.indexOf(u), own = sec.computed(sec.root, wi, 'background-color'), by = [sec.root, ...sec.up.slice(0, at + 1)].map(x => sec.computed(x, wi, 'background-color')).find(x => x && !clear(x))
+      return clear(own) || own === by && !/\/|rgba/.test(own) ? { at, clip: c, by: clear(own) && by } : null }
+    return null })
+  // From here on that counts as the section's own look, for the draft as for the facts a rewrite is compared with.
+  frame.forEach((f, wi) => { if (f) { sec.state(sec.root, wi, 'clip-path', f.clip); if (f.by) sec.state(sec.root, wi, 'background-color', f.by) } })
+  if (frame.some(Boolean)) { patch(root, '', 'clip-path', frame.map(f => f?.clip.replace(/\b0px/g, '0') || 'none')); if (frame.some(f => f?.by)) patch(root, '', 'background-color', frame.map(f => f?.by || undefined)) }
   const bg = sec.W.map((_, wi) => {
-    for (const u of [sec.root, ...sec.up]) { const c = sec.computed(u, wi, 'background-color'); if (u === sec.root) { if (!clear(c)) return undefined; continue }
+    for (const u of [sec.root, ...sec.up].slice(frame[wi] ? frame[wi].at + 2 : 0)) { const c = sec.computed(u, wi, 'background-color'); if (u === sec.root) { if (!clear(c)) return undefined; continue }
       if (c && !clear(c)) { const w = sec.winners(u, wi).get('background-color'), r = w && sec.rewrite(w.text, u, wi, keepToken); return { text: r?.text && !GLOBAL.has(r.text) ? tidyValue(r.text) : c, conds: r ? [...w.conds, ...r.conds] : [], unit: 'bg' } } } })
   body.decls = body.decls.filter(d => !/^(background|min-height|height|overflow|position|display|margin|padding)/.test(d.prop) || (body.kids.length && /^(display|padding|margin)/.test(d.prop)))
   for (const w of nodes.values()) if (w.outer) w.decls = w.decls.filter(d => !/^(background|border.*color|box-shadow|min-height|opacity|transform|visibility|animation|filter|mask|clip-path)/.test(d.prop))
   if (bg.some(Boolean)) { const full = bg.map(b => b || { text: 'transparent', conds: [], unit: 'bg' }); for (const e of layer(sec, body.id, full, cuts)) body.decls.push({ pseudo: '', cond: e.cond, prop: 'background-color', text: e.text, unit: -1 }) }
 
-  return { sec, body, root, nodes, rem, cuts, notes, stats, patch }
+  return { sec, body, root, nodes, rem, cuts, notes, stats, patch, layer: spread }
+}
+
+/** The part of an ancestor's `clip-path: inset(…)` that reaches into a section of this size, written for the section itself; null if none does. rect: the ancestor's box, seen from the section. */
+export function inset(clip, rect, [W, H]) {
+  const m = clip?.match(/^inset\(([^()]*?)(?:\s+round\s+([^()/]*))?\)$/); if (!m || !rect) return null
+  const four = (t, f) => { const [a, b = a, c = a, d = b] = t.trim().split(/\s+/).map(f); return [a, b, c, d] }, len = (v, of) => v.endsWith('%') ? parseFloat(v) / 100 * of : parseFloat(v), raw = four(m[1], v => v)
+  const edge = [rect[1] + len(raw[0], rect[3]), W - rect[0] - rect[2] + len(raw[1], rect[2]), H - rect[1] - rect[3] + len(raw[2], rect[3]), rect[0] + len(raw[3], rect[2])], cut = edge.map(v => Math.max(0, Math.round(v * 100) / 100))
+  // A round corner of the frame belongs to the section if both its edges are in it.
+  const on = edge.map(v => v > -0.5), round = m[2] ? four(m[2], v => (v.endsWith('%') ? 0 : parseFloat(v))).map((r, i) => (on[[0, 0, 2, 2][i]] && on[[3, 1, 1, 3][i]] ? r : 0)) : [0, 0, 0, 0]
+  if (cut.every(v => v < 0.5) && !round.some(Boolean)) return null
+  const say = l => (l[1] === l[3] ? (l[0] === l[2] ? (l[0] === l[1] ? [l[0]] : l.slice(0, 2)) : l.slice(0, 3)) : l).map(v => `${v}px`).join(' ')
+  return `inset(${say(cut)}${round.some(Boolean) ? ` round ${say(round)}` : ''})`
 }
 
 /** Token definitions for the names still in use: Map(name -> [{cond, text}]). Values are written out in full, so there is one level. */

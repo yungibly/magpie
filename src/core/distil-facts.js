@@ -27,7 +27,7 @@ export function facts(snap, { frozen = [], blank = [] } = {}) {
   const wide = (...l) => l.find(c => /^color\((?!srgb)/.test(c)), turning = new Set((snap.moving || []).filter(m => !m.inSvg).map(m => m.id))
   const what = n => n.attrs?.alt || n.attrs?.['aria-label'] || (n.attrs?.src || '').split(/[?#]/)[0].split('/').pop().slice(0, 40)
   // adrift: placed by position, not by what stands above it in its box. turns: it, or something around it, moves by itself.
-  const go = (id, dim, clipBox, adrift = false, line = '', turns = false) => {
+  const go = (id, dim, clips, adrift = false, line = '', turns = false) => {
     const n = by.get(id); if (!n) return
     const cs = n.cs, o = dim * parseFloat(P(cs, 'opacity')); if (P(cs, 'display') === 'none' || o < 0.02) return
     const seen = P(cs, 'visibility') === 'visible', cls = (n.attrs?.class || '').trim(), was = items.length; turns ||= turning.has(id); adrift ||= id !== snap.root && /absolute|fixed/.test(P(cs, 'position'))
@@ -35,16 +35,19 @@ export function facts(snap, { frozen = [], blank = [] } = {}) {
     // Underlines are not inherited: they are drawn through everything inside, but not through what is laid out on its own.
     const own = P(cs, 'text-decoration-line'), box0 = /^inline-/.test(P(cs, 'display')) || /absolute|fixed/.test(P(cs, 'position')); if (box0) line = ''
     if (own !== 'none' && rgba(P(cs, 'text-decoration-color'))?.[3] !== 0) line = own
+    // Whatever hides its overflow cuts off only what it is the containing block of: clips holds the box for plain, absolute and fixed children.
+    const at = P(cs, 'position'), clipBox = clips[at === 'absolute' ? 1 : at === 'fixed' ? 2 : 0]
     const cut = r => { const x0 = Math.max(r[0], clipBox[0]), y0 = Math.max(r[1], clipBox[1]), x1 = Math.min(r[0] + r[2], clipBox[2]), y1 = Math.min(r[1] + r[3], clipBox[3]); return x1 - x0 > 0.4 && y1 - y0 > 0.4 }
     if (seen && inside(n.rect) && cut(n.rect)) {
-      if (MEDIA.test(n.tag)) blank.includes(id) || put({ k: 'media', r: content(cs, n.rect).map(r1), s: skin(cs), ...(what(n) && { of: what(n) }), ...(soft.has(id) && { soft: true }) })
+      if (MEDIA.test(n.tag)) blank.includes(id) || put({ k: 'media', r: content(cs, n.rect).map(r1), s: skin(cs), ...(what(n) && { of: what(n) }), ...(soft.has(id) && { soft: true }), ...(n.tag === 'IMG' && snap.file?.(n) && { file: snap.file(n) }) })
       else { const s = skin(cs); if (Object.keys(s).length && (Object.keys(s).length > 1 || !s.radius)) { const p3 = s.background && wide(P(cs, 'background-color')); put({ k: 'box', r: n.rect.map(r1), s, ...(p3 && { p3 }) }) } }
     }
     for (const [p, c] of Object.entries(n.pseudo || {})) { const s = skin(c); if (Object.keys(s).length > (s.radius ? 1 : 0)) items.push({ k: 'pseudo', p, r: n.rect.map(r1), s, tag: n.tag.toLowerCase(), cls: clip(cls, 90) }) }
     const hide = P(cs, 'overflow-x') !== 'visible' || P(cs, 'overflow-y') !== 'visible', box = hide ? [Math.max(clipBox[0], n.rect[0]), Math.max(clipBox[1], n.rect[1]), Math.min(clipBox[2], n.rect[0] + n.rect[2]), Math.min(clipBox[3], n.rect[1] + n.rect[3])] : clipBox
+    const turned = ['transform', 'translate', 'rotate', 'scale', 'filter', 'backdrop-filter', 'perspective'].some(p => AT[p] !== undefined && P(cs, p) !== 'none'), within = [box, turned || at !== 'static' ? box : clips[1], turned ? box : clips[2]]
     const boxed = items.slice(was).some(i => i.k === 'box')
     for (const k of n.kids || []) {
-      if (typeof k !== 'object') { go(k, o, box, adrift && !boxed, line, turns); continue }
+      if (typeof k !== 'object') { go(k, o, within, adrift && !boxed, line, turns); continue }
       if (!k.r || !seen || !inside(k.r) || !cut(k.r)) continue
       const t = k.text.replace(/\s+/g, ' ').trim(); if (!t) continue
       const fill = P(cs, '-webkit-text-fill-color') || P(cs, 'color'), size = px(P(cs, 'font-size')), track = P(cs, 'letter-spacing')
@@ -52,7 +55,7 @@ export function facts(snap, { frozen = [], blank = [] } = {}) {
         tracking: track === 'normal' ? 0 : Math.round(px(track) * 100) / 100, colour: /^text\b/.test(P(cs, 'background-clip')) && rgba(fill)?.[3] === 0 ? 'a gradient' : hex(fill), case: P(cs, 'text-transform'), ...(line && { line }) } })
     }
   }
-  go(snap.root, 1, [-1e5, -1e5, 1e5, 1e5])
+  go(snap.root, 1, [0, 0, 0].map(() => [-1e5, -1e5, 1e5, 1e5]))
   return { width: snap.width, size: snap.size.map(r1), items, ...(snap.moving?.length && { moving: regions(snap.moving, W, H) }) }
 }
 
@@ -118,6 +121,25 @@ function pair(A, B) {
   extra.push(...B.filter((b, i) => b.k !== 'text' && b.k !== 'pseudo' && !usedB.has(i)))
   return { pairs, missing, extra }
 }
+
+/**
+ * Words the page changes or moves by itself, and which the other side does not show: [{ page, mine }], mine being what stands there instead, if anything.
+ * One text cannot say two things, so a draft keeps those of its widest shot. That is nobody's fault, but it is a difference one sees.
+ */
+export function reworded(orig, cand) {
+  const key = t => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''), text = i => i.k === 'text' && key(i.t), left = new Set(cand.items.filter(text)), all = [...left].map(i => key(i.t)), run = all.join(''), out = []
+  const gap = (a, b) => Math.hypot(a.r[0] - b.r[0], a.r[1] - b.r[1]), nearest = (a, l) => l.reduce((x, y) => (!x || gap(a, y) < gap(a, x) ? y : x), null)
+  const own = orig.items.filter(text), lost = []
+  for (const a of [...own.filter(i => !i.live), ...own.filter(i => i.live)]) {
+    const k = key(a.t), hit = nearest(a, [...left].filter(b => key(b.t) === k)); if (hit) { left.delete(hit); continue }
+    if (a.live ? k.length < 8 || !run.includes(k) : a.moving && !all.includes(k) && !run.includes(k)) lost.push(a)
+  }
+  for (const a of lost) { const b = nearest(a, [...left].filter(b => Math.abs(b.r[1] + b.r[3] / 2 - a.r[1] - a.r[3] / 2) < a.r[3] && Math.abs(b.r[0] - a.r[0]) < Math.max(a.r[2], b.r[2]) + 40)); if (b) left.delete(b); out.push({ page: a.t, mine: b?.t ?? null }) }
+  return out
+}
+/** One line for each width at which such words differ. widths: from review(). */
+export const rewording = widths => widths.filter(w => w.reworded.length).map(w => { const some = l => l.slice(0, 3).map(t => `"${clip(t, 28)}"`).join(', ') + (l.length > 3 ? ` and ${l.length - 3} more` : ''), mine = w.reworded.map(p => p.mine).filter(Boolean)
+  return `at ${w.width} the shot says ${some(w.reworded.map(p => p.page))}, yours ${mine.length ? some(mine) : 'does not'}. The page changes or moves these words by itself, so they are not counted` })
 
 const over = (a, b, i) => Math.min(a[i] + a[i + 2], b[i] + b[i + 2]) - Math.max(a[i], b[i]) // shared length along x (0) or y (1)
 const holds = (a, b) => a !== b && a[0] <= b[0] + 1 && a[1] <= b[1] + 1 && a[0] + a[2] >= b[0] + b[2] - 1 && a[1] + a[3] >= b[1] + b[3] - 1 && a[2] * a[3] > b[2] * b[3] * 1.02
@@ -207,7 +229,7 @@ export function explain(orig, cand) {
   if (Math.abs(tall) > 1.1 && !out.some(f => /^(gapY|height|lines|font-size|line-height|missing|extra|foot)/.test(f.key))) { const p = solid.filter(([a, b]) => Math.abs(b.r[1] - a.r[1]) > 1.1).sort((x, y) => x[0].r[1] - y[0].r[1])[0]
     say(`tall|${r1(tall)}`, `the section is ${n1(cand.size[1])}px tall, should be ${n1(orig.size[1])}px${p ? `; ${name(p[0])} is the first thing out of place` : ''}`, 'margin, padding or gap above it', 20 + Math.min(60, Math.abs(tall)), ...(p || [null, null])) }
   const moved = whole.filter(([a, b]) => a.r.some((v, i) => Math.abs(v - b.r[i]) > 1.5)).flatMap(([a, b]) => [a.r, b.r])
-  return { findings: out, moved, pairs: whole, matched: pairs.length, total: orig.items.length, tall: r1(tall) }
+  return { findings: out, moved, pairs: whole, all: every, matched: pairs.length, total: orig.items.length, tall: r1(tall) }
 }
 
 /** Joins the findings of all widths: the same remark about several things, or at several widths, becomes one line. */

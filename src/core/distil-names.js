@@ -18,9 +18,12 @@ export function parseClass(tok, i = 0, all = []) {
   if (/^(sc|css|emotion|jsx|svelte|astro)-|^(sx|x)-?[a-z\d]{5,}$/.test(t)) return null
   t = t.replace(/__?[A-Za-z\d+_-]{5,7}$/, h => /\d|[a-z][A-Z]|[A-Z]{2}/.test(h) ? '' : h) // Name_local__a1B2c
   const cm = t.match(/^_?[A-Za-z\d-]{5,8}_([a-z][A-Za-z\d-]*)$/); if (cm && !/__/.test(t)) t = cm[1] // a1B2c_local
+  else { const h = t.match(/^_?([A-Za-z\d_-]{5,7})_([a-z][A-Za-z\d-]*)$/); if (h && /\d|[a-z][A-Z]|[A-Z]{2}/.test(h[1])) t = h[2] } // _1aBc_D_local: the hash itself may hold a "_"
   const m = t.indexOf('--'); if (m > 0) { mod = kebab(t.slice(m + 2)); t = t.slice(0, m) }
   const e = t.lastIndexOf('__'); if (e > 0) { block = kebab(t.slice(0, e)); t = t.slice(e + 2) } else if (/^[A-Z][A-Za-z\d]+_[a-zA-Z\d-]+$/.test(t)) { block = kebab(t.split('_')[0]); t = t.split('_')[1] }
-  const name = kebab(t); if (junk(name.replace(/-/g, ''))) return null
+  // No class can start with a digit: the browser would drop the whole rule.
+  const lead = s => s.replace(/^(\d[^-]*-?)+/, ''); block = lead(block)
+  const name = lead(kebab(t)); if (junk(name.replace(/-/g, ''))) return null
   return { block: junk(block.replace(/-/g, '')) ? '' : block, name, mod: junk(mod) && !/^(sm|md|lg|xl|xxl|xs|h\d)$/.test(mod) ? '' : mod }
 }
 
