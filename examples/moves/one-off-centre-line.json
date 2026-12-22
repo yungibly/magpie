@@ -1,0 +1,19 @@
+{
+  "name": "One off-centre line",
+  "facet": "composition",
+  "claim": "Starting the heading and every row on the same vertical line, about a third in, lets the eye travel straight down one edge, because it never has to find the start of a centred line again; the narrow side is left free for dates and labels.",
+  "effect": "Heading and list read as one structure, and you can scan only the dates or only the titles.",
+  "fails": "The content is a single short message with nothing to scan (centre that), or the labels on the narrow side are longer than the things they label.",
+  "knobs": [
+    {
+      "name": "line",
+      "note": "Where the edge sits. Between 25% and 38%; at 50% it turns into two equal columns."
+    },
+    {
+      "name": "rule",
+      "note": "Hairline between rows, made from the text colour so that it follows any theme."
+    }
+  ],
+  "basis": "general design knowledge",
+  "demo": "one-off-centre-line.html"
+}

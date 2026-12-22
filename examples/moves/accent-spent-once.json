@@ -1,0 +1,23 @@
+{
+  "name": "Spend the accent once",
+  "facet": "colour",
+  "claim": "Giving the saturated colour to a single element per view makes it a pointer, because the eye goes to the only strong patch first; spread over titles, icons and labels, the same colour points at nothing.",
+  "effect": "The main action is found before anything is read, and the rest settles into one calm family of greys that lean towards a shared hue.",
+  "fails": "Colour already carries data (statuses, categories, charts), or the view truly has several equal actions and picking one would mislead.",
+  "knobs": [
+    {
+      "name": "accent",
+      "note": "The same blue as the ordinary version, so only how often it is used differs. Any strong colour works."
+    },
+    {
+      "name": "ink-hue",
+      "note": "Every grey leans this way, so ink, lines and ground belong together."
+    },
+    {
+      "name": "ink-chroma",
+      "note": "0 is plain grey; above 0.02 the page looks tinted."
+    }
+  ],
+  "basis": "general design knowledge",
+  "demo": "accent-spent-once.html"
+}

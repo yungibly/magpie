@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Show height with a contact and an ambient shadow</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { font: 20px/1.5 Inter, "Helvetica Neue", Arial, sans-serif; color: #1d2430; background: #e9ecf1 }
+  main { position: relative; max-width: 1180px; margin: 0 auto; padding: 64px 32px 96px }
+  .layer { background: #fff; border: 1px solid #d5d8de; border-radius: 14px; box-shadow: 0 2px 8px rgb(0 0 0 / .1) }
+  .sheet { padding: 36px 40px 64px }
+  h1 { font-size: 30px; line-height: 1.2; font-weight: 650; letter-spacing: -0.018em; margin-bottom: 22px }
+  .row { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 24px; padding: 17px 0; border-top: 1px solid #e6e8ec }
+  .row span + span { color: #5a6372 }
+  .menu { position: absolute; top: 216px; right: 128px; width: 350px; padding: 10px }
+  .menu div { padding: 12px 16px; border-radius: 7px }
+  .menu div:first-child { background: #f0f2f5 }
+  .toast { position: absolute; bottom: 62px; left: 112px; padding: 20px 26px; font-weight: 550 }
+  @media (max-width: 640px) {
+    body { font-size: 17px } main { padding: 32px 16px 72px } .sheet { padding: 24px 20px 60px } .row { grid-template-columns: 1fr 1fr } .row span:last-child { display: none }
+    .menu { top: 160px; right: 32px; width: 230px } .toast { left: 32px; bottom: 44px }
+  }
+</style>
+<style data-move>
+  :root {
+    --shade: 222 45% 20%;
+    --contact: .11;
+    --ambient: .28;
+  }
+  .layer {
+    border-color: transparent; background-clip: padding-box;
+    box-shadow:
+      0 0 0 1px hsl(var(--shade) / .05),
+      0 calc(var(--height) * .04 + 1px) calc(var(--height) * .1 + 2px) hsl(var(--shade) / var(--contact)),
+      0 calc(var(--height) * .65) calc(var(--height) * 1.5 + 12px) calc(var(--height) * -.3 - 2px) hsl(var(--shade) / var(--ambient));
+  }
+  .sheet { --height: 2px }
+  .menu { --height: 30px }
+  .toast { --height: 48px }
+</style>
+<body>
+<main>
+  <section class="layer sheet">
+    <h1>Greenhouse, this week</h1>
+    <div class="row"><span>North bed</span><span>Tomatoes</span><span>Watered today</span></div>
+    <div class="row"><span>South bed</span><span>Peppers</span><span>Watered today</span></div>
+    <div class="row"><span>Long shelf</span><span>Basil and thyme</span><span>Due tomorrow</span></div>
+    <div class="row"><span>Cold frame</span><span>Winter lettuce</span><span>Due on Friday</span></div>
+  </section>
+  <div class="layer menu"><div>Mark as watered</div><div>Move to another bed</div><div>Skip this week</div></div>
+  <div class="layer toast">South bed marked as watered</div>
+</main>
+</body>
+</html>

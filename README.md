@@ -1,0 +1,97 @@
+# magpie
+
+A command line tool that lets a coding agent visit a website, work out why its design works, and keep the decisions. Not the page.
+
+A screenshot shows an agent the effect without the cause. Copied code shows the cause without the effect, and brings someone else's work along with it. A typical section has hundreds of style declarations, and perhaps ten of them carry the design. magpie helps an agent find those ten, prove that they matter, and write each one down as something it can use elsewhere.
+
+What it keeps is called a **move**: one design decision, with
+
+- a claim about what the decision causes, and where it stops working
+- a small runnable example with invented content, and settings you can turn
+- a picture of the same page with and without it
+
+![The same page with and without one decision: heading and explanation set at one size, separated only by tone](examples/one-size-two-tones.png)
+
+*A move about type. Top left with it, below without it, and both again on a phone. The heading and its explanation share one size and differ only in tone, so the explanation gets read.*
+
+## Install
+
+You need Node 20 or newer. magpie is not on npm, so install it from this repository:
+
+```sh
+git clone https://github.com/yungibly/magpie.git
+cd magpie
+npm install
+npm install --no-save playwright
+npx playwright install chromium
+node bin/magpie.js
+```
+
+The last line prints the list of commands. magpie brings no browser of its own: the two lines before it fetch Playwright and the Chromium it drives. Run `npm link` if you would rather type `magpie` from any folder.
+
+To let Claude Code use it, link the skill, which tells the agent how to work with the tool:
+
+```sh
+mkdir -p ~/.claude/skills
+ln -s "$PWD/skill" ~/.claude/skills/magpie
+```
+
+Any other agent that can run commands can read [skill/SKILL.md](skill/SKILL.md) directly.
+
+## An example
+
+You will mostly ask your agent, in your own words:
+
+> Look at https://example.com and tell me why the pricing section feels so calm. Keep what is worth keeping, then use it on my booking page.
+
+Behind that, the agent does something like this:
+
+```sh
+magpie open https://example.com --as calm      # opens the page, finds its sections, makes one overview picture
+magpie look s4                                 # marks the parts of a section and says what each one is
+magpie why e12                                 # the styles behind one element, as they were written
+magpie take s4 --as calm-pricing               # saves the section as study material
+magpie ablate calm-pricing                     # undoes one decision at a time, to see which ones matter
+magpie judge calm-pricing                      # compares the pairs without knowing which is the original
+magpie move new moves/quiet-price --from calm-pricing:d3   # d3 is one of the decisions ablate found
+magpie move add moves/quiet-price.json         # checks the example, takes the two pictures, stores it
+```
+
+Later, for something new:
+
+```sh
+magpie find "make the main action obvious"
+magpie mix --auto "a booking page for a small workshop"
+magpie similar booking.html
+```
+
+`find` searches your moves. `mix` combines several into one brief for whoever builds the page, points out where they pull against each other, and warns when more than two aspects come from the same website. `similar` compares the finished page with everything you studied and says whether it is inspired, leaning, or too close, and what to change.
+
+Six moves come with the project, so you can try this part straight away:
+
+```sh
+magpie move add examples/moves/*.json
+magpie find "a menu gets lost on the panel" --sheet
+```
+
+**Your taste matters most.** When you save something, say why you liked it (`--note "it feels like a printed ticket"`). Your reason stays with the move, helps it come up first when an agent searches, and is meant to outrank anything the tool measures.
+
+## What it will not do
+
+- **Judge beauty.** magpie measures how much a decision changes, never whether the result is better. That takes eyes, yours or your agent's.
+- **Copy for you.** A move is refused if it carries over phrases, distinctive class names, pictures, drawings or fonts from the section it came from. Pages you capture are private study material and stay out of git.
+- **Promise you are in the clear.** `similar` catches copied words, images, icons and code, and a look taken from one source. It compares what a page loads, so it cannot judge canvas, video or the overall idea. It is a second opinion, not legal advice.
+- **Get past closed doors.** It does not log in, and it does not disguise itself. Some sites turn it away, and it says so.
+- **See everything.** Canvas, WebGL and some embedded frames can be photographed but not read.
+
+It is young. Expect rough edges, and expect the commands to change.
+
+## Where things are kept
+
+Everything lives in a `.magpie` folder in the directory you run it from (or wherever `MAGPIE_HOME` points). `moves/` is meant to be shared. Open pages and captured sections are ignored by git automatically.
+
+Run `magpie close` when you are done, to shut the browser it keeps open. It also closes by itself after half an hour of quiet.
+
+## Working on magpie
+
+`npm test` runs the tests. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the pieces fit together.
