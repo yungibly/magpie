@@ -2,6 +2,7 @@
 import sharp from 'sharp'
 import { ATTR } from './handles.js'
 import { inPage } from './scan.js'
+import { atRest } from './scroll.js'
 import { inkText, look } from './seen.js'
 import { clip, round } from './util.js'
 
@@ -10,7 +11,7 @@ import { clip, round } from './util.js'
  * Item: {handle, role, text, box:{x,y,w,h} (page coordinates), type?, surface?, layout?, media?, gap?, like?:[handle], hidden?, kids:[Item]}
  */
 export async function outline(page, sel, o = {}) {
-  const r = await inPage(page, readOutline, { sel, ATTR, limit: 34, depth: 0, ...o }), types = [], go = l => { for (const i of l) { if (i.type?.tints) types.push(i.type); go(i.kids) } }; if (!r) return r; go(r.items)
+  const r = await atRest(page, () => inPage(page, readOutline, { sel, ATTR, limit: 34, depth: 0, ...o })), types = [], go = l => { for (const i of l) { if (i.type?.tints) types.push(i.type); go(i.kids) } }; if (!r) return r; go(r.items)
   // Colours are given as they are seen, with the authored one in `as`: {seen: "authored, why"}.
   const tints = types.flatMap(t => t.tints.map(x => ({ t, x }))).sort((a, b) => b.t.size * b.t.w - a.t.size * a.t.w); const main = r.base?.tint; await look(page, [...(main ? [main] : []), ...tints.map(({ x }) => x)], { sel })
   if (main) { delete r.base.tint; if (main.seen) Object.assign(r.base, { ink: main.seen, inkAs: `${main.ink}, ${main.why}` }) }
@@ -29,7 +30,7 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
     for (const k of kids) k.up = root
   }
   base ||= L.base(tree(document.body))
-  { const own = L.base(root); base = { ...base, ink: own.ink, face: own.face, features: own.features, page: base.ink, inkAs: undefined, ...(own.tint && { tint: own.tint }) } } // colour and face are judged against the section's own
+  { const own = L.base(root); base = { ...base, ink: own.ink, face: own.face || base.face, features: own.features, page: base.ink, inkAs: undefined, ...(own.tint && { tint: own.tint }) } } // colour and face are judged against the section's own
   // Colours above the target, so contrast with the surroundings can be judged.
   let above = [255, 255, 255, 1]; { const c = []; for (let p = el.parentElement; p; p = p.parentElement) { const b = rgba(getComputedStyle(p).backgroundColor); if (b[3] > 0) c.push(b); if (b[3] > 0.98) break } if (!c.length || c.at(-1)[3] < 0.98) c.push(rgba(base.bg.replace(/\/.*/, ''))); above = c.reduceRight((a, b) => over(b, a), above) }
   const behind = n => L.behind(n, above), px = v => Math.round(parseFloat(v) * 100) / 100 || 0
@@ -87,8 +88,10 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
       bands: rows.map(r => r.slice().sort((a, b) => a.full.x - b.full.x).map(k => Math.round(k.full.w))), inner: Math.round(n.full.w - px(n.cs.paddingLeft) - px(n.cs.paddingRight)), align: n.cs.alignItems, off: ks.filter(k => k.full.x > R.x + R.w - 8 || k.full.x + k.full.w < R.x + 8).length, joined: gx <= 1 }
   }
 
+  // Asked about a mock-up itself, or something in one: then its parts are what matters, and what it inherits says nothing.
+  const asked = !!el.closest('[aria-hidden=true],[inert],[role=img]') || getComputedStyle(el).pointerEvents === 'none'
   const mockup = n => {
-    if (n.count < 14 || n === root) return false
+    if (n.count < 14 || n === root || asked) return false
     const quiet = n.e.getAttribute('aria-hidden') === 'true' || n.e.getAttribute('role') === 'img' || n.e.inert || n.cs.pointerEvents === 'none'
     if (n.links > 2 || n.box.w < 60 || n.box.h < 60) return false
     if (quiet) return true
@@ -96,9 +99,20 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
     const titled = [...n.e.querySelectorAll('h1,h2,h3,h4')].some(h => px(getComputedStyle(h).fontSize) >= body * 1.15)
     return !titled && n.count >= 40 && n.box.w > 120 && n.box.h > 100 && small > n.chars * 0.6 && n.box.w * n.box.h < R.w * R.h * 0.6
   }
+  /** The shapes of a drawing, from the first level that has more than one. */
+  function drawn(n) {
+    const real = k => k.getBoundingClientRect && !/^(defs|mask|clipPath|style|title|desc|linearGradient|radialGradient|filter|pattern|symbol|metadata)$/i.test(k.tagName), kids = e => [...e.children].filter(k => real(k) && getComputedStyle(k).display !== 'none' && (r => r.width > 2 || r.height > 2)(k.getBoundingClientRect()))
+    let level = kids(n.e); for (let d = 0; level.length === 1 && kids(level[0]).length && d < 8; d++) level = kids(level[0])
+    const paint = v => { const id = /^url\("?#([^")]+)/.exec(v); if (id) return [...(n.e.querySelector(`[id="${CSS.escape(id[1])}"]`)?.querySelectorAll('stop') || [])].map(s => hex(getComputedStyle(s).stopColor)); const c = v !== 'none' && rgba(v); return c && c[3] > 0.03 ? [hex(c)] : [] }
+    return level.map(e => {
+      const leaves = [e, ...e.querySelectorAll('*')].filter(k => /^(path|rect|circle|ellipse|line|polyline|polygon|text|use|image)$/i.test(k.tagName) && !k.closest('defs,mask,clipPath')), inks = new Map(); for (const k of leaves) { const c = getComputedStyle(k), r = k.getBoundingClientRect(); for (const h of [...paint(c.fill), ...(parseFloat(c.strokeWidth) > 0 ? paint(c.stroke) : [])]) inks.set(h, (inks.get(h) || 0) + r.width * r.height + 1) }
+      return { n: { e, cs: getComputedStyle(e) }, role: 'shape', box: L.box(e.getBoundingClientRect()), kids: [], text: L.clean(e.textContent), drawn: { kind: e.tagName.toLowerCase(), parts: leaves.length, inks: [...inks].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]) } }
+    })
+  }
   const cut = s => s.length > 90 ? s.slice(0, 90) : s
   function itemsOf(n) {
     const b = n.box, item = (role, more = {}) => ({ n, role, box: b, kids: [], ...more })
+    if (n.media === 'svg' && n === root) return drawn(n)
     if (n.media && n.kids.length === 0) {
       const natural = n.e.naturalWidth ? n.e.naturalWidth / n.e.naturalHeight : n.e.videoWidth ? n.e.videoWidth / n.e.videoHeight : 0
       if (b.w >= 40 && b.h >= 40 || n.area > 5000) return [item('media', { media: { kind: n.media, natural }, surface: surfaceOf(n) })]
@@ -113,7 +127,7 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
       if (n.imgs && b.w <= 96) return s ? [item('button', { text: L.clean(n.e.getAttribute('aria-label') || ''), iconOnly: true, surface: surfaceOf(s) })] : [item(b.w >= 48 && b.w > b.h * 1.5 ? 'logo' : 'icon', { text: L.clean(n.e.getAttribute('aria-label') || ''), media: { kind: 'icon link' } })]
     }
     if (mockup(n)) return [item('mock', { count: n.count, surface: paints(n) ? surfaceOf(n) : null })]
-    const line = (b.h <= 3 && b.w >= 40) || (b.w <= 3 && b.h >= 24)
+    const line = Math.min(b.w, b.h) >= 0.4 && ((b.h <= 3 && b.w >= 40) || (b.w <= 3 && b.h >= 24))
     if (line && (n.bg || n.border || n.bgImage) && !n.chars) return [item('rule', { surface: surfaceOf(n), upright: b.w <= 3 })]
     if (one && (!n.kids.some(k => !inline(k)) || !(paints(n) && b.h > 60 && n.box.h > (n.textBox?.h || 0) * 2.5))) {
       const t = typeOf(n), head = /^H[1-6]$/.test(n.tag), text = L.clean(n.e.innerText) || L.clean(n.e.textContent)
@@ -125,6 +139,8 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
     }
     const per = n.kids.map(k => [k, itemsOf(k)]), kids = per.flatMap(x => x[1])
     if (n === root) return kids
+    // Inside a mock-up even a plain bar stands for something.
+    if (asked && !kids.length && paints(n) && b.w >= 6 && b.h >= 4) { const s = surfaceOf(n); return [item('shape', { drawn: { kind: 'box', parts: 1, inks: [s.bg || s.gradient || s.border?.c || ''] } })] }
     // A box that gets its looks from a layer stretched over it (an absolute child) is still a card.
     const covers = (k, m) => Math.abs(k.box.w - m.box.w) < m.box.w * 0.04 && Math.abs(k.box.h - m.box.h) < m.box.h * 0.06
     let skin = null; if (!paints(n) && parts(n).length > 1 && b.w >= 80 && b.h >= 40) for (let k = parts(n).find(k => /absolute/.test(k.cs.position) && covers(k, n)), d = 0; k && d < 4 && !skin; d++) { if (paints(k)) skin = k; else k = parts(k).find(c => covers(c, k)) }
@@ -155,7 +171,7 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
   let all = []; const each = (list, up) => { for (const it of list) { it.up = up; all.push(it); each(it.kids, it) } }; each(top, null)
 
   // The same words laid over themselves: a colour or blend trick, or a rolling digit.
-  const twins = list => { const out = []; for (const i of list) { const t = i.text && out.find(o => o.text === i.text && Math.abs(o.box.x - i.box.x) < 4 && Math.abs(o.box.y - i.box.y) < i.box.h * 1.5); if (t) { t.double = i.n.cs.mixBlendMode !== 'normal' ? i.n.cs.mixBlendMode : t.n.cs.mixBlendMode !== 'normal' ? t.n.cs.mixBlendMode : 'copy'; for (let p = i.n; t.double === 'copy' && p; p = p.up) if (p.cs.mixBlendMode !== 'normal') t.double = p.cs.mixBlendMode } else { i.kids = twins(i.kids); out.push(i) } } return out }
+  const twins = list => { const out = []; for (const i of list) { const t = i.text && out.find(o => o.text === i.text && Math.abs(o.box.x - i.box.x) < 4 && Math.abs(o.box.y - i.box.y) < i.box.h * 1.5); if (t) { t.twin = i; t.double = i.n.cs.mixBlendMode !== 'normal' ? i.n.cs.mixBlendMode : t.n.cs.mixBlendMode !== 'normal' ? t.n.cs.mixBlendMode : 'copy'; for (let p = i.n; t.double === 'copy' && p; p = p.up) if (p.cs.mixBlendMode !== 'normal') t.double = p.cs.mixBlendMode } else { i.kids = twins(i.kids); out.push(i) } } return out }
   top = twins(top)
   // Small text right above a heading.
   const seq = all.filter(i => i.type && !i.surface)
@@ -172,6 +188,7 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
   const roles = i => i.kids.map(k => k.role)
   const alike = (a, b) => {
     if (a.role !== b.role) return false
+    if (a.role === 'shape' && (a.drawn.kind !== b.drawn.kind || a.drawn.inks[0] !== b.drawn.inks[0] || Math.abs(a.box.h - b.box.h) > 3 + a.box.h * 0.3)) return false
     if (a.type && b.type && (Math.abs(a.type.size - b.type.size) > 1 || Math.abs(a.type.weight - b.type.weight) > 60)) return false
     if (/heading|body|eyebrow/.test(a.role) && !a.up) return false
     if (/card|cell|media|grid|mock/.test(a.role) && Math.abs(a.box.w - b.box.w) > Math.max(a.box.w, b.box.w) * 0.16 && Math.abs(a.box.h - b.box.h) > Math.max(a.box.h, b.box.h) * 0.08) return false
@@ -181,6 +198,15 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
   const fold = list => {
     const out = []
     for (const i of list) { const f = out.find(o => alike(o, i)); if (f) (f.like ||= []).push(i); else out.push(i) }
+    // The odd one never stands for the others: a tile twice as tall is said on its own, with what sets it apart.
+    for (const o of [...out]) if (o.like?.length >= 2 && /card|cell|frame|media|mock/.test(o.role)) {
+      const l = [o, ...o.like], w = i => i.n.full?.w ?? i.box.w, h = i => i.n.full?.h ?? i.box.h, mid = f => l.map(f).sort((a, b) => a - b)[l.length >> 1], W = mid(w), H = mid(h), far = (v, m) => Math.abs(v - m) > m * 0.25, odd = l.filter(i => far(w(i), W) || far(h(i), H)); // whole sizes: one cut off by the edge of a strip is no exception
+      if (!odd.length || odd.length > l.length / 3) continue
+      const rest = l.filter(i => !odd.includes(i)); delete o.like; out.splice(out.indexOf(o), 1, rest[0], ...odd); if (rest.length > 1) rest[0].like = rest.slice(1)
+      for (const i of odd) i.odd = [far(h(i), H) && `${Math.round(h(i))} tall`, far(w(i), W) && `${Math.round(w(i))} wide`].filter(Boolean).join(' and ') + ` where the other ${rest.length} are ${[far(h(i), H) && Math.round(H), far(w(i), W) && Math.round(W)].filter(Boolean).join(' and ')}`
+    }
+    // Nor does one that is cut off at the edge of a strip, when another is whole.
+    for (const o of [...out]) if (o.like && o.n.full && o.n.full.w > o.box.w + 8) { const i = o.like.findIndex(k => k.n.full && k.n.full.w <= k.box.w + 8); if (i < 0) continue; const w = o.like[i]; w.like = [o, ...o.like.filter(k => k !== w)]; delete o.like; out[out.indexOf(o)] = w }
     // Two of something is not yet a pattern, unless they are containers.
     const need = r => (/card|cell|frame|grid|media|mock/.test(r) ? 1 : 2), res = []
     for (const o of out) { res.push(o); if (o.like && o.like.length < need(o.role)) { res.push(...o.like); delete o.like } }
@@ -199,8 +225,8 @@ function readOutline(L, { sel, also = [], ATTR, base, limit, depth }) {
   const name = i => { const e = i.n.e; if (!document.contains(e) || e.getRootNode() !== document) return null; if (!e.hasAttribute(ATTR)) e.setAttribute(ATTR, 'e' + ++next); return e.getAttribute(ATTR) }
   const deep = i => i.kids.reduce((a, k) => a + 1 + deep(k), 0)
   const out = i => {
-    const h = name(i), like = i.like?.map(k => ({ handle: name(k), box: k.box, ...diff(i, k) })), { n, up, kids, box, text, ...rest } = i
-    return { handle: h, ...rest, box: { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) }, ...(text && { text: cut(text) }), like, inside: open.has(i) ? 0 : deep(i), kids: open.has(i) ? kids.map(out) : [] }
+    const h = name(i), like = i.like?.map(k => ({ handle: name(k), box: k.box, ...diff(i, k) })), { n, up, kids, box, text, twin, ...rest } = i
+    return { handle: h, ...rest, ...(twin && { copy: name(twin) }), box: { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) }, ...(text && { text: cut(text) }), like, inside: open.has(i) ? 0 : i.role === 'mock' ? i.count - 1 : deep(i), kids: open.has(i) ? kids.map(out) : [] }
   }
   /** What sets one repeat apart from the first. */
   const diff = (a, b) => { const d = []; if (a.surface && b.surface) { if (a.surface.bg !== b.surface.bg) d.push(b.surface.bg || 'no fill') } if (/card|media/.test(a.role) && Math.abs(a.box.w - b.box.w) > a.box.w * 0.16) d.push(`${Math.round(b.box.w)} wide`); return d.length ? { diff: d.join(', ') } : {} }
@@ -262,8 +288,8 @@ const ratioOf = (w, h) => RATIOS.find(([r]) => Math.abs(w / h / r - 1) < 0.015)?
 export function factsFor(i, root) {
   const b = root.base, u = b.unit, W = root.box.w, out = []
   if (i.role === 'media' || i.role === 'mock') {
-    out.push(i.role === 'mock' ? `built from ${i.count} elements` : i.media.kind, `${i.box.w}x${i.box.h}`, ratioOf(i.box.w, i.box.h))
-    out.push(i.box.w >= W * 0.985 ? 'full bleed' : `${Math.round(i.box.w / W * 100)}% wide`)
+    out.push(i.role === 'mock' ? 'built in HTML' : i.media.kind, `${i.box.w}x${i.box.h}`, ratioOf(i.box.w, i.box.h))
+    out.push(i.box.w >= W * 0.985 ? 'full bleed' : `${Math.round(i.box.w / W * 100)}% of ${root.handle}'s width`)
     if (i.surface) out.push(...surfaceFacts(i.surface, u, { pad: false }).filter(x => x !== 'square'))
   } else if (i.role === 'rule') {
     const s = i.surface; out.push(`${i.upright ? i.box.w : i.box.h}px ${s.bg || s.border?.c || clip(s.gradient, 50) || ''}`, i.upright ? `${i.box.h} tall` : i.box.w >= W * 0.985 ? 'full bleed' : `${i.box.w} wide`)
@@ -275,8 +301,16 @@ export function factsFor(i, root) {
   } else if (i.type) { out.push(typeFacts(i.type, b)); if (i.centred && i.role !== 'label') out.push('centred'); if (i.surface) out.push(...surfaceFacts(i.surface, u)) } else if (i.role === 'grid') { out.push(layoutFacts(i.layout, u)); const m = Math.round((W - i.box.w) / 2); if (Math.abs(i.box.x - root.box.x - m) < 6 && m > 8) out.push(`${i.box.w} wide, centred`) } else if (i.role === 'cell') out.push(`${i.box.w}x${i.box.h}`); else if (/card|frame|backdrop/.test(i.role)) {
     out.push(`${i.box.w}x${i.box.h}`, ...surfaceFacts(i.surface, u, { pad: !i.surface.air || i.surface.pad.some(v => v > 1) })); if (i.also) out.push('inside ' + surfaceFacts(i.also, u, { pad: false }).filter(x => x !== 'square').join(' ')); if (i.layout) out.push(layoutFacts(i.layout, u))
   }
-  if (i.double) out.push(i.double === 'copy' ? 'set twice' : `a second copy lies over it, blended ${i.double}`)
+  if (i.role === 'shape') out.push(`${i.drawn.kind}${i.drawn.parts > 1 ? ` of ${i.drawn.parts} shapes` : ''}`, `${i.box.w}x${i.box.h}`, i.drawn.inks.join(' '))
+  if (i.odd) out.push(i.odd)
+  if (i.double) out.push(`set twice, its copy ${i.copy ? `${i.copy} ` : ''}is ${i.double === 'copy' ? 'in the same place' : `blended ${i.double}`}`)
   return out.filter(Boolean).join(', ')
+}
+
+/** What a picture is made of, in one line. */
+const madeOf = m => {
+  const pc = v => `${Math.max(1, Math.round(v * 100))}%`, sits = m.weight && m.filled < 0.6 ? `, weight ${m.weight === 'centre' ? 'in the centre' : `to the ${m.weight}`}` : ''
+  return m.colours.length ? `  ${m.ground ? `on ${m.ground}: ` : ''}${m.colours.map(c => `${c.hex} ${pc(c.share)}`).join(', ')}${m.weight ? `; fills ${pc(m.filled)} of its box${sits}` : ''}${m.cut.length ? `; cut off by the ${m.cut.join(' and ')} edge` : ''}` : '  shows next to nothing'
 }
 
 /** Aligned outline text. `opts.max` trims it with an honest count. */
@@ -285,6 +319,7 @@ export function outlineText(o, { max = 60 } = {}) {
   const add = (i, d) => {
     const gap = i.gap ? ('down' in i.gap ? (i.gap.down < -4 ? 'over' : `+${Math.max(0, i.gap.down)}`) : `>${i.gap.beside}`) : ''
     rows.push([`${'  '.repeat(d)}${i.handle || '(shadow)'}`, i.role, i.text ? `"${clip(i.text, 34)}"` : '', gap, factsFor(i, o) + (i.inside ? `  [+${i.inside} inside]` : '')])
+    if (i.made) rows.push(['', '', '', '', madeOf(i.made)])
     for (const k of i.kids) add(k, d + 1)
     if (i.like?.length) { const odd = i.like.filter(k => k.diff), hs = i.like.map(k => k.handle).filter(Boolean); rows.push([`${'  '.repeat(d)}`, '', '', '', `${i.like.length} more like ${i.handle}: ${hs.slice(0, 8).join(' ')}${hs.length > 8 ? ' …' : hs.length < i.like.length ? ` and ${i.like.length - hs.length} in shadow DOM` : ''}${odd.length ? ` (${odd.slice(0, 4).map(k => `${k.handle} ${k.diff}`).join('; ')})` : ''}`]) }
   }

@@ -102,6 +102,15 @@ export async function warmThrough(page, scroll, { max = 40, dwell = 160 } = {}) 
   return { stopped: i >= max }
 }
 
+/**
+ * Runs fn with the page scrolled to its top and back again after. Page coordinates are only dependable there: further down,
+ * sticky parts sit somewhere else than where they are laid out, piled up or pinned. Pages scrolled by script are left where they are.
+ */
+export async function atRest(page, fn) {
+  const scroll = await scrollerOf(page), back = /document|element/.test(scroll.kind) ? await position(page) : 0; if (back < 1) return fn()
+  await scrollToY(page, scroll, 0, { dwell: 0 }); try { return await fn() } finally { await scrollToY(page, scroll, back, { dwell: 0 }) }
+}
+
 /** Runs fn with the page live, then holds it still again. */
 export async function live(page, fn) { await page.evaluate(() => window.__mp?.thaw()); try { return await fn() } finally { await page.evaluate(() => window.__mp?.freeze()) } }
 

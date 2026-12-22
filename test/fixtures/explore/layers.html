@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>What lies over what</title>
+<style>
+  :root { --flex: 6lvh; --most: 3rem; --least: 2rem; --size: max(min(var(--flex), var(--most)), var(--least)); --brand: var(--violet); --violet: #5b34ff; --tile: #fbfaf8 }
+  * { margin: 0; box-sizing: border-box } body { font: 16px/1.5 Arial, sans-serif; color: #223; background: #fff }
+  section { padding: 80px 120px } h2 { font-size: 40px; line-height: 1.1; margin-bottom: 40px }
+  .hero { position: relative; display: grid } .hero h1 { grid-area: 1 / 1; font-size: var(--size); line-height: 1.2; width: 900px; color: #1c5a2a }
+  .hero canvas { position: absolute; left: 560px; top: 0; width: 500px; height: 300px } .hero h1 + canvas + h1 { position: relative; z-index: 2; color: rgb(0 20 255 / .5); mix-blend-mode: hard-light; pointer-events: none }
+  .tiles { display: grid; grid-template: "tall a b" 200px "tall c d" 200px / 1fr 1fr 1fr; gap: 24px } .tiles > div { background: var(--tile); border-radius: 12px; padding: 24px } .tall { grid-area: tall }
+  .demo { background: #14141c; border-radius: 16px 0 0 16px; margin: 0 -24px 20px 0; height: 300px; padding: 20px; color: #fff; font-size: 12px } .demo i { display: block; width: 40px; height: 12px; margin-bottom: 8px; background: #2a2a38 } .demo b { display: block; width: 90px; height: 28px; border-radius: 6px; background: #19c37d }
+  .acts a { display: inline-block; padding: 12px 24px; border-radius: 6px; color: #fff; background: var(--brand); text-decoration: none } .acts a + a { color: var(--brand); background: none; border: 1px solid; padding: 11px 23px }
+  .pile { margin: 0 120px 80px } .pile > div { position: sticky; top: 40px; height: 400px; padding: 24px; background: #eef; border: 1px solid #99c }
+  .strip { display: flex; gap: 16px; overflow: hidden; padding: 80px 0 80px 120px } .strip > div { flex: none; width: 380px; height: 240px; background: #ffe9e0; border-radius: 12px; padding: 24px }
+</style>
+<section class="hero" id="hero"><h1>Money that moves wherever your people are, and stays readable</h1><canvas width="500" height="300"></canvas><h1 aria-hidden="true">Money that moves wherever your people are, and stays readable</h1></section>
+<section id="tiles"><h2>One tall, four small</h2><div class="tiles">
+  <div class="tall"><div class="demo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b></b></div><h3>Send</h3><p>To anybody, anywhere you like.</p></div>
+  <div><h3>Safe</h3><p>Your keys stay with you.</p></div><div style="opacity: 1; padding: 24px; gap: 8px"><h3>Fast</h3><p>Seconds, not days or weeks.</p></div><div><h3>Clear</h3><p>Every fee is shown first.</p></div><div><h3>Kind</h3><p>People answer when you ask.</p></div></div></section>
+<section id="acts" class="acts"><h2>Two buttons and a drawing</h2><a href="#a">Get started</a> <a href="#b">Read more</a> <svg width="320" height="160" viewBox="0 0 320 160"><g><circle cx="60" cy="80" r="50" fill="#ff5a36"/><rect x="140" y="30" width="70" height="100" fill="#5b34ff"/><path d="M240 130 L280 30 L310 130 Z" fill="#19c37d"/></g></svg></section>
+<section id="pile" style="padding-bottom: 0"><h2>Cards that pile up while scrolling</h2></section><div class="pile"><div><h3>First of the pile</h3><p>It stays while the next one comes.</p></div><div><h3>Second of the pile</h3><p>It covers the one before it.</p></div><div><h3>Third of the pile</h3><p>It covers both in the end.</p></div></div>
+<section class="strip"><div><h3>One</h3><p>A card in a strip that runs on.</p></div><div><h3>Two</h3><p>A card in a strip that runs on.</p></div><div><h3>Three</h3><p>A card in a strip that runs on.</p></div><div><h3>Four</h3><p>A card in a strip that runs on.</p></div><div><h3>Five</h3><p>A card in a strip that runs on.</p></div></section>
+<script>const g = document.querySelector('canvas').getContext('2d'); g.fillStyle = '#ff9ad5'; g.fillRect(0, 0, 500, 300)</script>

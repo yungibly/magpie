@@ -3,7 +3,9 @@
 import { SHORT, longhands, physical, substitute } from './css.js'
 import { inPage } from './scan.js'
 import { sel } from './handles.js'
+import { atRest } from './scroll.js'
 import { look } from './seen.js'
+import { layers, readable } from './layers.js'
 import { clip, round } from './util.js'
 
 /** Winning declarations with what they still decide: [{...decl, name, sets:[longhand], part:boolean}], lowest first. */
@@ -42,11 +44,14 @@ export async function reasons(page, css, handle, { base, asked = [], all = false
   const hop = (name, from, pseudo) => { if (pseudo) { const d = a.pseudo[pseudo.slice(2)]?.findLast(d => d.prop === name && d.wins.length); if (d) return d.value } for (let i = from; i < scopes.length; i++) if (scopes[i].has(name)) return scopes[i].get(name) }
   const names = [...new Set([...list.map(d => d.value), ...scopes.flatMap(m => [...m.values()])].flatMap(v => v.match(/--[\w-]+/g) || []))]
   const ask = list.map(d => ({ level: d.level, pseudo: d.pseudo, props: [d.name, ...d.sets], sel: d.selector, vars: [...new Set(d.value.match(/--[\w-]+/g) || [])] }))
-  const facts = await inPage(page, readFacts, { s: sel(handle), ask, base }), t = facts.tint
+  const facts = await atRest(page, () => inPage(page, readFacts, { s: sel(handle), ask, base })), t = facts.tint
   if (t && (!asked.length || list.some(d => d.name === 'color'))) {
     await look(page, [t], { sel: sel(handle) })
     if (t.seen) { facts.seen = { ink: t.seen, authored: t.ink, why: t.why }; if (/^#\w{6}$/.test(facts.ground.hex)) facts.contrast = contrast(t.seen, facts.ground.hex) }
   }
+  // What lies over and under its words, and how well they can be read. Only the screen can tell once there is more than a flat ground.
+  const lay = (!asked.length || list.some(d => d.name === 'color')) && facts.self.text ? await layers(page, handle) : null, busy = lay && (lay.over.length || lay.under.length || t || /^a /.test(facts.ground.hex) || facts.effects.length)
+  if (busy) facts.read = await readable(page, handle, lay.words, [...lay.under, ...lay.over].filter(l => l.what === 'copy').map(l => l.handle))
   const out = []
   list.forEach((d, i) => {
     const f = facts.asks[i], now = d.part && !d.inherited ? '' : f.now[d.name], sub = f.now[d.sets[0]]
@@ -61,7 +66,16 @@ export async function reasons(page, css, handle, { base, asked = [], all = false
     if (facts.seen && d.name === 'color' && !d.pseudo) it.seen = facts.seen
     out.push(it)
   })
-  return { handle, ...facts.self, base, ground: facts.ground, place: facts.place, above: facts.above, skin: facts.skin, core: facts.core, effects: facts.effects, ...(facts.seen && { seen: facts.seen }), decls: out.filter(d => !d.reset), hidden: out.filter(d => d.reset).length, dead: a.own.filter(d => !d.wins.length && !d.prop.startsWith('--')).length, keyframes: a.keyframes, names: names.length }
+  return { handle, ...facts.self, base, ground: facts.ground, place: facts.place, above: facts.above, skin: facts.skin, core: facts.core, effects: facts.effects, ...(lay && { under: lay.under, over: lay.over }), ...(facts.read && { contrast: facts.read }), ...(facts.seen && { seen: facts.seen }), decls: out.filter(d => !d.reset), hidden: out.filter(d => d.reset).length, dead: a.own.filter(d => !d.wins.length && !d.prop.startsWith('--')).length, keyframes: a.keyframes, names: names.length, pseudos: Object.entries(facts.pseudo).filter(([p, v]) => !/^(none|normal)$/.test(v) && out.some(d => d.pseudo === p && !d.reset)).map(e => e[0]) }
+}
+
+/** For comparing: gives each result `rest`, the values it has for what only the others set, leaving out what cannot matter on it. */
+export async function defaults(page, all) {
+  const props = [...new Set(all.flatMap(r => r.decls.filter(d => !d.pseudo).map(d => d.prop)))]
+  for (const r of all) {
+    const set = new Set(r.decls.filter(d => !d.pseudo).map(d => d.prop)), ask = props.filter(p => !set.has(p) && !/^(width|height|min-|max-|aspect-ratio)/.test(p) && (r.text || !/^(type|colour)$/.test(facetOf(p)) || p === 'opacity') && (/grid|flex/.test(r.display) || !/gap$|^(align|justify|place)-(items|content)|^(flex-(direction|wrap)|grid-(template|auto))/.test(p)))
+    const now = await inPage(page, (L, { s, ask }) => { const c = getComputedStyle(document.querySelector(s)); return Object.fromEntries(ask.map(p => [p, c.getPropertyValue(p).replace(/rgba?\([^)]*\)/g, m => L.hex(m))])) }, { s: sel(r.handle), ask }); r.rest = Object.fromEntries(Object.entries(now).filter(e => e[1]).map(([p, v]) => [p, tidy(p, v)]))
+  }
 }
 
 /** WCAG contrast of two plain colours. */
@@ -105,12 +119,32 @@ function relation(d, facts, base, f) {
   if (d.prop === 'font-size') out.push(n === base.body ? 'body size' : `${times(n, base.body)}x body`)
   else if (d.prop === 'line-height') { if (px) out.push(`${times(n, size)} x size`) } else if (d.prop === 'letter-spacing') { if (px && n) out.push(`${round(n / size, 3)}em`) }
   else if (/^(padding|margin|gap|row-gap|column-gap|inset|top|right|bottom|left)/.test(d.prop)) { const v = inU(d.sides || [d.value]); if (v) out.push(v) }
-  else if (d.prop === 'color' && !d.pseudo) { if (facts.contrast) out.push(`${facts.contrast}:1 on ${facts.ground.hex}`) }
+  else if (d.prop === 'color' && !d.pseudo) { if (facts.contrast && !facts.read) out.push(`${facts.contrast}:1 on ${facts.ground.hex}`) }
   else if (/^(max-|min-)?width$/.test(d.prop) && px) { const p = S.parentW; if (d.prop === 'max-width' && S.w < n - 1) out.push(`not reached, is ${S.w}`); else if (S.measure && facts.wordy && d.prop !== 'min-width') out.push(`~${S.measure} characters a line`); else if (p && n < p - 1) out.push(`${Math.round(n / p * 100)}% of parent`); else if (p && Math.abs(n - p) < 1) out.push('all of parent') }
   else if (/^(max-|min-)?height$/.test(d.prop) && px) { const v = inU([d.value]); if (Math.abs(n - facts.vh) < 2) out.push('the whole screen'); else if (v) out.push(v) }
   else if (/radius$/.test(d.prop) && !d.pseudo) { const r = parseFloat(d.value); if (r) { if (r >= Math.min(S.w, S.h) / 2 - 1) out.push(S.w - S.h < 2 && S.h - S.w < 2 ? 'circle' : 'pill'); else if (facts.nest) { const { r: R, gap, handle } = facts.nest; out.push(Math.abs(R - gap - r) < 1.5 ? `concentric with ${handle}: ${R} - ${gap} inset` : `inside ${handle} with ${R}, ${gap} inset`) } } }
   else if (d.prop === 'aspect-ratio') out.push(`${S.w}x${S.h}`)
+  if (/(min|max|clamp)\(/.test(d.resolved)) { const w = workOut(d.resolved, { ...facts.window, em: d.prop === 'font-size' ? S.parentSize : size }); if (w) out.push(w) }
   return out.join(', ')
+}
+
+/** For a length that follows the window between limits: which of its parts decides here. '' when nothing in it is fluid or it needs more to know. */
+export function workOut(src, { vw, vh, rem, em }) {
+  const U = { px: 1, '': 1, rem, em }; for (const [k, v] of [['w', vw], ['h', vh], ['min', Math.min(vw, vh)], ['max', Math.max(vw, vh)], ['i', vw], ['b', vh]]) for (const p of ['v', 'sv', 'lv', 'dv']) U[p + k] = v / 100
+  let i = 0; const s = src.trim(), ws = () => { while (s[i] === ' ') i++ }, bad = () => { throw 0 }, leaf = (v, from, fluid, kids = []) => ({ v, text: s.slice(from, i).trim(), fluid: fluid || kids.some(k => k.fluid), kids })
+  const prim = () => {
+    ws(); const from = i, f = /^(calc|min|max|clamp)?\(/.exec(s.slice(i))
+    if (!f) { const n = /^[-+]?(?:\d*\.)?\d+(?:e[-+]?\d+)?([a-z%]*)/i.exec(s.slice(i)); if (!n || !(n[1] in U)) bad(); i += n[0].length; return leaf(parseFloat(n[0]) * U[n[1]], from, /^[sld]?v/.test(n[1])) }
+    i += f[0].length; const a = [sum()]; while (ws(), s[i] === ',') { i++; a.push(sum()) } if (s[i++] !== ')') bad()
+    if (!f[1] || f[1] === 'calc') return a.length === 1 ? { ...a[0], text: s.slice(from + f[0].length, i - 1).trim() } : bad()
+    const pick = f[1] === 'min' ? a.reduce((p, q) => (q.v < p.v ? q : p)) : f[1] === 'max' ? a.reduce((p, q) => (q.v > p.v ? q : p)) : a[1].v < a[0].v || a[2].v < a[0].v ? a[0] : a[1].v > a[2].v ? a[2] : a[1]
+    return { ...leaf(pick.v, from, false, a), by: pick.by || pick, lost: a.filter(x => x !== pick).flatMap(x => (x.by ? [x.by, ...x.lost] : [x])).concat(pick.lost || []) }
+  }
+  const prod = () => { const from = i; let l = prim(); while (ws(), /[*/]/.test(s[i] || '')) { const op = s[i++], r = prim(); l = leaf(op === '*' ? l.v * r.v : l.v / r.v, from, false, [l, r]) } return l }
+  const sum = () => { ws(); const from = i; let l = prod(); while (ws(), /[+-]/.test(s[i] || '')) { const op = s[i++], r = prod(); l = leaf(op === '+' ? l.v + r.v : l.v - r.v, from, false, [l, r]) } return l }
+  let n; try { n = sum(); ws(); if (i < s.length) bad() } catch (e) { if (e !== 0) throw e; return '' }
+  if (!n.by || !n.fluid) return ''; if (n.by.fluid) return `${n.by.text} decides`
+  const lost = n.lost.find(l => l.fluid); return lost ? `${n.by.text} is the limit, ${lost.text} would be ${round(lost.v, 1)}px` : ''
 }
 
 /** In the page: computed values, custom properties, matching selectors, and the surroundings. */
@@ -125,7 +159,7 @@ function readFacts(L, { s, ask, base }) {
   })
   const r = e.getBoundingClientRect(), par = ups[0], pr = par?.getBoundingClientRect(), pc = par && getComputedStyle(par), text = L.clean(e.innerText)
   // The ground it stands on, and anything above it that tints, fades or cuts it.
-  let ground = null; for (const p of [e, ...ups]) { const c = getComputedStyle(p), b = rgba(c.backgroundColor); if (/url\(|gradient/.test(c.backgroundImage) && c.webkitBackgroundClip !== 'text') { ground = { hex: /gradient/.test(c.backgroundImage) ? 'a gradient' : 'a picture', by: p === e ? '' : name(p) }; break } if (b[3] > 0.5) { ground = { hex: hex(b), by: p === e ? '' : name(p), rgb: b }; break } }
+  let ground = null; for (const p of [e, ...ups]) { const c = getComputedStyle(p), b = rgba(c.backgroundColor); if (/url\(|gradient/.test(c.backgroundImage) && c.webkitBackgroundClip !== 'text') { ground = { hex: /gradient/.test(c.backgroundImage) ? 'a gradient' : 'a picture', by: '', el: p !== e && p }; break } if (b[3] > 0.5) { ground = { hex: hex(b), by: '', el: p !== e && p, rgb: b }; break } }
   ground ||= { hex: base.bg, by: 'the page', rgb: rgba(base.bg.replace(/\/.*/, '')) }
   const lum = c => { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]) }
   let contrast = 0; if (ground.rgb && text) { const a = lum(over(rgba(cs.color), ground.rgb)), b = lum(ground.rgb); contrast = Math.round((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) * 10) / 10 }
@@ -148,6 +182,10 @@ function readFacts(L, { s, ask, base }) {
       const near = (v, i) => lefts.reduce((a, l, j) => (Math.abs(l[i] - v) < Math.abs(lefts[a][i] - v) ? j : a), 0), ml = px(cs.marginLeft), mr = px(cs.marginRight)
       Object.assign(place, { kind: 'grid', subgridOf: G === P ? '' : tag(G), tracks: tracks.length, even: tracks.length > 1 && Math.max(...tracks) - Math.min(...tracks) < 2, sizes: tracks.slice(0, 8).map(Math.round), gap, rowGap: px(c.rowGap), justify: c.justifyItems, align: cs.alignSelf !== 'auto' ? cs.alignSelf : c.alignItems })
       if (tracks.length > 1) { const a = near(r.left - ml, 0), z = near(r.right + mr, 1); Object.assign(place, { from: a + 1, to: z + 1, snug: Math.abs(lefts[a][0] - r.left) < 3 && Math.abs(lefts[z][1] - r.right) < 3 }) }
+      // Rows, when it spans several, and the parent's drawing of the grid when it is placed by an area's name.
+      const rows = (c.gridTemplateRows.replace(/\[[^\]]*\]/g, '').match(/[\d.]+px/g) || []).map(parseFloat), tops = []; let y = pr.top + px(c.borderTopWidth) + px(c.paddingTop); if (P !== par) y = P.getBoundingClientRect().top + px(c.borderTopWidth) + px(c.paddingTop); for (const t of rows) { tops.push([y, y + t]); y += t + px(c.rowGap) }
+      if (rows.length > 1) { const hit = tops.map(([a, b], i) => [Math.min(b, r.bottom) - Math.max(a, r.top), b - a, i]).filter(([o, h]) => o > Math.max(1, h * 0.3)).map(x => x[2]); if (hit.length > 1 || cs.gridRowEnd !== 'auto') Object.assign(place, { rows: rows.length, rowFrom: hit[0] + 1, rowTo: hit.at(-1) + 1 }) }
+      const area = /^[a-z_][\w-]*$/i.test(cs.gridRowStart) && !/^(auto|span)$/.test(cs.gridRowStart) ? cs.gridRowStart : ''; if (area && c.gridTemplateAreas !== 'none') Object.assign(place, { area, areas: c.gridTemplateAreas })
     } else if (/flex/.test(c.display)) Object.assign(place, { kind: 'flex', dir: c.flexDirection, justify: c.justifyContent, align: cs.alignSelf !== 'auto' ? cs.alignSelf : c.alignItems, gap: /column/.test(c.flexDirection) ? px(c.rowGap) : px(c.columnGap), grow: +cs.flexGrow, basis: cs.flexBasis, wrap: c.flexWrap !== 'nowrap', count: [...P.children].filter(k => !/absolute|fixed/.test(getComputedStyle(k).position) && getComputedStyle(k).display !== 'none').length })
     else Object.assign(place, { kind: /inline/.test(cs.display) ? 'inline' : 'flow', centred: Math.abs((r.left - pr.left) - (pr.right - r.right)) < 2 && r.width < pr.width - 4 })
     if (cs.position === 'sticky') place.sticky = cs.top !== 'auto' ? `top ${cs.top}` : `bottom ${cs.bottom}`
@@ -171,8 +209,8 @@ function readFacts(L, { s, ask, base }) {
   const deepBlocks = [...e.querySelectorAll('*')].some(k => !/inline|contents|none/.test(getComputedStyle(k).display) && L.clean(k.innerText))
   const deep = !L.clean([...e.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join('')) && text ? [...e.querySelectorAll('*')].find(k => [...k.childNodes].some(n => n.nodeType === 3 && n.data.trim()) && getComputedStyle(k).display !== 'none') : null
   return {
-    asks, tint: speaker ? L.tint(speaker) : null, up: ups.map(p => ({ name: name(p), n: ups.indexOf(p) + 1 })), ground: { hex: ground.hex, by: ground.by }, contrast, effects: [...new Set(effects)].slice(0, 4), nest, skin, core, wordy: !deepBlocks, vh: innerHeight, place, above, pseudo: Object.fromEntries(['before', 'after'].map(p => ['::' + p, getComputedStyle(e, '::' + p).content])),
-    self: { tag: e.tagName.toLowerCase(), text: text.slice(0, 80), w: Math.round(r.width), h: Math.round(r.height), size: px(cs.fontSize), parentW: pr ? Math.round(pr.width - px(pc.paddingLeft) - px(pc.paddingRight)) : 0, position: cs.position, measure: lines > 1 && text.length > 60 ? Math.round(text.length / (lines - 0.4)) : 0, border: Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].map(k => [k.toLowerCase(), parseFloat(cs[`border${k}Width`]) > 0 && cs[`border${k}Style`] !== 'none' && rgba(cs[`border${k}Color`])[3] > 0.01])), outline: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0, moves: cs.transitionDuration.split(',').some(t => parseFloat(t) > 0), animation: cs.animationName, inner: deep && L.clean(deep.innerText).length > text.length * 0.5 && getComputedStyle(deep).cssText !== cs.cssText && ['fontSize', 'fontWeight', 'color', 'fontFamily'].some(k => getComputedStyle(deep)[k] !== cs[k]) ? tag(deep) : '' },
+    asks, tint: speaker ? L.tint(speaker) : null, up: ups.map(p => ({ name: name(p), n: ups.indexOf(p) + 1 })), ground: { hex: ground.hex, by: !ground.el ? ground.by : /^(BODY|HTML)$/.test(ground.el.tagName) ? 'the page' : tag(ground.el) }, contrast, effects: [...new Set(effects)].slice(0, 4), nest, skin, core, wordy: !deepBlocks, vh: innerHeight, window: { vw: innerWidth, vh: innerHeight, rem: parseFloat(getComputedStyle(document.documentElement).fontSize) }, place, above, pseudo: Object.fromEntries(['before', 'after'].map(p => ['::' + p, getComputedStyle(e, '::' + p).content])),
+    self: { tag: e.tagName.toLowerCase(), text: text.slice(0, 80), w: Math.round(r.width), h: Math.round(r.height), size: px(cs.fontSize), parentSize: pc ? px(pc.fontSize) : 16, display: cs.display, parentW: pr ? Math.round(pr.width - px(pc.paddingLeft) - px(pc.paddingRight)) : 0, position: cs.position, measure: lines > 1 && text.length > 60 ? Math.round(text.length / (lines - 0.4)) : 0, border: Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].map(k => [k.toLowerCase(), parseFloat(cs[`border${k}Width`]) > 0 && cs[`border${k}Style`] !== 'none' && rgba(cs[`border${k}Color`])[3] > 0.01])), outline: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0, moves: cs.transitionDuration.split(',').some(t => parseFloat(t) > 0), animation: cs.animationName, inner: deep && L.clean(deep.innerText).length > text.length * 0.5 && getComputedStyle(deep).cssText !== cs.cssText && ['fontSize', 'fontWeight', 'color', 'fontFamily'].some(k => getComputedStyle(deep)[k] !== cs[k]) ? tag(deep) : '' },
   }
 }
 export { SHORT }
