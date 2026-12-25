@@ -29,6 +29,16 @@ async function setup(t) {
   const {store,close}=await workbench()
   const server=createServer((req,res)=>{
     res.writeHead(req.url==='/gone'?404:200,{'content-type':'text/html; charset=utf-8'})
+    if(req.url==='/submit'||req.url==='/receipt')return res.end(`<!doctype html>
+      <meta name="viewport" content="width=device-width">
+      <button style="padding:2em">Send</button>
+      <script>
+        document.title = 'Sent ' + (localStorage.clicks || 0)
+        document.querySelector('button').onclick=()=>{
+          localStorage.clicks=1+Number(localStorage.clicks||0)
+          setTimeout(()=>location.assign('/receipt'),75)
+        }
+      </script>`)
     if(req.url==='/story')return res.end(html+`<div style="height:1600px"></div>
       <h2 style="font-size:94px">Finish</h2>
       <a href="/gone">Broken link</a>
@@ -128,6 +138,19 @@ test('a multi-route tour shares state within each width, never between widths or
   assert.equal(outcome.preferred,null)
   writeFileSync(join(match.packets[0],'A','390-1.png'),'changed')
   await assert.rejects(run('decide',match.id,'--votes',votes),/changed/)
+})
+
+test('a navigation during live measurement recovers without tapping twice',async t=>{
+  const {url,run,file}=await setup(t)
+  const path=file('order.json',[{route:'/submit',capture:false},{click:'button'}])
+  const tour=await run('tour',url,'--flow',path,'--widths','390,1024','--mobile','--live','350')
+  assert.equal(tour.sources.length,1)
+  for(const view of tour.sources[0].views){
+    assert.equal(view.route,'/receipt')
+    assert.equal(view.title,'Sent 1')
+    assert.ok(view.motion.frames>=1)
+    assert.ok(existsSync(view.image))
+  }
 })
 
 test('a failed component can leave a convincing footer at the wrong position',async t=>{

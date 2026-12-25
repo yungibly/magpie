@@ -45,6 +45,32 @@ async function observeMotion(ms) {
   return result
 }
 
+// Actions can replace the document even after Playwright reports success.
+// Only repeat read-only observations. A second click could place a second
+// order. Never write an image until the observation stays on one document.
+async function observeStep(page,read) {
+  let version=0
+  const commit=frame=>{if(frame===page.mainFrame())version++}
+  page.on('framenavigated',commit)
+  try {
+    for(let n=0;n<3;n++) {
+      const current=version
+      try {
+        const result=await read()
+        if(current===version)return result
+      } catch(e) {
+        if(page.isClosed()||!(/Execution context was destroyed|Cannot find context with specified id/i.test(e.message)))throw e
+        // A destroyed world may precede the commit event. Waiting for the
+        // old document's load state would immediately burn all retries.
+        if(current===version)await page.waitForEvent('framenavigated',{
+          predicate:frame=>frame===page.mainFrame(),timeout:5000
+        })
+      }
+    }
+    throw Error('The page kept navigating. Allow the next route to finish with --wait.')
+  } finally {page.off('framenavigated',commit)}
+}
+
 async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings},dir) {
   const height=width<=500?844:900
   const phone=!!mobile&&width<768
@@ -87,34 +113,45 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           if(action==='fill')await item.fill(value)
           if(action==='select')await item.selectOption(value)
         }
-        await page.waitForLoadState('domcontentloaded')
-        if(waitMs)await page.waitForTimeout(waitMs)
-        if(failure)throw Error('Navigation returned HTTP '+failure+'.')
-        if(new URL(page.url()).origin!==url.origin)throw Error('Page left the local app.')
+        const captured=await observeStep(page,async()=>{
+          await page.waitForLoadState('domcontentloaded')
+          if(waitMs)await page.waitForTimeout(waitMs)
+          if(failure)throw Error('Navigation returned HTTP '+failure+'.')
+          if(new URL(page.url()).origin!==url.origin)throw Error('Page left the local app.')
+          // Chromium can deliver a tap before its default navigation has
+          // committed. A skipped stop still has to let the handler run.
+          if(!show) {
+            if(phone&&action==='click')await page.evaluate(()=>new Promise(done=>
+              requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))
+            return
+          }
+          const [ready,motion]=await Promise.all([page.evaluate(`(${pageReady})(innerHeight,true)`),
+            live?page.evaluate(observeMotion,Number(live)):undefined])
+          // Hover and click may have scrolled. Keep the interaction intact.
+          const sample=await page.evaluate(`(()=>{
+            const y=scrollY
+            const frame=(${extract})({minY:y,maxHeight:y+innerHeight})
+            for(const box of frame.boxes)box.y-=y
+            return {...frame,height:innerHeight,offset:y}
+          })()`)
+          const {findings}=await page.evaluate(inspect)
+          let tracks,coverage
+          if(bindings) {
+            const {track,describeTracks}=await import('./track.js')
+            tracks=await track(page,bindings)
+            coverage=describeTracks(tracks)
+          }
+          const extra=await page.evaluate(()=>({
+            overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
+            broken:[...document.images].filter(im=>im.complete&&!im.naturalWidth&&im.getBoundingClientRect().width>1).length,
+            title:document.title,
+            route:location.pathname
+          }))
+          const image=await page.screenshot({type:'png',timeout:8000})
+          return {ready,motion,sample,findings,tracks,coverage,extra,image}
+        })
         if(!show)continue
-        const [ready,motion]=await Promise.all([page.evaluate(`(${pageReady})(innerHeight,true)`),
-          live?page.evaluate(observeMotion,Number(live)):undefined])
-        // Hover and click may have scrolled. Keep the interaction intact.
-        const sample=await page.evaluate(`(()=>{
-          const y=scrollY
-          const frame=(${extract})({minY:y,maxHeight:y+innerHeight})
-          for(const box of frame.boxes)box.y-=y
-          return {...frame,height:innerHeight,offset:y}
-        })()`)
-        const {findings}=await page.evaluate(inspect)
-        let tracks,coverage
-        if(bindings) {
-          const {track,describeTracks}=await import('./track.js')
-          tracks=await track(page,bindings)
-          coverage=describeTracks(tracks)
-        }
-        const extra=await page.evaluate(()=>({
-          overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
-          broken:[...document.images].filter(im=>im.complete&&!im.naturalWidth&&im.getBoundingClientRect().width>1).length,
-          title:document.title,
-          route:location.pathname
-        }))
-        const image=await page.screenshot({type:'png',timeout:8000})
+        const {ready,motion,sample,findings,tracks,coverage,extra,image}=captured
         const file=join(dir,width+'-'+(i+1)+'.png')
         await save(file,image)
         const warnings=[...problems,...sample.warnings.filter(s=>!s.startsWith('Background images, gradients'))]
