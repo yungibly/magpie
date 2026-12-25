@@ -46,16 +46,17 @@ export async function overview(page, o) {
     // One viewport at a time, each shrunk at once, laid end to end and then cut where sections start.
     const flat = segs.filter(s => !s.moments && !s.done), parts = []
     const shot = async y => {
-      const at = Math.round(await scrollToY(page, scroll, y, { dwell: 40 }))
-      await wake(page); await hold(page)
+      const at = o.fixed ? 0 : Math.round(await scrollToY(page, scroll, y, { dwell: 40 }))
+      if (!o.fixed) { await wake(page); await hold(page) }
       await look(); const top = Math.round(at * scale), full = Math.round((at + vh) * scale) - top, h = Math.max(1, Math.min(full, Math.round(H * scale) - top))
       parts.push({ input: await sharp(await steady(() => page.screenshot({ type: 'jpeg', quality: 92, animations: 'allow', caret: 'hide' }))).resize({ width: colW, height: full, fit: 'fill' }).extract({ left: 0, top: 0, width: colW, height: h }).png().toBuffer(), left: 0, top })
     }
-    await revealed(page, async () => {
+    if (o.fixed) await shot(0)
+    else await revealed(page, async () => {
       await shot(0)
       await withoutFloating(page, null, async () => { for (let y = vh; y < H; y += vh) if (flat.some(s => s.y1 > y && s.y0 < y + vh)) await shot(y) })
     })
-    await scrollToY(page, scroll, 0, { dwell: 60 })
+    if (!o.fixed) await scrollToY(page, scroll, 0, { dwell: 60 })
     const long = await sharp({ create: { width: colW, height: Math.max(1, Math.round(H * scale)), channels: 3, background: '#fff' } }).composite(parts).raw().toBuffer({ resolveWithObject: true })
     for (const [i, s] of segs.entries()) if (!s.moments && !s.done) {
       const top = Math.round(s.y0 * scale), h = Math.min(long.info.height, Math.round(s.y1 * scale)) - top; if (h < 1) continue

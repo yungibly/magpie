@@ -14,7 +14,10 @@ export async function visit(ctx, { width } = {}) {
   const session = ctx.store.session(ctx.flags.session), page = await (await ctx.browser()).page(session), usual = session.viewport
   const want = { width: width || usual.width, height: usual.height }, other = want.width !== usual.width
   const to = async set => { const had = await given(page); await thaw(page); await set(); await sleep(200); await settle(page, { quiet: 400, limit: 4000 }); await noteLost(page, had, usual.width); await freeze(page) }
-  const now = await page.evaluate(() => [innerWidth, innerHeight, outerWidth, outerHeight].join()), off = now !== [usual.width, usual.height, usual.width, usual.height].join()
+  // Window decorations and minimum widths make outer dimensions unreliable. On a fresh connection the
+  // inner size is native. With emulation still active, restore the window behind it before disconnecting.
+  const off = await page.evaluate(({ width, height }) => innerWidth !== width || innerHeight !== height, usual)
+  if (!off && page.viewportSize()) await resize(page, usual)
   if (off || other) await to(async () => { if (off) await resize(page, usual); if (other) await page.setViewportSize(want) })
   return { session, page, changed: off || other, ...want, leave: async () => { if (other) await to(() => page.setViewportSize(usual)) } }
 }

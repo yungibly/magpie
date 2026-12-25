@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field notes — Habitat</title>
+<style>
+  * { box-sizing: border-box }
+  :root { color-scheme: light; --paper: #f5f4ee; --ink: #12271b; --accent: #00694a; --line: #b9c4b0 }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; --paper: #12271b; --ink: #f5f4ee; --accent: #bcf485; --line: #3e6141 }
+  }
+  body { margin: 0 auto; max-width: 1400px; padding: 0 4vw; color: var(--ink); background: var(--paper); font: 18px/1.4 Arial, sans-serif }
+  nav, header, footer { display: flex; justify-content: space-between; gap: 24px; align-items: center }
+  nav, footer { min-height: 66px; font-size: 14px }
+  nav { border-bottom: 1px solid var(--line) }
+  nav span { margin-right: auto; font-size: 22px; font-weight: 700 }
+  a { color: inherit; text-underline-offset: .25em }
+  header { padding: 42px 0 }
+  h1, h2, p { margin: 0 }
+  h1, h2 { font: 400 clamp(48px, 6vw, 96px)/1.05 Georgia, serif; letter-spacing: -.04em }
+  h2 { margin: 16px 0 8px; font-size: 36px }
+  button { border: none; border-radius: 24px; color: var(--paper); background: var(--accent); padding: 12px 24px; font: inherit; transition: transform 180ms ease }
+  button:hover { transform: translateY(-2px) }
+  section { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px }
+  article div { position: relative; aspect-ratio: 4/3; overflow: hidden; border-radius: 12px; background: var(--sky) }
+  article div::before, article div::after { content: ''; position: absolute; border-radius: 50% 50% 0 0 }
+  article div::before { width: 44%; aspect-ratio: 1; left: 15%; top: 20%; border-radius: 50%; background: #fff2bf }
+  article div::after { inset: 45% -30% -35% -40%; background: var(--land); transform: rotate(var(--slope)) }
+  footer { margin: 46px 0 0; border-top: 1px solid var(--line) }
+  @media (max-width: 700px) {
+    section { grid-template-columns: 1fr }
+    header { align-items: start; flex-flow: column }
+    nav { gap: 14px }
+  }
+</style>
+<nav><span>Habitat</span><a href="#walks">Walks</a><a href="#archive">Archive</a></nav>
+<main>
+  <header><h1>Field notes</h1><button>Join a walk</button></header>
+  <section id="walks">
+    <article><div style="--sky:#c4dfd3;--land:#2f7158;--slope:10deg"></div><h2>Cedar grove</h2><p>Look for the new, pale tips of branches along the north side of the trail.</p></article>
+    <article><div style="--sky:#f9c477;--land:#c75326;--slope:-25deg"></div><h2>Red clay</h2><p>Follow the riverbed out toward the bluff before the first heat of the day.</p></article>
+    <article><div style="--sky:#c5d5fb;--land:#485892;--slope:20deg"></div><h2>Quiet water</h2><p>Listen for swifts under the low bridge as the light starts to fade.</p></article>
+  </section>
+</main>
+<footer id="archive"><span>Spring · 03 walks</span><a href="#walks">Back to walks</a></footer>
+</html>

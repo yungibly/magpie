@@ -24,5 +24,11 @@
     "playwright": {
       "optional": true
     }
-  }
+  },
+  "files": [
+    "bin",
+    "src",
+    "skill",
+    "examples/moves"
+  ]
 }

@@ -1,0 +1,25 @@
+{"cmd":"peek url","shot":true,"ms":1755,"wall":1795,"status":200,"fonts":"loaded","bytes":93926}
+{"cmd":"peek url","shot":true,"ms":349,"wall":350,"status":200,"fonts":"loaded","bytes":93926}
+{"cmd":"peek url","shot":true,"ms":364,"wall":365,"status":200,"fonts":"loaded","bytes":93926}
+{"cmd":"peek url","shot":true,"ms":510,"wall":512,"status":200,"fonts":"loaded","bytes":93926}
+{"cmd":"peek url","shot":true,"ms":433,"wall":434,"status":200,"fonts":"loaded","bytes":93926}
+{"cmd":"peek url","shot":true,"ms":339,"wall":340,"status":200,"fonts":"loaded","bytes":93926}
+{"cmd":"peek url","shot":false,"ms":195,"wall":197,"status":200,"fonts":"loaded","bytes":null}
+{"cmd":"peek url","shot":false,"ms":251,"wall":257,"status":200,"fonts":"loaded","bytes":null}
+{"cmd":"peek url","shot":false,"ms":175,"wall":177,"status":200,"fonts":"loaded","bytes":null}
+{"cmd":"peek url","shot":false,"ms":217,"wall":219,"status":200,"fonts":"loaded","bytes":null}
+{"cmd":"peek url","shot":false,"ms":517,"wall":518,"status":200,"fonts":"loaded","bytes":null}
+{"cmd":"open url","shot":true,"ms":4663,"wall":4664}
+{"cmd":"open url","shot":true,"ms":3824,"wall":3825}
+{"cmd":"open url","shot":true,"ms":4037,"wall":4037}
+{"cmd":"peek","shot":false,"ms":47,"wall":48,"status":null,"fonts":"loaded","bytes":null}
+{"cmd":"peek","shot":false,"ms":64,"wall":64,"status":null,"fonts":"loaded","bytes":null}
+{"cmd":"peek","shot":false,"ms":36,"wall":38,"status":null,"fonts":"loaded","bytes":null}
+{"cmd":"peek","shot":false,"ms":36,"wall":37,"status":null,"fonts":"loaded","bytes":null}
+{"cmd":"peek","shot":false,"ms":33,"wall":33,"status":null,"fonts":"loaded","bytes":null}
+{"cmd":"peek","shot":true,"ms":82,"wall":82,"status":null,"fonts":"loaded","bytes":91262}
+{"cmd":"peek","shot":true,"ms":68,"wall":69,"status":null,"fonts":"loaded","bytes":91262}
+{"cmd":"peek","shot":true,"ms":70,"wall":70,"status":null,"fonts":"loaded","bytes":91262}
+{"cmd":"peek","shot":true,"ms":70,"wall":71,"status":null,"fonts":"loaded","bytes":91262}
+{"cmd":"peek","shot":true,"ms":80,"wall":81,"status":null,"fonts":"loaded","bytes":91262}
+{"cmd":"close","shot":true,"ms":54,"wall":55}

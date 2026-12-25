@@ -60,6 +60,11 @@ export async function shootElement(page, selector, { pad = 0, maxHeight = 4000, 
  */
 export async function resize(page, { width, height }) {
   const c = await page.context().newCDPSession(page)
-  try { const { windowId } = await c.send('Browser.getWindowForTarget'); await c.send('Browser.setWindowBounds', { windowId, bounds: { width, height } }) } catch {} finally { await c.detach().catch(() => {}) }
+  try {
+    const { windowId } = await c.send('Browser.getWindowForTarget')
+    // Full Chromium includes its toolbar in window bounds, even headless. Older shells only support bounds.
+    try { await c.send('Browser.setContentsSize', { windowId, width, height }) }
+    catch { await c.send('Browser.setWindowBounds', { windowId, bounds: { width, height } }) }
+  } catch {} finally { await c.detach().catch(() => {}) }
   await page.setViewportSize({ width, height })
 }

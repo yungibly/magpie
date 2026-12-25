@@ -4,7 +4,7 @@ import path from 'node:path'
 import { settle, freeze, resize, shootElement } from '../core/page.js'
 import { targetId } from '../core/browser.js'
 import { clearOverlays, waitForLoader } from '../core/overlays.js'
-import { findScroller, holdAt, warmThrough } from '../core/scroll.js'
+import { findScroller, holdAt, markHeld, warmThrough } from '../core/scroll.js'
 import { findSections } from '../core/sections.js'
 import { servedFile } from '../core/selector.js'
 import { arrive, canvases, unfinished } from '../core/arrive.js'
@@ -65,29 +65,47 @@ async function visitUrl(ctx, url, name, view = {}) {
     await fail(/ERR_NAME_NOT_RESOLVED/.test(m) ? `No site answers at ${host}. Check the address.` : /Timeout/.test(m) ? `${host} did not answer within 30 seconds.` : /ERR_ABORTED/.test(m) ? `${url} is a download, not a page.` : `${host} could not be opened: ${m.split('\n')[0].replace(/^page\.goto: /, '')}`)
   }
   const html = await res?.text().catch(() => null) // look and why name selectors that also hold in the page as it was sent
-  await settle(page, { quiet: 500, limit: 7000 })
+  const staticPage = !res?.headers().refresh && await passive(page, html)
+  if (!staticPage) await settle(page, { quiet: 500, limit: 7000 })
   tick('settled')
   const status = res?.status() || 200, title = clip(await page.title(), 90)
   const wall = await page.evaluate(() => /just a moment|attention required|access denied|verify you are human|are you a robot|unusual traffic|enable javascript and cookies/i.test(document.title + ' ' + document.body.innerText.slice(0, 600)) && document.body.innerText.length < 1500)
   if (wall || status === 403 || status === 429) await fail(`${new URL(url).hostname} refuses automated visits (${wall ? 'it shows a verification page' : 'HTTP ' + status}). magpie does not work around that; pick another reference.`)
 
   const loader = await waitForLoader(page), cleared = await clearOverlays(page)
-  tick('overlays'); const scroll = await findScroller(page); tick('scroller')
-  await warmThrough(page, scroll); cleared.push(...await clearOverlays(page))
-  await settle(page, { quiet: 300, limit: 2500 }); if (scroll.kind === 'document') scroll.height = await page.evaluate(() => document.documentElement.scrollHeight)
+  tick('overlays'); const scroll = await findScroller(page, { passive: staticPage }); tick('scroller')
+  const fixed = staticPage && !cleared.length && loader === 'none' && scroll.kind === 'none'
+  if (!fixed) {
+    await warmThrough(page, scroll); cleared.push(...await clearOverlays(page))
+    await settle(page, { quiet: 300, limit: 2500 })
+  }
+  if (scroll.kind === 'document') scroll.height = await page.evaluate(() => document.documentElement.scrollHeight)
   await freeze(page); tick('warm')
   let found = await findSections(page); tick('sections')
   const wait = await waitFor(page, scroll, found, height); found = wait.found; tick('arrived')
   if (await page.evaluate(NO_WEBGL)) wait.notes.push('This browser cannot draw WebGL at the moment, so 3D artwork on this page may be blank. If its graphics process crashed, this helps: magpie close, then open the page again.')
   rmSync(store.dir('sessions', name, 'shots'), { recursive: true, force: true }); rmSync(servedFile(store, name), { force: true }); if (html) writeFileSync(servedFile(store, name), `<!-- ${res.url().split('#')[0]} -->\n${html}`)
   const file = path.join(store.dir('sessions', name, 'shots'), 'overview.png')
-  const sheet = await overview(page, { scroll, sections: found.sections, axis: found.axis, canvas: found.canvas, width, height: scroll.height, vh: height, given: wait.given, canvases: await canvases(page, found.sections), again: wait.again })
-  tick('photographed'); await holdAt(page, scroll, 0); writeFileSync(file, sheet.buf)
+  const sheet = await overview(page, { scroll, sections: found.sections, axis: found.axis, canvas: found.canvas, width, height: scroll.height, vh: height, given: wait.given, canvases: await canvases(page, found.sections), again: wait.again, fixed })
+  tick('photographed')
+  if (fixed) await markHeld(page, 0)
+  else await holdAt(page, scroll, 0)
+  writeFileSync(file, sheet.buf)
   for (const h of sheet.faded) wait.notes.push(`${h}: its heading cannot be seen in the overview, because it has opacity 0 wherever it came into view. "magpie look ${h}" says whether it can be shown.`)
   const s = store.saveSession({ name, url: page.url(), title, targetId: await targetId(page), viewport: { width, height }, openedAt: new Date().toISOString(),
     height: scroll.height, scroll, axis: found.axis, base: found.base, canvas: found.canvas, sections: found.sections, overview: { file, ...(await size(sheet.buf)), scale: sheet.scale, moments: sheet.moments, unseen: sheet.unseen }, arrivals: wait.arrivals,
     notes: [status >= 400 && `The server answered ${status}.`, loader === 'stuck' && 'A loading screen was still showing after 40 seconds, so what you see may be incomplete.', ...wait.notes, ...cleared.map(c => `Cleared a ${c.what}${c.said ? ` ("${c.said}…")` : ''}: ${c.how}.`)].filter(Boolean) })
   return report(ctx, s, reused ? 'reloaded' : '')
+}
+
+// Check the received document as well as the DOM. A self-removing script
+// can schedule an update and leave the DOM looking entirely static.
+export async function passive(page, html) {
+  if (!html || html.length > 262144 || /[\\\0]|<\s*(?:script|link|svg|iframe|img|audio|video|object|embed|canvas|picture|noscript)\b|\bon[a-z]+\s*=|http-equiv|@import|@font-face|animation|@starting-style|content-visibility|(?:url|src|image(?:-set)?|paint)\s*\(/i.test(html)) return false
+  return page.evaluate(() => document.readyState === 'complete' && document.characterSet === 'UTF-8' &&
+    !document.scripts.length && !document.images.length && !document.fonts.size && document.fonts.status === 'loaded' &&
+    !document.getAnimations().length && !scrollX && !scrollY && document.documentElement.scrollHeight <= innerHeight &&
+    !performance.getEntriesByType('resource').some(r => r.initiatorType !== 'other'))
 }
 
 /** In the page: is there a canvas of some size, and no WebGL to draw it with? Chromium withholds it after a few crashes and says nothing. */

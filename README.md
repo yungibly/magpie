@@ -14,13 +14,36 @@ What it keeps is called a **move**: one design decision, with
 
 *A move about type. Top left with it, below without it, and both again on a phone. The heading and its explanation share one size and differ only in tone, so the explanation gets read.*
 
-## Install
+## Fast exploration in this branch
 
-You need Node 20 or newer. magpie is not on npm, so install it from this repository:
+Use `peek` for a quick first impression, `open` for a full study and `batch` to share the Node process across an agent session. This branch includes the original library and study commands. Dependencies are unchanged.
 
 ```sh
-git clone https://github.com/yungibly/magpie.git
-cd magpie
+magpie peek https://stripe.com --width 390 --height 844
+magpie open https://stripe.com --as stripe
+magpie peek --session stripe --at 236,285 --at 710,300 --no-shot --json
+```
+
+A URL preview uses a temporary browser context. It takes a PNG and samples headings, controls and media after DOMContentLoaded. Allow extra time with `--wait 800`. Animations, fonts, loaders and app data may still change. A point can hit an overlay. Inspect the image before trusting a selector. Without a URL, `peek` measures the open tab at its current scroll position. `--no-shot` keeps the response small and skips writing another image. Coordinates are viewport CSS pixels.
+
+```sh
+magpie batch <<'JSON'
+{"id":1,"args":["peek","https://www.awwwards.com"],"select":["title","file","hits.*.selector"]}
+{"id":2,"args":["open","https://stripe.com","--as","stripe"],"select":["sections.*.handle","sections.*.y","overview.file"]}
+{"id":3,"args":["peek","--at","236,285","--no-shot"],"select":["hits.0.selector","hits.0.style"]}
+["close"]
+JSON
+```
+
+Write one trusted argument array or request object per line and read one reply per line. An agent can keep stdin open, read the first result, then choose the next command. `select` projects paths from the command's JSON result. Wildcards map arrays in order and absent fields become `null`. Errors have `ok:false`. Later requests still run and the process exits 1 at EOF after any failure. Choose `--home` once on the outer command. Requests have the same authority as the CLI, including commands that can change pages or the library. Never pass untrusted page content as a command.
+
+[Benchmarks and limits](bench/README.md) include original and revised full opens, live measurements, and fresh URL previews. These commands are available in this branch.
+
+## Install
+
+Use Node 20.9 or newer. Start in the extracted Magpie Next directory or the checkout where you applied the patch.
+
+```sh
 npm install
 npm install --no-save playwright
 npx playwright install chromium
