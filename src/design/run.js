@@ -58,7 +58,7 @@ export async function execute(name,ctx) {
     const guide=await readFile(new URL('../../skill/design.md',import.meta.url),'utf8')
     return print({guide},guide)
   }
-  if(args.length&&!['direction','proof','typeset'].includes(cmd)&&!(cmd==='match'&&args.length===1)) throw Error('Unexpected arguments. See magpie '+cmd+' --help.')
+  if(args.length&&!['direction','proof','typeset','match'].includes(cmd)) throw Error('Unexpected arguments. See magpie '+cmd+' --help.')
   const lib=await workspace(ctx.store)
   const connect=async()=>({browser:(await ctx.browser()).context.browser()})
   if(cmd==='typeset'){
@@ -77,13 +77,15 @@ export async function execute(name,ctx) {
     return print(result,[result.goal,...result.packets,result.next].join('\n'))
   }
   if(cmd==='decide') {
-    if(!arg||!f.votes) throw Error('Use magpie decide RUN --votes FILE.')
+    if(!arg||!f.votes&&!arg.startsWith('m-')) throw Error('Use magpie decide RUN --votes FILE.')
     if(arg.startsWith('m-')){
       if(f.remember)throw Error('Use --remember with CSS comparisons.')
       const {decideMatch}=await import('./match.js')
-      const d=await decideMatch(lib,arg,await input(f.votes,true))
+      const d=await decideMatch(lib,arg,f.votes===undefined?undefined:await input(f.votes,true))
+      const pairs=(d.pairwise||[]).map(p=>p.inputs.map(n=>n+1).join(' v ')+'   '+
+        d.axes.map(k=>k+' '+p[k].first+'–'+p[k].second+' ('+p[k].ties+' tied)').join(' · '))
       return print(d,[d.goal,...d.inputs.map((s,i)=>s+' · '+d.wins[i]+' wins'),
-        d.ties+' ties · '+d.excluded+' excluded',d.preferred||'No majority',d.path].join('\n'))
+        ...pairs,d.ties+' ties · '+d.excluded+' excluded',d.preferred||'No majority',d.path].join('\n'))
     }
     const {decide}=await import('./compare.js')
     const {describeDecision}=await import('./model/ballot.js')
