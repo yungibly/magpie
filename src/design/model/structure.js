@@ -11,22 +11,26 @@ const area = b => b.w*b.h
 // Retain its location as well as its area. This can be sky, or part of a wall.
 export function quietRect({quiet,w,h}) {
   const heights = new Uint32Array(w)
+  const lefts = new Uint32Array(w), levels = new Uint32Array(w)
   let largest = 0, region = null
   for(let y=0;y<h;y++) {
-    const stack=[]
+    let depth=0
     for(let x=0;x<=w;x++) {
       const v = x===w ? 0 : heights[x] = quiet[y*w+x] ? heights[x]+1 : 0
       let left=x
-      while(stack.length && stack.at(-1)[1]>v) {
-        const [start,height] = stack.pop()
-        left=start
-        const cells=height*(x-start)
+      while(depth && levels[depth-1]>v) {
+        const height=levels[--depth]
+        left=lefts[depth]
+        const cells=height*(x-left)
         if(cells>largest) {
           largest=cells
-          region=[pct(start,w),pct(y-height+1,h),pct(x-start,w),pct(height,h)]
+          region=[pct(left,w),pct(y-height+1,h),pct(x-left,w),pct(height,h)]
         }
       }
-      if(v && (!stack.length || stack.at(-1)[1]<v))stack.push([left,v])
+      if(v && (!depth || levels[depth-1]<v)) {
+        lefts[depth]=left
+        levels[depth++]=v
+      }
     }
   }
   return region
@@ -35,20 +39,27 @@ export function quietRect({quiet,w,h}) {
 // Summarise painted colours, including canvas, imagery and pseudo-elements.
 // Merge near buckets before ranking so one gradient cannot take every slot.
 function pigments({data,width,height}) {
-  const bins=new Map()
-  for(let i=0;i<data.length;i+=4) {
-    const [r,g,b]=[data[i],data[i+1],data[i+2]]
-    const key=(r>>5)*64+(g>>5)*8+(b>>5)
-    let bin=bins.get(key)
-    if(!bin)bins.set(key,bin={n:0,r:0,g:0,b:0,x:0,y:0})
-    bin.n++; bin.r+=r; bin.g+=g; bin.b+=b
-    bin.x+=i/4%width; bin.y+=Math.floor(i/4/width)
+  // Three bits per channel give at most 512 buckets. Preserve first-pixel
+  // order separately so ties still break in the same order as on the page.
+  const bins=new Array(512), used=[]
+  for(let y=0,i=0;y<height;y++) {
+    for(let x=0;x<width;x++,i+=4) {
+      const r=data[i],g=data[i+1],b=data[i+2]
+      const key=(r>>5)*64+(g>>5)*8+(b>>5)
+      let bin=bins[key]
+      if(!bin) {
+        bins[key]=bin={n:0,r:0,g:0,b:0,x:0,y:0}
+        used.push(bin)
+      }
+      bin.n++; bin.r+=r; bin.g+=g; bin.b+=b
+      bin.x+=x; bin.y+=y
+    }
   }
   const colors=[]
   const rgb=a=>[a.r,a.g,a.b].map(x=>Math.round(x/a.n))
-  for(const item of [...bins.values()].sort((a,b)=>b.n-a.n)){
-    const v=rgb(item)
-    const match=colors.find(c=>Math.hypot(...rgb(c).map((k,i)=>k-v[i]))<45)
+  for(const item of used.sort((a,b)=>b.n-a.n)){
+    const [r,g,b]=rgb(item)
+    const match=colors.find(c=>Math.hypot(Math.round(c.r/c.n)-r,Math.round(c.g/c.n)-g,Math.round(c.b/c.n)-b)<45)
     if(match)for(const k in match)match[k]+=item[k]
     else colors.push(item)
   }
