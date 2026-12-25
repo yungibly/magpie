@@ -219,6 +219,16 @@ test('one card of a row keeps its width without its neighbours, and its words st
   const c = JSON.parse(await runIn(lampHome, 'check', 'lamp', '--file', path.join(dir, 'under.html'), '--json')); assert.ok(c.findings.length > 0 && c.findings.some(f => /Reading lamp/.test(f.element) && /cannot be read/.test(f.what)), JSON.stringify([c.findings, c.widths]))
 })
 
+test('the body itself can be the section, with its background and a single reference marker', async () => {
+  await lamp
+  const r = JSON.parse(await runIn(lampHome, 'take', 'body', '--as', 'lamps', '--widths', '1200', '--json'))
+  const html = readFileSync(path.join(lampHome, 'refs', 'lamps', 'draft.html'), 'utf8')
+  assert.match(html, /<body data-ref-root>/)
+  assert.equal(html.match(/data-ref-root/g).length, 1)
+  assert.match(html, /body \{[^}]*background(?:-color)?: #f3f1ea/)
+  assert.ok(r.scores[0].score > 0.99, r.scores[0].words)
+})
+
 test('sticky parts are photographed and written down where they are laid out, however far the page is scrolled', async () => {
   const dir = n => path.join(pileHome, 'refs', n), r = JSON.parse(await teas); assert.ok(r.scores[0].structure > 0.99, r.scores[0].words)
   const dot = async (f, x, y) => [...await sharp(f).extract({ left: x, top: y, width: 1, height: 1 }).removeAlpha().raw().toBuffer()], shot = path.join(dir('teas'), 'shots', '1200.png')

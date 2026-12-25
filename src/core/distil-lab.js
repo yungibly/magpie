@@ -346,7 +346,7 @@ export function labPage(L) {
   /** What the pictures asked for stays, whatever the boxes say later. */
   const lockKept = () => { for (const x of S.kept || []) if (x.d.on) x.d.fixed = true; S.kept = []; S.tried.clear() }
   const flip = (from, to, on) => { const l = S.kept.slice(from, to); for (const x of l) { if (x.d.on !== on) S.dead += on ? -1 : 1; x.d.on = on } new Set(l.map(x => x.r)).forEach(write) }
-  const snapshot = props => S.frames.map(F => L.snap(F.d.body.querySelector('[data-ref-root]'), { attrs: false, ...(props && { props }) }))
+  const snapshot = props => S.frames.map(F => L.snap(rootEl(F), { attrs: false, ...(props && { props }) }))
   const outerInfo = () => S.frames.map(F => { const r = rootEl(F).getBoundingClientRect(); return [r.left, r.width, r.height] })
   /** A long drawing becomes a picture file, and pictures are held to the width of their box. Would that make this one smaller? */
   const squeezed = e => { if (!e?.isConnected) return false; const w = e.getBoundingClientRect().width, was = e.style.maxWidth; e.style.maxWidth = '100%'; const now = e.getBoundingClientRect().width; e.style.maxWidth = was; return now < w - 0.1 }
