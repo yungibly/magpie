@@ -6,6 +6,7 @@ import { inspect } from './fastshot.js'
 import { guardedContext, publicWeb, webHost } from './public-web.js'
 import { openFile, fixtureOrigin } from './local-file.js'
 import { privateBrowser as launch } from '../core/browser.js'
+import { expandPort } from '../core/util.js'
 
 function normalize({ url, width = 1440, height = 900, theme = 'light', css, waitMs = 0, stops = [], early = false }) {
   if (typeof url !== 'string' || !url.trim() || url.length > 2048) throw Error('Enter a web address.')
@@ -16,7 +17,7 @@ function normalize({ url, width = 1440, height = 900, theme = 'light', css, wait
   if (css != null && (typeof css !== 'string' || css.length > 100000)) throw Error('Custom CSS requires trusted local mode.')
   let raw = url.trim()
   if (existsSync(raw)) raw = pathToFileURL(raw).href
-  if (/^:\d+/.test(raw)) raw = 'localhost' + raw
+  raw = expandPort(raw)
   if (/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])([:/]|$)/i.test(raw)) raw = 'http://' + raw
   if (!/^[a-z][a-z\d+.-]*:/i.test(raw)) raw = 'https://' + raw
   let target

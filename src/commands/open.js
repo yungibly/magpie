@@ -10,7 +10,7 @@ import { servedFile } from '../core/selector.js'
 import { arrive, canvases, unfinished } from '../core/arrive.js'
 import { overview } from '../core/overview.js'
 import { size } from '../core/image.js'
-import { UserError, clip, slug, table } from '../core/util.js'
+import { UserError, clip, slug, table, expandPort } from '../core/util.js'
 
 export default {
   name: 'open', group: 'explore', summary: 'Open a page, find its sections, and photograph the whole of it on one sheet',
@@ -35,6 +35,7 @@ Opening the same address or name again reloads it in place.`,
 }
 
 function address(t) {
+  t = expandPort(t)
   const u = /^(https?|file|data|about):/i.test(t) ? t : /^(localhost|127\.|\[::1\])/.test(t) ? 'http://' + t : existsSync(t) && statSync(t).isFile() ? 'file://' + path.resolve(t) : 'https://' + t
   try { return new URL(u).href } catch { throw new UserError(`"${t}" is not an address I can open. Try: magpie open https://example.com`) }
 }

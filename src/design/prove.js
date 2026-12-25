@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { pageReady } from './capture.js'
 import { inspect } from './fastshot.js'
 import { fixtureOrigin, openFile } from './local-file.js'
+import { expandPort } from '../core/util.js'
 
 const loopback = u => ['http:', 'https:'].includes(u.protocol) &&
   (['localhost', '[::1]'].includes(u.hostname) || /^127\.\d+\.\d+\.\d+$/.test(u.hostname))
@@ -10,7 +11,7 @@ const loopback = u => ['http:', 'https:'].includes(u.protocol) &&
 export function localURL(raw) {
   let input = String(raw || '').trim()
   if (existsSync(input)) return pathToFileURL(input)
-  if (/^:\d+/.test(input)) input = 'localhost' + input
+  input = expandPort(input)
   if (/^(localhost|127\.[\d.]+|\[::1\])([:/]|$)/i.test(input)) input = 'http://' + input
   const error = Error('Use a local HTML file or a loopback address such as :5173 for proof.')
   let url

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
-import { sleep, steady, UserError } from '../core/util.js'
+import { sleep, steady, UserError, expandPort } from '../core/util.js'
 
 export default {
   name: 'peek', group: 'explore', summary: 'Preview one viewport and identify elements at screen coordinates.',
@@ -72,6 +72,7 @@ function checkBounds(points, { width, height }) {
 }
 
 function address(input) {
+  input = expandPort(input)
   const prefix = /^(localhost|127\.[\d.]+|\[::1\])(:|\/|$)/i.test(input) ? 'http://' : 'https://'
   let url
   try { url = new URL(/^[\w+.-]+:\/\//.test(input) ? input : prefix + input) } catch {}
