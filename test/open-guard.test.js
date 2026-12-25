@@ -11,6 +11,17 @@ const { store, onPage, close } = await workbench()
 const pages = new Map(['inner', 'wheel'].map(name => [name, readFileSync(new URL(fixture(name)))]))
 pages.set('refresh', '<!doctype html><title>Start</title><h1>Redirecting</h1>')
 pages.set('destination', '<!doctype html><title>Day</title><h1>Garden in bloom</h1>')
+pages.set('still', `<!doctype html><title>Still</title>
+  <style>
+    body,h1,h2{margin:0}
+    section{height:100vh}
+    h1,h2{font:64px Arial; position:sticky; top:0}
+    section:last-child{background:#18468e;color:white}
+  </style>
+  <main>
+    <section><h1>Day at the lake</h1></section>
+    <section><h2>Night by the shore</h2></section>
+  </main>`)
 pages.set('delayed', `<!doctype html><title>Garden</title>
   <main><h1 style="font:72px Arial">A little patch of green</h1></main>
   <script>
@@ -46,9 +57,30 @@ test('batch keeps absent optional fields in selected search results', async () =
 test('a one-screen page can still change after its script has removed itself', async () => {
   const s = await open('delayed')
   assert.equal(s.scroll.kind, 'none')
+  assert.equal(await onPage('delayed', () => !!window.__mp.staticPage), false)
   assert.match(s.sections[0].label, /Evening garden in bloom/)
   const [r, g, b] = await sharp(s.overview.file).extract({ left: 700, top: 450, width: 1, height: 1 }).raw().toBuffer()
   assert.ok(r > 240 && g > 70 && g < 100 && b < 70, 'the overview also shows the new background')
+})
+
+test('a static document retains its scroll positions, blank-space checks and held state until edited', async () => {
+  const s = await open('still')
+  assert.equal(s.scroll.kind, 'document')
+  assert.deepEqual(s.sections.map(s => s.y), [0, 900])
+  const state = () => onPage('still', () => [scrollY, window.__mp.frozen, window.__mp.staticPage])
+  assert.deepEqual(await state(), [0, true, true])
+  const look = await invoke(['look', s.sections[1].handle], store)
+  assert.equal(look.arrival.at, 900)
+  assert.equal(look.arrival.cached, false)
+  assert.deepEqual(look.arrival.moves, [])
+  assert.deepEqual(look.arrival.late, [])
+  assert.ok(look.arrival.empty.some(b => b.why === 'only space'))
+  assert.match(look.items.map(i => i.text).join(' '), /Night by the shore/)
+  const [r, g, b] = await sharp(look.files.plain).extract({ left: 700, top: 450, width: 1, height: 1 }).raw().toBuffer()
+  assert.deepEqual([r, g, b], [24, 70, 142])
+  assert.deepEqual(await state(), [900, true, true])
+  await onPage('still', () => { document.querySelector('h1').textContent = 'Sunset' })
+  assert.equal(await onPage('still', () => window.__mp.staticPage), false)
 })
 
 test('batch preserves inner and scripted scrolling when switching live sessions', async () => {
@@ -71,4 +103,5 @@ test('a server refresh is ineligible even for entirely static markup', async () 
   assert.match(readFileSync(store.file('sessions','refresh','served.html'),'utf8'), /Garden in bloom/)
   assert.match(s.sections[0].label, /Garden in bloom/)
   assert.ok(await onPage('refresh', () => window.__mp.frozen))
+  assert.equal(await onPage('refresh', () => !!window.__mp.staticPage), false)
 })

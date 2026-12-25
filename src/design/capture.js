@@ -8,7 +8,7 @@ import { openFile, fixtureOrigin } from './local-file.js'
 import { privateBrowser as launch } from '../core/browser.js'
 import { expandPort } from '../core/util.js'
 
-function normalize({ url, width = 1440, height = 900, theme = 'light', css, waitMs = 0, stops = [], early = false, crops }) {
+function normalize({ url, width = 1440, height = 900, theme = 'light', css, waitMs = 0, stops = [], early = false, crops, wheel }) {
   if (typeof url !== 'string' || !url.trim() || url.length > 2048) throw Error('Enter a web address.')
   if (!Number.isInteger(width) || width < 320 || width > 2560 ||
       !Number.isInteger(height) || height < 300 || height > 1800) throw Error('Use a viewport 320–2560 px wide and 300–1800 px high.')
@@ -27,7 +27,9 @@ function normalize({ url, width = 1440, height = 900, theme = 'light', css, wait
   const guarded = target.protocol !== 'file:' && !/^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i.test(target.hostname)
   if (guarded) webHost(target)
   if (guarded && css) throw Error('Custom CSS requires a local page.')
-  return { url: target.href, guarded, width, height, theme, waitMs, stops, css, early, crops }
+  if(wheel!==undefined && (!Number.isInteger(wheel)||wheel<100||wheel>16000||!stops.length||early))
+    throw Error('Choose 100–16000 CSS px of wheel input with --stops.')
+  return { url: target.href, guarded, width, height, theme, waitMs, stops, css, early, crops, wheel }
 }
 
 // Run in the page. Give short transitions a chance to finish. A live ticker
@@ -130,10 +132,20 @@ async function measure(cdp, options, focused = false) {
     const state = ${screenState}
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
     if(options.stop){
-      const y = Math.round((document.scrollingElement.scrollHeight-innerHeight)*options.stop/100)
-      scrollTo({top:y,behavior:'instant'})
+      const range=document.scrollingElement.scrollHeight-innerHeight
+      // Follow a central reading pane only on pages without a meaningful
+      // root range. A tiny code sample or sidebar must not redirect a study.
+      let panel
+      if(range<=8&&!options.early&&!options.wheel){
+        for(let el=document.elementFromPoint(innerWidth/2,innerHeight/2);el&&el!==document.scrollingElement;el=el.parentElement){
+          if(el.clientWidth<innerWidth*.48||el.clientHeight<innerHeight*.55||el.scrollHeight-el.clientHeight<24)continue
+          if(['auto','scroll'].includes(getComputedStyle(el).overflowY)){panel=el;break}
+        }
+      }
+      const y = Math.round((panel?panel.scrollHeight-panel.clientHeight:range)*options.stop/100)
+      if(!options.wheel)(panel||window).scrollTo({top:y,behavior:'instant'})
       if(options.early)await new Promise(requestAnimationFrame)
-      else await sleep(350)
+      else await sleep(options.wheel?700:350)
       const settled=options.early||await settle()
       const offset=scrollY
       options.minY=offset
@@ -146,9 +158,14 @@ async function measure(cdp, options, focused = false) {
         b.frameRect=[r.x,r.y,r.width,r.height]
       }
       if(!settled)sample.warnings.push('The page was still changing at this stop.')
-      if(y<4)sample.warnings.push('No meaningful document scroll range. Try sequence for an inner scroller or virtual scene.')
-      else if(Math.abs(offset-y)>24)sample.warnings.push('The page settled away from the requested position.')
-      return {...sample,height:innerHeight,offset,requestedY:y,stop:options.stop}
+      const position=panel?panel.scrollTop:offset
+      if(options.wheel)sample.travel={kind:'wheel',sent:options.wheel}
+      else {
+        if(panel)sample.travel={kind:'panel',requested:y,actual:position,connected:panel.isConnected}
+        if(y<4)sample.warnings.push('No meaningful document scroll range. Try --wheel 3200 with --stops on a virtual scene.')
+        else if(Math.abs(position-y)>24)sample.warnings.push('The page settled away from the requested position.')
+      }
+      return {...sample,height:innerHeight,offset,...(!panel&&!options.wheel&&{requestedY:y}),stop:options.stop}
     }
     let settled = await settle()
     if (${focused} && !document.scripts.length) {
@@ -240,7 +257,7 @@ async function visit(browser, req, observe, focused) {
     ...(guarded ? guardedContext : {}),
   })
   const stop = new AbortController()
-  const timeout = setTimeout(() => { stop.abort(); context.close().catch(() => {}) }, 33000 + 2500 * stops.length + waitMs + (observe ? 10000 : 0))
+  const timeout = setTimeout(() => { stop.abort(); context.close().catch(() => {}) }, 33000 + 2500 * stops.length + waitMs + (observe ? 10000 : 0) + (req.wheel ? 15000 : 0))
   let status = 0
   try {
     const page = await context.newPage()
@@ -315,8 +332,18 @@ async function visit(browser, req, observe, focused) {
     const top=snapshot(sample,viewportImage || await shoot())
     if(stops.length){
       top.sections=[]
+      let sent=0,previous=top.image
       for(const stop of stops){
-        const next=await measure(cdp,{...opts,stop,waitMs:0,early:req.early})
+        if(req.wheel){
+          const end=Math.round(stop*req.wheel/100)
+          while(sent<end){
+            const deltaY=Math.min(480,end-sent)
+            await cdp.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:Math.floor(width/2),y:Math.floor(height/2),deltaX:0,deltaY})
+            sent+=deltaY
+            if(sent<end)await new Promise(done=>setTimeout(done,55))
+          }
+        }
+        const next=await measure(cdp,{...opts,stop,waitMs:0,early:req.early,wheel:sent})
         const shot=await shoot()
         // Compare with the opening height too. A failed component can leave
         // a short footer where even a later "successful" 85% lookup is wrong.
@@ -325,11 +352,17 @@ async function visit(browser, req, observe, focused) {
         const minimum=Math.min(next.pageHeight,after)
         const range=Math.max(0,initial-height)
         const collapsed=range>24 && minimum-height<range/2
-        const missed=next.requestedY<4 || (next.requestedY>24 && next.offset<4)
+        const travel=next.travel
+        const missed=req.wheel?previous.equals(shot):travel?
+          !travel.connected||Math.abs(travel.requested-travel.actual)>24:
+          next.requestedY<4 || (next.requestedY>24 && next.offset<4)
+        if(req.wheel&&missed)next.warnings.push('No pixel change since the previous wheel stop. Inspect the scene.')
+        previous=shot
         const reflow=Math.abs(after-next.pageHeight)>height
         const moved=Math.abs(cssLayoutViewport.pageY-next.offset)>24
         next.capture={early:req.early,initialHeight:initial,measuredHeight:next.pageHeight,
-          afterHeight:after,scriptErrors,collapsed,moved,reflow,missed}
+          afterHeight:after,scriptErrors,collapsed,moved,reflow,missed,...(travel&&{travel})}
+        delete next.travel
         if(req.early)next.warnings.push('Early frame after scrolling. Images, type and effects may still be loading.')
         if(collapsed)next.warnings.push('Document shrank from '+initial+'px to '+minimum+'px.'+
           (scriptErrors?' A page script failed.':'')+' The intended section may be gone.'+

@@ -3,7 +3,7 @@
 import sharp from 'sharp'
 import { sel } from './handles.js'
 import { inPage } from './scan.js'
-import { atRest, calm, heldAt, holdAt, markHeld, position, scrollToY, scrollerOf, shootScaled, startOf } from './scroll.js'
+import { atRest, calm, heldAt, hold, holdAt, markHeld, position, scrollToY, scrollerOf, shootScaled, startOf } from './scroll.js'
 import { lab } from './seen.js'
 import { sleep } from './util.js'
 
@@ -25,7 +25,10 @@ import { sleep } from './util.js'
  *   text    the same as sentences, for printing
  */
 export async function arrive(page, target, { session, store, limit = 6000, fresh = false } = {}) {
-  const css = /^[se]\d+$/.test(target) ? sel(target) : target, sec = session?.sections?.find(s => s.handle === target), roots = [css, ...(sec?.also || []).map(sel)], vp = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }))
+  const css = /^[se]\d+$/.test(target) ? sel(target) : target, sec = session?.sections?.find(s => s.handle === target), roots = [css, ...(sec?.also || []).map(sel)]
+  const vp = await page.evaluate(() => ({ w: innerWidth, h: innerHeight,
+    still: window.__mp?.staticPage && window.__mp.frozen && !window.__mp.plans.length &&
+      !document.getAnimations().length && document.fonts.status === 'loaded' }))
   const key = `${target}@${vp.w}`, known = !fresh && session?.arrivals?.[key], scroll = await scrollerOf(page)
   const box = await atRest(page, () => inPage(page, (L, roots) => roots.map(s => document.querySelector(s)).filter(Boolean).reduce((a, e) => L.join(a, L.box(e.getBoundingClientRect())), null), roots)); if (!box) return null
   const start = sec ? startOf(box, vp.h) : await startIn(page, css, session, vp)
@@ -37,10 +40,28 @@ export async function arrive(page, target, { session, store, limit = 6000, fresh
     for (const t0 = Date.now(); Date.now() - t0 < Math.min(limit, known.ms + 1500) && !await ready();) await sleep(120)
     await calm(page, { atLeast: 300, limit: 1500 }); await toStart(page, known); await freeze(page); await markHeld(page, at); return { ...known, cached: true }
   }
-  const t0 = Date.now(), cdp = await page.context().newCDPSession(page), out = { ms: 0, late: [], moves: [], empty: [], faint: [], timedOut: false }
+  const t0 = Date.now(), out = { ms: 0, late: [], moves: [], empty: [], faint: [], timedOut: false }
+  // A tall section is watched from several places, because parts only start once they are in view.
+  const n = Math.min(4, Math.max(1, Math.ceil(box.h / vp.h - 0.25)))
+  const stops = Array.from({ length: n }, (_, i) => i ? box.y + (box.h - vp.h) * i / (n - 1) : start)
+  if (!fresh && vp.still) {
+    // open ruled out scripts, media, animations and pending resources.
+    // Keep the same scroll, blank-space checks and arrival record.
+    // As in the full watch, check for empty space at the final stop.
+    const last = stops.at(-1)
+    out.at = await scrollToY(page, scroll, last, { dwell: 0 })
+    await hold(page)
+    out.empty = await inPage(page, blanks, { roots })
+    if (last !== start) {
+      out.at = await scrollToY(page, scroll, start, { dwell: 0 })
+      await hold(page)
+    }
+    await markHeld(page, out.at)
+    return finish()
+  }
+  const cdp = await page.context().newCDPSession(page)
   try {
-    // A tall section is watched from several places, because parts only start once they are in view.
-    const n = Math.min(4, Math.max(1, Math.ceil(box.h / vp.h - 0.25))), stops = n === 1 ? [start] : Array.from({ length: n }, (_, i) => (i ? box.y + (box.h - vp.h) * i / (n - 1) : start)), views = []
+    const views = []
     const before = await page.evaluate(() => (window.__mp?.plans || []).length), share = n === 1 ? limit : Math.max(2200, limit / n)
     await inPage(page, watch, { roots })
     for (const y of stops) {
@@ -80,10 +101,14 @@ export async function arrive(page, target, { session, store, limit = 6000, fresh
       const best = views.slice(1).filter(v => more(v, 'words', 8000) && kept(v, 'pictures') || more(v, 'pictures', 60000) && kept(v, 'words')).sort((a, b) => b.words + b.pictures - a.words - a.pictures)[0]; if (best) { await go(best); out.at = best.y }
     }
   } finally { await freeze(page); await markHeld(page, out.at ?? await position(page)); await cdp.detach().catch(() => {}) }
-  out.ms = Date.now() - t0; out.has = await inPage(page, count, { roots }); out.text = say(out, box)
-  if (session) (session.arrivals ||= {})[key] = out
-  if (session && store) { const s = store.read('sessions', session.name, 'session.json'); if (s?.openedAt === session.openedAt) store.write({ ...s, arrivals: { ...s.arrivals, [key]: out } }, 'sessions', session.name, 'session.json') }
-  return { ...out, cached: false }
+  return finish()
+
+  async function finish() {
+    out.ms = Date.now() - t0; out.has = await inPage(page, count, { roots }); out.text = say(out, box)
+    if (session) (session.arrivals ||= {})[key] = out
+    if (session && store) { const s = store.read('sessions', session.name, 'session.json'); if (s?.openedAt === session.openedAt) store.write({ ...s, arrivals: { ...s.arrivals, [key]: out } }, 'sessions', session.name, 'session.json') }
+    return { ...out, cached: false }
+  }
 }
 
 /** Where to hold the page for something inside a section: with the section, as long as it can be seen from there. */
@@ -113,7 +138,8 @@ const freeze = page => page.evaluate(() => window.__mp?.freeze()), thaw = page =
 /** A small picture of the clip as a grid of colours, with how much stands out from its commonest one. */
 const sample = async (page, cdp, clip) => gridOf(await shootScaled(page, cdp, clip, 0.25), clip)
 export async function gridOf(shot, clip) {
-  const W = 48, H = Math.max(4, Math.round(48 * clip.height / clip.width)), { data: px } = await sharp(shot).removeAlpha().resize(W, H, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true }), cells = [], n = new Map()
+  const source = shot.raw ? sharp(shot.input, { raw: shot.raw }) : sharp(shot)
+  const W = 48, H = Math.max(4, Math.round(48 * clip.height / clip.width)), { data: px } = await source.removeAlpha().resize(W, H, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true }), cells = [], n = new Map()
   for (let i = 0; i < px.length; i += 3) { const c = [px[i], px[i + 1], px[i + 2]], k = c.map(v => v >> 3).join(); cells.push(lab(c)); n.set(k, [(n.get(k)?.[0] || 0) + 1, cells.length - 1]) }
   const ground = cells[[...n.values()].sort((a, b) => b[0] - a[0])[0][1]]
   return { W, H, cells, mass: cells.reduce((a, c) => a + Math.min(0.4, dist(c, ground)), 0) / cells.length }

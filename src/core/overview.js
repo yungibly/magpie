@@ -3,7 +3,7 @@ import sharp from 'sharp'
 import { sleep, steady } from './util.js'
 import { thaw, freeze } from './page.js'
 import { hold, revealed, scrollToY, shootView, wake, withoutFloating } from './scroll.js'
-import { compare } from './image.js'
+import { compare, rawImage, rowsOf } from './image.js'
 import { blank, gridOf } from './arrive.js'
 
 const COLOURS = ['#d6246c', '#1d5fd6'], GUTTER = 36, GAP = 10, WIDE = 1600
@@ -38,18 +38,28 @@ export async function overview(page, o) {
   let cols = 1, colW, scale
   for (; cols <= 6; cols++) { colW = Math.min(W, Math.floor((WIDE - GAP) / cols) - GUTTER - GAP); scale = colW / W; if (drawn * scale / cols <= 1500) break }
   cols = Math.min(cols, 6)
-  const small = async buf => { const m = await sharp(buf).metadata(); return sharp(buf).resize({ width: Math.max(1, Math.round(m.width * scale)), kernel: 'lanczos3' }).flatten({ background: '#fff' }).png().toBuffer({ resolveWithObject: true }).then(r => ({ buf: r.data, w: r.info.width, h: r.info.height })) }
+  const small = async (buf, crop) => {
+    const input = sharp(buf), m = crop || await input.metadata()
+    if (crop) input.extract(crop)
+    const image = await rawImage(input.resize({ width: Math.max(1, Math.round(m.width * scale)), kernel: 'lanczos3' }).flatten({ background: '#fff' }))
+    return { buf: image, w: image.raw.width, h: image.raw.height }
+  }
 
   const pieces = [] // {buf, w, h, tags, i, k?}
   for (const [i, s] of segs.entries()) { const b = !s.moments && axis !== 'x' && s.tags.length === 1 && o.given?.[s.tags[0]]; if (b) { pieces.push({ ...(await small(b)), tags: s.tags, i, y: s.y0 }); s.done = true } }
   if (!byView && segs.some(s => !s.moments && !s.done)) {
     // One viewport at a time, each shrunk at once, laid end to end and then cut where sections start.
-    const flat = segs.filter(s => !s.moments && !s.done), parts = []
+    const flat = segs.filter(s => !s.moments && !s.done)
+    // The captures are opaque and span the entire column. Later views
+    // replace earlier rows where the final viewport overlaps the previous.
+    const long = await rawImage(sharp({ create: { width: colW, height: Math.max(1, Math.round(H * scale)), channels: 3, background: '#fff' } }))
     const shot = async y => {
       const at = o.fixed ? 0 : Math.round(await scrollToY(page, scroll, y, { dwell: 40 }))
       if (!o.fixed) { await wake(page); await hold(page) }
       await look(); const top = Math.round(at * scale), full = Math.round((at + vh) * scale) - top, h = Math.max(1, Math.min(full, Math.round(H * scale) - top))
-      parts.push({ input: await sharp(await steady(() => page.screenshot({ type: 'jpeg', quality: 92, animations: 'allow', caret: 'hide' }))).resize({ width: colW, height: full, fit: 'fill' }).extract({ left: 0, top: 0, width: colW, height: h }).png().toBuffer(), left: 0, top })
+      const jpeg = await steady(() => page.screenshot({ type: 'jpeg', quality: 92, animations: 'allow', caret: 'hide' }))
+      const pixels = await sharp(jpeg).resize({ width: colW, height: full, fit: 'fill' }).extract({ left: 0, top: 0, width: colW, height: h }).raw().toBuffer()
+      pixels.copy(long.input, top * colW * 3)
     }
     if (o.fixed) await shot(0)
     else await revealed(page, async () => {
@@ -57,10 +67,9 @@ export async function overview(page, o) {
       await withoutFloating(page, null, async () => { for (let y = vh; y < H; y += vh) if (flat.some(s => s.y1 > y && s.y0 < y + vh)) await shot(y) })
     })
     if (!o.fixed) await scrollToY(page, scroll, 0, { dwell: 60 })
-    const long = await sharp({ create: { width: colW, height: Math.max(1, Math.round(H * scale)), channels: 3, background: '#fff' } }).composite(parts).raw().toBuffer({ resolveWithObject: true })
     for (const [i, s] of segs.entries()) if (!s.moments && !s.done) {
-      const top = Math.round(s.y0 * scale), h = Math.min(long.info.height, Math.round(s.y1 * scale)) - top; if (h < 1) continue
-      pieces.push({ buf: await sharp(long.data, { raw: long.info }).extract({ left: 0, top, width: colW, height: h }).png().toBuffer(), w: colW, h, tags: s.tags, i, y: s.y0 })
+      const top = Math.round(s.y0 * scale), h = Math.min(long.raw.height, Math.round(s.y1 * scale)) - top; if (h < 1) continue
+      pieces.push({ buf: rowsOf(long, top, h), w: colW, h, tags: s.tags, i, y: s.y0 })
     }
   }
   const todo = segs.map((s, i) => ({ s, i })).filter(({ s }) => (byView && !s.done) || s.moments)
@@ -71,12 +80,13 @@ export async function overview(page, o) {
       if (axis === 'x') await sideways(page, scroll, s.tags[0])
       const at = axis === 'x' ? 0 : await scrollToY(page, scroll, to, { dwell: 350 })
       if (axis !== 'x' && Math.abs(at - to) > vh * 0.6) { slow.push(i); if (!k) unseen.push(...s.tags); return }
-      let b = (i > 0 || k > 0) && axis !== 'x' ? await withoutFloating(page, null, () => shootView(page), { pinned: !!s.moments }) : await shootView(page)
+      const b = (i > 0 || k > 0) && axis !== 'x' ? await withoutFloating(page, null, () => shootView(page), { pinned: !!s.moments }) : await shootView(page)
+      let crop
       await look(); if (!s.moments) { // keep only this segment's part of the view
         const top = Math.max(0, Math.round(from - at)), h = Math.round(Math.min(vh - top, s.y1 - from)); if (h < 4) return
-        b = await sharp(b).extract({ left: 0, top, width: W, height: h }).png().toBuffer()
+        crop = { left: 0, top, width: W, height: h }
       }
-      pieces.push({ ...(await small(b)), tags: k ? [] : s.tags, i, k: s.moments > 1 ? `${k + 1}/${n}` : '', y: from })
+      pieces.push({ ...(await small(b, crop)), tags: k ? [] : s.tags, i, k: s.moments > 1 ? `${k + 1}/${n}` : '', y: from })
     }
     await thaw(page)
     for (const { s, i } of todo) {
@@ -136,7 +146,7 @@ async function sheet(pieces, segs, cols, colW) {
   const lastTag = new Map()
   for (const { p, c, y, from, h } of plan.out) {
     const x = GAP + c * (colW + GUTTER + GAP) + GUTTER, top = GAP + y, colour = COLOURS[p.i % 2]
-    comp.push({ input: from || h < p.h ? await sharp(p.buf).extract({ left: 0, top: from, width: p.w, height: Math.max(1, h) }).png().toBuffer() : p.buf, left: x, top })
+    comp.push({ ...rowsOf(p.buf, from, h), left: x, top })
     comp.push({ input: { create: { width: 3, height: Math.max(1, h - 3), channels: 3, background: colour } }, left: x - 5, top })
     const names = from === 0 && p.tags.length ? p.tags : y === 0 && segs[p.i].tags.length ? [segs[p.i].tags.at(-1)] : []
     let ty = Math.max(top, lastTag.get(c) || 0)

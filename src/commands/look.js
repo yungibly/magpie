@@ -11,7 +11,7 @@ import { proportions, proportionsText } from '../core/proportions.js'
 import { marked } from '../core/marks.js'
 import { inPage } from '../core/scan.js'
 import { atRest } from '../core/scroll.js'
-import { edgeColour, size } from '../core/image.js'
+import { edgeColour, pixels, size } from '../core/image.js'
 import { inkText } from '../core/seen.js'
 import { UserError, clip } from '../core/util.js'
 import { report } from './open.js'
@@ -53,15 +53,25 @@ async function look(ctx, { session, page, width: W, changed }, depth) {
   if (box.w < 2 || box.h < 2) throw new UserError(`${handle} has no visible size at ${W} wide. It may be collapsed, closed or hidden at this width.`)
   const pad = /^s/.test(handle) ? 0 : 24, shot = await shootElement(page, s, { pad, maxHeight: 6000, also })
   if (!shot) throw new UserError(box.x >= W || box.x + box.w <= 0 ? `${handle} lies beside the window, at x ${Math.round(box.x)}. look does not follow a page that moves sideways, so there is no close picture of it.${session.axis === 'x' && /^s/.test(handle) ? ' The overview has it: magpie look' : ''}` : `${handle} could not be photographed. Try the section around it.`)
-  const o = await outline(page, s, { base, depth, also })
-  const seen = await edgeColour(shot); if (seen && !pad && !o.fill && o.content.x - o.box.x > 8 && o.box.x + o.box.w - o.content.x - o.content.w > 8) o.bg = seen // what is on screen wins over what the DOM claims
+  const [o, image] = await Promise.all([outline(page, s, { base, depth, also }), pixels(shot)])
+  // When both edges are clear, what is on screen wins over the DOM.
+  if (!pad && !o.fill && o.content.x - o.box.x > 8 && o.box.x + o.box.w - o.content.x - o.content.w > 8)
+    o.bg = await edgeColour(image) || o.bg
   const flat = [], walk = l => { for (const i of l) { if (i.unseen) continue; flat.push(i, ...(i.like || []).map(k => ({ ...k, role: i.role }))); walk(i.kids) } }; walk(o.items) // nothing invisible is marked, or given the colours of what is seen in its place
-  const at = { x: Math.max(0, o.box.x - pad), y: Math.max(0, o.box.y - pad) }, m = await marked(shot, flat.filter(i => i.role !== 'backdrop'), at)
+  const at = { x: Math.max(0, o.box.x - pad), y: Math.max(0, o.box.y - pad) }
   // A picture or mock-up says little by its size: name its colours, and where in its box they sit.
-  for (const i of flat.filter(i => /media|mock/.test(i.role) && i.box.w >= 110 && i.box.h >= 80 && i.box.w * i.box.h > 16000).sort((a, b) => b.box.w * b.box.h - a.box.w * a.box.h).slice(0, 10)) i.made = await composition(shot, { ...i.box, x: i.box.x - at.x, y: i.box.y - at.y })
+  const pictures = flat.filter(i => /media|mock/.test(i.role) && i.box.w >= 110 && i.box.h >= 80 && i.box.w * i.box.h > 16000)
+    .sort((a, b) => b.box.w * b.box.h - a.box.w * a.box.h).slice(0, 10)
+  const [m, names] = await Promise.all([
+    marked(image, flat.filter(i => i.role !== 'backdrop'), at),
+    selectors(page, [handle], { store, session }),
+    Promise.all(pictures.map(async i => {
+      i.made = await composition(image, { ...i.box, x: i.box.x - at.x, y: i.box.y - at.y })
+    }))
+  ])
   const dir = store.dir('sessions', session.name, 'shots'), stem = handle + (W === session.viewport.width ? '' : `-${W}`), files = { marked: path.join(dir, `${stem}-marked.png`), plain: path.join(dir, `${stem}.png`) }
   writeFileSync(files.marked, m.buf); writeFileSync(files.plain, shot)
-  const name = (await selectors(page, [handle], { store, session }))[handle]
+  const name = names[handle]
   const z = await size(m.buf), text = [head(o, session, W, selectorText(name, { parts: also.length && also.length + 1 })), outlineText(o)]
   if (o.items.every(i => i.media?.kind === 'canvas')) text.push(await emptyReason(page, s))
   text.push('', `marked  ${files.marked}  (${z.width}x${z.height}${m.scale < 0.99 ? `, at ${Math.round(m.scale * 100) / 100} scale` : ''})`, `plain   ${files.plain}`)

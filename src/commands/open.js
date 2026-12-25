@@ -86,19 +86,24 @@ async function visitUrl(ctx, url, name, view = {}) {
 
   const loader = await waitForLoader(page), cleared = await clearOverlays(page)
   tick('overlays'); const scroll = await findScroller(page, { passive: staticPage }); tick('scroller')
-  const fixed = staticPage && !cleared.length && loader === 'none' && scroll.kind === 'none'
-  if (!fixed) {
+  const still = staticPage && !cleared.length && loader === 'none' &&
+    (scroll.kind === 'document' || scroll.kind === 'none' && scroll.height <= height)
+  const fixed = still && scroll.kind === 'none'
+  // The overview still visits every viewport. A scriptless document with
+  // no resources to load has no reason for a separate warm-up traversal.
+  if (!still) {
     await warmThrough(page, scroll); cleared.push(...await clearOverlays(page))
     await settle(page, { quiet: 300, limit: 2500 })
   }
   if (scroll.kind === 'document') scroll.height = await page.evaluate(() => document.documentElement.scrollHeight)
   await freeze(page); tick('warm')
   let found = await findSections(page); tick('sections')
+  if (still) await page.evaluate(rememberStatic)
   const wait = await waitFor(page, scroll, found, height); found = wait.found; tick('arrived')
   if (await page.evaluate(NO_WEBGL)) wait.notes.push('This browser cannot draw WebGL at the moment, so 3D artwork on this page may be blank. If its graphics process crashed, this helps: magpie close, then open the page again.')
   rmSync(store.dir('sessions', name, 'shots'), { recursive: true, force: true }); rmSync(servedFile(store, name), { force: true }); if (html) writeFileSync(servedFile(store, name), `<!-- ${res.url().split('#')[0]} -->\n${html}`)
   const file = path.join(store.dir('sessions', name, 'shots'), 'overview.png')
-  const sheet = await overview(page, { scroll, sections: found.sections, axis: found.axis, canvas: found.canvas, width, height: scroll.height, vh: height, given: wait.given, canvases: await canvases(page, found.sections), again: wait.again, fixed })
+  const sheet = await overview(page, { scroll, sections: found.sections, axis: found.axis, canvas: found.canvas, width, height: scroll.height, vh: height, given: wait.given, canvases: still ? {} : await canvases(page, found.sections), again: wait.again, fixed })
   tick('photographed')
   if (fixed) await markHeld(page, 0)
   else await holdAt(page, scroll, 0)
@@ -116,8 +121,22 @@ export async function passive(page, html) {
   if (!html || html.length > 262144 || /[\\\0]|<\s*(?:script|link|svg|iframe|img|audio|video|object|embed|canvas|picture|noscript)\b|\bon[a-z]+\s*=|http-equiv|@import|@font-face|animation|@starting-style|content-visibility|(?:url|src|image(?:-set)?|paint)\s*\(/i.test(html)) return false
   return page.evaluate(() => document.readyState === 'complete' && document.characterSet === 'UTF-8' &&
     !document.scripts.length && !document.images.length && !document.fonts.size && document.fonts.status === 'loaded' &&
-    !document.getAnimations().length && !scrollX && !scrollY && document.documentElement.scrollHeight <= innerHeight &&
+    !document.getAnimations().length && !scrollX && !scrollY &&
+    !document.querySelector('marquee') && getComputedStyle(document.documentElement).scrollSnapType === 'none' &&
     !performance.getEntriesByType('resource').some(r => r.initiatorType !== 'other'))
+}
+
+// A later look may omit the motion watch only on this same unchanged
+// document. Navigation drops the flag, and DOM edits invalidate it.
+function rememberStatic() {
+  if (!window.__mp) return
+  const observer = new MutationObserver(records => {
+    if (records.every(r => r.type === 'attributes' && r.attributeName.startsWith('data-mp'))) return
+    observer.disconnect()
+    window.__mp.staticPage = false
+  })
+  observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+  window.__mp.staticPage = true
 }
 
 /** In the page: is there a canvas of some size, and no WebGL to draw it with? Chromium withholds it after a few crashes and says nothing. */
