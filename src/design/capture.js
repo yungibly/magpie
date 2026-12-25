@@ -68,17 +68,42 @@ async function ready(maxHeight,keepPosition=false) {
 function screenState(sample) {
   const w = innerWidth, h = innerHeight
   const busy = '[role="progressbar"],[aria-busy="true"],[id*="load" i],[class*="loader" i],[class*="loading" i]'
+  // Some sites slide an opaque hero over their preloader and keep both
+  // layers in the document. Only dismiss a class-name hint if the same
+  // opaque sibling covers the center and all four corners of the loader.
+  function covered(node, rect) {
+    const l = Math.max(0, rect.left), r = Math.min(w, rect.right)
+    const t = Math.max(0, rect.top), b = Math.min(h, rect.bottom)
+    const above = (x, y) => {
+      const layers = document.elementsFromPoint(x, y)
+      const index = layers.indexOf(node)
+      return index > 0 ? layers.slice(0, index) : []
+    }
+    return above((l+r)/2, (t+b)/2).some(el => {
+      if (el.parentElement !== node.parentElement) return false
+      const s = getComputedStyle(el)
+      if (s.opacity !== '1' || !s.backgroundColor.startsWith('rgb(') ||
+          s.backgroundClip !== 'border-box' || s.filter !== 'none' || s.mixBlendMode !== 'normal' ||
+          s.clipPath !== 'none' || s.maskImage !== 'none') return false
+      return [l+1, r-1].every(x => [t+1, b-1].every(y => above(x, y).includes(el)))
+    })
+  }
   for (const node of document.querySelectorAll(busy)) {
     const r = node.getBoundingClientRect()
     if (r.width < w * .65 || r.height < h * .55 || r.top > h * .35 || r.bottom < h * .65) continue
     if (!node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
-    const explicit = node.matches('[role="progressbar"],[aria-busy="true"]')
-    if (explicit || /(?:^|[\W_])(?:pre-?)?load(?:er|ing)(?:$|[\W_])/i.test(node.id + ' ' + node.className)) return 'loader'
+    if (node.matches('[role="progressbar"],[aria-busy="true"]')) return 'loader'
+    if (/(?:^|[\W_])(?:pre-?)?load(?:er|ing)(?:$|[\W_])/i.test(node.id + ' ' + node.className) &&
+        !covered(node, r)) return 'loader'
   }
   if (!sample) return
   // A centered SVG intro may have no progress label or loader class. Don't
   // mistake its bounds for a finished image on a much longer text page.
-  if (sample.pageHeight > h * 2 && !sample.boxes.some(b => b.style.chars) &&
+  // A fixed page wrapper can also collapse the body until its heading
+  // animates in. The document has no scroll range at that point.
+  const fixedIntro = sample.pageHeight <= h + 1 && document.body?.getBoundingClientRect().height < h * .5 &&
+    sample.boxes.some(b => b.role === 'heading')
+  if ((sample.pageHeight > h * 2 || fixedIntro) && !sample.boxes.some(b => b.style.chars) &&
       document.body?.innerText?.trim().length > 80) return 'intro'
   let any = false
   for (const b of sample.boxes) {
@@ -169,7 +194,7 @@ async function measure(cdp, options, focused = false) {
     }
     why = state(sample)
     if (why === 'loader') sample.warnings.push('A loading screen was active during measurement. Check the screenshot for unfinished content.')
-    if (why === 'intro') sample.warnings.push('No visible text yet on a long page. Check for an intro or retry with --wait.')
+    if (why === 'intro') sample.warnings.push('No visible text yet. Check for an intro or retry with --wait.')
     if (why === 'empty') sample.warnings.push('Very little content was visible. This capture may be blank.')
     if (why === 'edges' && retry) sample.warnings.push('Only the edges of the page showed content. The center may still be loading.')
     if (!settled) sample.warnings.push('Some content was still loading or moving.')
@@ -260,6 +285,22 @@ async function visit(browser, req, observe, focused) {
         viewportImage = await shoot()
         if(!sparse && await nearlyFlat(viewportImage))
           sample.warnings.push('Almost uniform image after waiting. Check for an intro, blank canvas or blocked media.')
+      }
+      // An intro can unlock the document between extraction and the first
+      // compositor frame. Repeat the pair once, without replaying --wait
+      // or navigating. Keep an unstable result out of direction comparisons.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const { cssLayoutViewport, cssContentSize } = await cdp.send('Page.getLayoutMetrics')
+        const moved = Math.abs(cssLayoutViewport.pageY) > 24
+        const reflow = Math.abs(cssContentSize.height - sample.pageHeight) > height
+        if (!moved && !reflow) break
+        if (attempt) {
+          sample.capture = { measuredHeight:sample.pageHeight, afterHeight:cssContentSize.height, moved, reflow }
+          sample.warnings.push('The page moved during capture. Element positions may disagree with the image.')
+          break
+        }
+        sample = await measure(cdp, { ...opts, waitMs:0 }, focused)
+        viewportImage = await shoot()
       }
     }
     if (observe) return await observe({ page, cdp, viewport, sample })
