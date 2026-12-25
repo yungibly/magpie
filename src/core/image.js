@@ -2,6 +2,24 @@
 import sharp from 'sharp'
 export const MAX = 1600
 
+// A decoded screenshot can be shared by the marker, edge sampler and all
+// picture crops. Keep its channel count for alpha and expose Sharp's format
+// for raw composite inputs. No process-wide cache of screenshots.
+export async function pixels(buf) {
+  if (buf.raw) return buf
+  return rawImage(sharp(buf))
+}
+export async function rawImage(source) {
+  const { data, info: { width, height, channels } } = await source.raw().toBuffer({ resolveWithObject: true })
+  return { input: data, raw: { width, height, channels } }
+}
+
+/** Zero-copy, full-width strip from a decoded image. */
+export function rowsOf({ input, raw }, top, height) {
+  const stride = raw.width * raw.channels
+  return { input: input.subarray(top * stride, (top + height) * stride), raw: { ...raw, height } }
+}
+
 export async function size(buf) { const m = await sharp(buf).metadata(); return { width: m.width, height: m.height } }
 export const fit = (buf, w, h) => sharp(buf).resize({ width: w, height: h, fit: 'inside', withoutEnlargement: true }).png().toBuffer()
 export const crop = (buf, { x, y, width, height }) => sharp(buf).extract({ left: Math.round(x), top: Math.round(y), width: Math.round(width), height: Math.round(height) }).png().toBuffer()
@@ -72,8 +90,15 @@ export async function compare(a, b, { threshold = 0.04, heat = false } = {}) {
 
 /** The one flat colour along the left and right edges, as hex, or null when they are not mostly one colour. */
 export async function edgeColour(buf, { strip = 6, share = 0.6 } = {}) {
-  const { width, height } = await size(buf); if (width < strip * 4) return null
-  const side = left => sharp(buf).extract({ left, top: 0, width: strip, height }).removeAlpha().raw().toBuffer(), px = Buffer.concat([await side(0), await side(width - strip)]), n = new Map()
-  for (let i = 0; i < px.length; i += 3) { const k = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2]; n.set(k, (n.get(k) || 0) + 1) }
-  const [k, c] = [...n].sort((a, b) => b[1] - a[1])[0]; return c / (px.length / 3) >= share ? '#' + k.toString(16).padStart(6, '0') : null
+  const { input: px, raw: { width, height, channels } } = await pixels(buf)
+  if (width < strip * 4) return null
+  const n = new Map()
+  for (const left of [0, width - strip]) for (let y = 0; y < height; y++) {
+    for (let x = 0, i = (y * width + left) * channels; x < strip; x++, i += channels) {
+      const k = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2]
+      n.set(k, (n.get(k) || 0) + 1)
+    }
+  }
+  const [k, c] = [...n].sort((a, b) => b[1] - a[1])[0]
+  return c / (2 * strip * height) >= share ? '#' + k.toString(16).padStart(6, '0') : null
 }
