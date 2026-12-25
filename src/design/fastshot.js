@@ -81,9 +81,31 @@ export function inspect() {
     const over = name(top), key = name(low).el + name(low).text + '\n' + over.el + over.text; if (seen.has(key)) continue; seen.add(key); add('text-overlap', { left: l, top: t, width: r - l, height: m - t }, low, { over: over.el, overText: over.text });
   }
   // 3. Pictures.
+  // A turn changes the enclosing rectangle. Measure the content box along
+  // its own axes, including any uneven scaling from 2D transforms.
+  const stretched = e => {
+    const c = css(e), px = k => parseFloat(c[k]);
+    const inset = side => c.boxSizing === 'border-box' ? px('padding' + side) + px('border' + side + 'Width') : 0;
+    const w = px('width') - inset('Left') - inset('Right'), h = px('height') - inset('Top') - inset('Bottom');
+    if (!(w > 0 && h > 0)) return false;
+    let m;
+    for (let p = e; p; p = up(p)) {
+      const t = css(p);
+      if (!some(t.transform, t.scale, t.rotate) || p !== e && /^(inline|contents)$/.test(t.display)) continue;
+      const local = new DOMMatrix();
+      if (/^-?[\d.]+deg$/.test(t.rotate)) local.rotateSelf(parseFloat(t.rotate));
+      if (some(t.scale)) local.scaleSelf(...t.scale.split(' ').map(Number));
+      if (some(t.transform)) local.multiplySelf(new DOMMatrix(t.transform));
+      if (local.is2D) m = m ? local.multiplySelf(m) : local;
+    }
+    const scale = m ? Math.hypot(m.a, m.b) / Math.hypot(m.c, m.d) : 1;
+    const q = w / h * scale / (e.naturalWidth / e.naturalHeight);
+    return q > 1.05 || q < .95;
+  };
   for (const e of all) if (e.tagName === 'IMG' && shown(e)) { const r = e.getBoundingClientRect(), src = (e.currentSrc || e.src || '').slice(0, 500);
     if (!e.getAttribute('src') && !e.getAttribute('srcset')) continue; if (!e.complete) add('img-pending', r, e, { src }); else if (!e.naturalWidth) add('img-broken', r, e, { src });
-    else if (r.width < 1 || r.height < 1) add('img-no-size', r, e, { src }); else { const q = (r.width / r.height) / (e.naturalWidth / e.naturalHeight); if (css(e).objectFit === 'fill' && (q > 1.05 || q < .95) && r.width > 8) add('img-stretched', r, e, { from: [e.naturalWidth, e.naturalHeight] }); } }
+    else if (r.width < 1 || r.height < 1) add('img-no-size', r, e, { src });
+    else if (r.width > 8 && css(e).objectFit === 'fill' && stretched(e)) add('img-stretched', r, e, { from: [e.naturalWidth, e.naturalHeight] }); }
   // 4. Still loading. probe.js waits for these signs to go, by the same rule.
   const says = (e, t) => t.length < 100 && (/^\s*loading\b.*(…|\.\.\.)\s*$|^\s*(loading|please wait)[\s.!]*$/is.test(t) || /^\s*please wait\b/i.test(t) && !e.closest('h1,h2,h3,h4,h5,h6,a,button,th,td,label,option') || /^\s*loading( [a-z]+){1,2}\s*$/i.test(t) && !!e.closest('[role=status],[aria-live],[class*=load i],[class*=spin i],[id*=load i]'));
   for (const e of all) if (shown(e) && (e.getAttribute('aria-busy') === 'true' || (e.getAttribute('role') === 'progressbar' && !e.hasAttribute('aria-valuenow')) || (e.children.length === 0 && says(e, e.textContent)))) { const r = e.getBoundingClientRect(); if (r.width > 1 && r.right + scrollX > 0 && r.bottom + scrollY > 0) add('loading', r, e); }
