@@ -11,7 +11,7 @@ import { inPage } from './scan.js'
  *   virtual   the wheel is hijacked; `gain` is how far one synthetic wheel event of 200 travels
  * The container or moving element is marked with data-mp-scroll so later commands find it again.
  */
-export async function findScroller(page) {
+export async function findScroller(page, { passive = false } = {}) {
   const s = await page.evaluate(() => {
     const d = document.scrollingElement || document.documentElement, vh = innerHeight, vw = innerWidth
     for (const e of document.querySelectorAll('[data-mp-scroll]')) e.removeAttribute('data-mp-scroll')
@@ -26,6 +26,9 @@ export async function findScroller(page) {
   if (s && !locked) return found
   // Nothing scrolls natively, or only a script could scroll it. Send wheel events and see whether something tall moves.
   const before = await tallThings(page)
+  // Displacement requires an actual starting rectangle. Without one,
+  // before[k] is always undefined, no matter how long we poll the page.
+  if (passive && !before.length) return s ? found : { kind: 'none', height: await page.evaluate(() => Math.max(innerHeight, document.documentElement.scrollHeight)) }
   let last = null
   // A page still busy starting up ignores the wheel, so if something tall is there to be moved, ask again.
   for (let ask = 0; ask < (before.length ? 4 : 1) && !last; ask++) {

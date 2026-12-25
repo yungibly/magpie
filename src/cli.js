@@ -11,11 +11,12 @@ import { UserError } from './core/util.js'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const GROUPS = ['explore', 'study', 'library', 'setup']
 
-export async function loadCommands() {
+export async function loadCommands(wanted) {
   const dir = path.join(here, 'commands')
   const files = (await readdir(dir)).filter(f => f.endsWith('.js')).sort()
-  const cmds = {}
-  for (const f of files) {
+  const selected = wanted && files.find(f => f === wanted + '.js')
+  const cmds = Object.create(null)
+  for (const f of selected ? [selected] : files) {
     try {
       const c = (await import(pathToFileURL(path.join(dir, f)).href)).default
       if (c?.name) cmds[c.name] = c
@@ -80,8 +81,11 @@ function help(cmds) {
 }
 
 export async function main(argv) {
-  const cmds = await loadCommands()
   const name = argv[0]
+  // Never build an import path from user input. Keep the full registry for
+  // discovery, misspellings, and third-party files with a different name.
+  let cmds = await loadCommands(name)
+  if (name && !cmds[name] && Object.keys(cmds).length === 1) cmds = await loadCommands()
   if (!name || name === 'help' || name === '--help' || name === '-h') { console.log(help(cmds)); return }
   const cmd = cmds[name]
   if (!cmd) { const near = nearest(name, Object.keys(cmds)); console.error(`There is no command "${name}".${near ? ` Did you mean "${near}"?` : ''}\nCommands: ${Object.keys(cmds).join(', ')}`); process.exit(2) }
@@ -105,7 +109,10 @@ export async function main(argv) {
     else { console.error(e?.stack || String(e)); process.exitCode = 1 }
   } finally {
     await browser?.disconnect?.()
-    // CDP sockets can hold the loop open; everything durable is already on disk.
+    // CDP sockets can hold the loop open. Wait for long JSON responses to
+    // finish writing to a pipe before terminating the process.
+    await Promise.all([process.stdout, process.stderr].filter(s => s.writableLength)
+      .map(s => new Promise(done => s.write('', done))))
     process.exit(process.exitCode || 0)
   }
 }

@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
-import { openSync, utimesSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, openSync, utimesSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { UserError, alive, clip, sleep } from './util.js'
@@ -18,7 +18,10 @@ async function running(store) {
   let info = known(store), left = null
   if (!info || !alive(info.pid)) {
     const log = openSync(store.file('browser.log'), 'a')
-    spawn(process.execPath, [fileURLToPath(new URL('./daemon.js', import.meta.url)), store.home], { detached: true, stdio: ['ignore', log, log] }).on('exit', code => { left = code }).unref()
+    // The daemon inherits its own descriptors. A batch can start it many times.
+    try {
+      spawn(process.execPath, [fileURLToPath(new URL('./daemon.js', import.meta.url)), store.home], { detached: true, stdio: ['ignore', log, log] }).on('exit', code => { left = code }).unref()
+    } finally { closeSync(log) }
   }
   // Another command may have won the start, so what counts is that a living one says where it is, not that ours does.
   for (let i = 0; i < 400 && !left; i++) { info = known(store); if (info?.ws && alive(info.pid)) return info; await sleep(100) }

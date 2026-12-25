@@ -46,15 +46,21 @@ export function compose(list) {
  * A place {els: [{h, scale, past?: [left, top, right, bottom] of what hangs out of it}], into: (rect, state) => box | null} shrinks things together into a box, wherever they are positioned from.
  */
 export async function stage(page, handle, { width = 1440, height = 900, scroll = { kind: 'document' }, axis } = {}) {
-  const root = sel(handle), cdp = await page.context().newCDPSession(page)
-  let busy = null, leaving = false
+  const cdp = await page.context().newCDPSession(page)
+  const job = { busy: null, leaving: false }
   const close = async () => {
-    leaving = true; for (const s of SIGNALS) process.off(s, quit)
+    job.leaving = true; for (const s of SIGNALS) process.off(s, quit)
     await page.evaluate(() => window.__mpAb?.close()).catch(() => {}); await page.setViewportSize({ width, height }).catch(() => {}); await cdp.detach().catch(() => {})
   }
   // Put the page back even when interrupted. A screenshot in progress has to finish first: killed halfway, Chromium leaves the window at the size of the picture.
-  const quit = sig => { leaving = true; Promise.race([busy, new Promise(r => setTimeout(r, 2500))]).catch(() => {}).then(close).finally(() => process.exit(sig === 'SIGINT' ? 130 : 143)) }
+  const quit = sig => { job.leaving = true; Promise.race([job.busy, new Promise(r => setTimeout(r, 2500))]).catch(() => {}).then(close).finally(() => process.exit(sig === 'SIGINT' ? 130 : 143)) }
   for (const s of SIGNALS) process.once(s, quit)
+  try { return await prepareStage(page, handle, { width, height, scroll, axis, cdp, job, close }) }
+  catch (e) { await close(); throw e }
+}
+
+async function prepareStage(page, handle, { width, height, scroll, axis, cdp, job, close }) {
+  const root = sel(handle)
   await page.setViewportSize({ width, height })
   const hold = () => page.evaluate(([root, A, STILL, height]) => {
     window.__mp?.freeze()
@@ -83,7 +89,7 @@ export async function stage(page, handle, { width = 1440, height = 900, scroll =
   await page.evaluate(root => Promise.race([Promise.all([...document.querySelectorAll(root + ' img')].filter(i => i.complete).map(i => i.decode?.().catch(() => {}))), new Promise(r => setTimeout(r, 3000))]), root)
   const handles = await page.evaluate(([root, A]) => { const r = document.querySelector(root); return [r, ...r.querySelectorAll(`[${A}]`)].map(e => e.getAttribute(A)) }, [root, ATTR])
   let blocks = [], covers = []
-  const state = async css => leaving ? new Promise(() => {}) : (await page.evaluate(async ([root, A, handles, blocks, covers, css, pinned]) => {
+  const state = async css => job.leaving ? new Promise(() => {}) : (await page.evaluate(async ([root, A, handles, blocks, covers, css, pinned]) => {
     const ab = window.__mpAb, R = document.querySelector(root); if (!ab || !R) return null
     if (css !== null) { ab.over.replaceSync(css); if (ab.sticks || ab.held.length || /sticky/.test(css)) ab.rest(true) }
     await new Promise(r => (window.__mp?.raf || requestAnimationFrame)(r))
@@ -119,7 +125,7 @@ export async function stage(page, handle, { width = 1440, height = 900, scroll =
   // Never photograph past the viewport: Chromium resizes the page to 1x1 and back for that, which re-runs a live page's
   // layout code. A section taller than the window is either given a taller window, once, or scrolled through and joined.
   let last = await state('')
-  const shoot = () => (busy = take())
+  const shoot = () => (job.busy = take())
   const take = async () => {
     const { clip, top, vh, sx } = last, h = Math.min(MAX_HEIGHT, Math.max(1, Math.round(clip.height))), w = Math.max(1, Math.round(clip.width))
     const png = top >= -1 && top + h <= vh + 1
@@ -130,9 +136,9 @@ export async function stage(page, handle, { width = 1440, height = 900, scroll =
   }
   /** The window with the page scrolled to y and nothing held back. */
   const still = async (y, css) => {
-    if (leaving) return new Promise(() => {})
+    if (job.leaving) return new Promise(() => {})
     await page.evaluate(css => { const ab = window.__mpAb; ab.over.replaceSync(css); ab.rest(false) }, css)
-    const png = await (busy = shootBox(page, scroll, { x: film.x, y, w: film.w, h: height })) || disturbed(), { data: px, info } = await sharp(png).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true })
+    const png = await (job.busy = shootBox(page, scroll, { x: film.x, y, w: film.w, h: height })) || disturbed(), { data: px, info } = await sharp(png).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true })
     return { png, px, width: info.width, height: info.height, rects: [] }
   }
   let first = last, tall = false, film = null
