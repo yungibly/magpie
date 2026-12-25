@@ -1,0 +1,118 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {existsSync} from 'node:fs'
+import {readFile,stat} from 'node:fs/promises'
+import {join} from 'node:path'
+import sharp from 'sharp'
+import {privateBrowser} from '../src/core/browser.js'
+import {workspace} from '../src/design/library.js'
+import {typeOptions} from '../src/design/type-options.js'
+import {typeset} from '../src/design/typeset.js'
+import {parseArgs} from '../src/cli.js'
+import {workbench} from './fixtures/explore/workbench.js'
+
+function context(...args){
+  const {flags}=parseArgs(args,typeOptions.flags)
+  return {flags,args:flags.type||[]}
+}
+
+test('type options reject missing, remote and excessive work before opening the browser',async()=>{
+  const fail=()=>assert.fail('Invalid input connected to the browser')
+  const bad=(args,pattern)=>assert.rejects(typeset(null,context(...args),fail),pattern)
+  const args=['--type','First line','--font','sample.ttf']
+  await bad(['--font','sample.ttf'],/phrases/)
+  await bad(['--type','Headline'],/--font/)
+  await bad(['--type','Hello','--font','https://example.org/a.woff2'],/local/)
+  await bad(['--type','One\\nTwo','--lines','1','--font','sample.ttf'],/--lines/)
+  await bad([...args,'--tracks','-0.5'],/--tracks/)
+  await bad([...args,'--widths','360,360'],/distinct/)
+  await bad([...args,'--widths','600','--clamp'],/two/)
+  await bad([...args,'--weights','200,400,800','--tracks','0,.01,.02','--type','Second'],/16 combinations/)
+})
+
+const file=[
+  '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf',
+  '/usr/share/fonts/truetype/liberation2/LiberationSerif-Italic.ttf',
+  '/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf',
+  '/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf',
+  '/System/Library/Fonts/Supplemental/Times New Roman Italic.ttf',
+  'C:/Windows/Fonts/timesi.ttf'
+].find(existsSync)
+
+test('local type proofs preserve hard breaks, private artifacts and CSS ink margins',{skip:!file},async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const browser=await privateBrowser()
+  t.after(()=>browser.close())
+  const lib=await workspace(store)
+  let connections=0
+  const run=(...args)=>typeset(lib,context('--font','Display='+file,...args),async()=>{
+    connections++
+    return {browser}
+  })
+  const result=await run('--type','Écouter\\njoyeusement','--type','Here in the garden',
+    '--tracks','-.03,0','--widths','812,329','--heights','210,132','--lines','2,3','--clamp')
+  assert.equal(connections,1)
+  assert.equal(browser.contexts().length,0)
+  assert.equal(result.specimens.length,4)
+  assert.ok(result.board.startsWith(join(lib.root,'reviews')))
+  if(process.platform!=='win32')assert.equal((await stat(result.board)).mode&0o077,0)
+  const image=await sharp(result.board).metadata()
+  assert.equal(image.format,'png')
+  assert.ok(image.width>=812+329&&image.height>=400)
+  assert.doesNotMatch(JSON.stringify(result),/base64|DejaVu|LiberationSerif/)
+  for(const s of result.specimens){
+    assert.equal(s.fluid.checked.length,5)
+    assert.equal(s.views[0].css,s.views[1].css)
+    assert.deepEqual(s.views[0].lines,s.views[1].lines)
+    if(s.phrase===1)assert.deepEqual(s.views[0].lines,['Écouter','joyeusement'])
+    for(const [i,v] of s.views.entries()){
+      assert.match(v.css,/clamp\(.*cqi/)
+      assert.ok(v.size>=8&&v.height<=[210,132][i])
+      const [x,y,w,h]=v.ink
+      assert.ok(x>0&&y>0&&w>20&&h>20&&x+w<v.width&&y+h<v.height)
+    }
+  }
+
+  // Replay the returned declaration on a fresh DOM element. Inspect actual
+  // screenshot pixels outside the box to catch overhanging accents or tails.
+  const page=await browser.newPage({offline:true,viewport:{width:900,height:300}})
+  await page.evaluate(async data=>{
+    const font=new FontFace('Display',Uint8Array.from(atob(data),s=>s.charCodeAt(0)))
+    document.fonts.add(await font.load())
+    document.body.style.cssText='margin:24px;container-type:inline-size'
+  },await readFile(file,'base64'))
+  const specimen=result.specimens[0]
+  for(const view of specimen.views){
+    const box=await page.evaluate(({width,lines,css})=>{
+      const el=document.createElement('div')
+      document.body.style.width=width+'px'
+      document.body.replaceChildren(el)
+      el.style.cssText=css
+      el.textContent=lines.join('\n')
+      return {width:el.scrollWidth,height:Math.ceil(el.getBoundingClientRect().height)}
+    },view)
+    assert.deepEqual(box,{width:view.width,height:view.height})
+    const pixels=await sharp(await page.screenshot()).greyscale().raw().toBuffer()
+    const bounds=[900,300,-1,-1]
+    for(let k=0;k<pixels.length;k++)if(pixels[k]<250){
+      const x=k%900-24,y=Math.floor(k/900)-24
+      bounds[0]=Math.min(bounds[0],x)
+      bounds[1]=Math.min(bounds[1],y)
+      bounds[2]=Math.max(bounds[2],x)
+      bounds[3]=Math.max(bounds[3],y)
+    }
+    const [x,y,r,b]=bounds
+    assert.ok(x>=0&&y>=0&&r<view.width&&b<view.height)
+    assert.ok([x,y,r-x+1,b-y+1].every((v,i)=>Math.abs(v-view.ink[i])<=2))
+  }
+  await page.close()
+  const wrapped=await run('--type','A place to grow','--widths','820,310','--lines','1,2','--weights','400,600')
+  assert.equal(wrapped.specimens.length,1)
+  assert.equal(wrapped.specimens[0].fixed,true)
+  assert.deepEqual(wrapped.specimens[0].views.map(v=>v.lines.length),[1,2])
+  assert.ok(wrapped.warnings.some(w=>w.includes('fixed cut')))
+  const tiny=await run('--type','abcdefghijklmnopqrstuvwxyz','--widths','96','--lines','1','--theme','dark')
+  assert.equal(tiny.specimens[0].views[0].css,undefined)
+  assert.ok(tiny.warnings.some(w=>w.includes('no fit')))
+})
