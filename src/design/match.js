@@ -4,6 +4,7 @@ import {lstat,readdir,readFile} from 'node:fs/promises'
 import sharp from 'sharp'
 import {sheet} from '../core/image.js'
 import {folder,newRun,readRecord,persist,save} from './frames.js'
+import {criteria,ranking,compareRanks,task as rankTask} from './model/ranking.js'
 
 const axes=['craft and specificity','hierarchy and comprehension','coherence across routes',
   'responsive usability','original adaptation of references or client identity']
@@ -27,38 +28,59 @@ async function frames(dir) {
   return files
 }
 
-async function read(dir,file) {
+async function read(dir,file,columns) {
   const path=join(dir,file),info=await lstat(path)
   if(!info.isFile()||info.size>32000000)throw Error('Use regular PNG files of at most 32 MB.')
   const raw=sharp(await readFile(path),{limitInputPixels:16000000})
   const {format,width,height}=await raw.metadata()
   if(format!=='png'||width!==Number(parseName(file)[1])||height>16384)throw Error('Invalid PNG dimensions for '+file+'.')
-  const data=await raw.png({compressionLevel:2}).toBuffer()
-  const {data:buf,info:thumb}=await sharp(data).extract({left:0,top:0,width,height:Math.min(height,width<=500?844:900)})
-    .resize({width:740,withoutEnlargement:true}).png().toBuffer({resolveWithObject:true})
+  // Strip metadata, normalize to sRGB and make the board tile from the
+  // same decode. Re-encoding protects the blind packet from source tags.
+  const {data:pixels,info:raster}=await raw.toColourspace('srgb').raw().toBuffer({resolveWithObject:true})
+  const image=()=>sharp(pixels,{raw:{width,height,channels:raster.channels}})
+  const [data,{data:buf,info:thumb}]=await Promise.all([
+    image().png({compressionLevel:2}).toBuffer(),
+    image().extract({left:0,top:0,width,height:Math.min(height,width<=500?844:900)})
+      .resize({width:columns===2?740:516,withoutEnlargement:true}).png().toBuffer({resolveWithObject:true})
+  ])
   return {data,thumb:{buf,thumb},hash:digest(data)}
 }
 
-export async function match(lib,[one,two],{goal,panel=1}) {
-  if(!one||!two||!goal?.trim()||goal.length>4000||!/^[1-9]$/.test(panel))
-    throw Error('Choose two tours or folders, --goal and optionally --panel 1–9.')
-  const dirs=[identity(lib,one),identity(lib,two)]
+function shuffle(items){
+  for(let i=items.length-1;i;i--){
+    const j=randomInt(i+1)
+    ;[items[i],items[j]]=[items[j],items[i]]
+  }
+  return items
+}
+
+export async function match(lib,inputs,{goal,panel=1,ref=[]}) {
+  const count=inputs.length,ranked=count===3,letters='ABC'.slice(0,count)
+  if(![2,3].includes(count)||inputs.some(s=>!s)||!goal?.trim()||goal.length>4000||!/^[1-9]$/.test(panel))
+    throw Error('Choose two or three tours or folders, --goal and optionally --panel 1–9.')
+  const dirs=inputs.map(name=>identity(lib,name))
   const files=await frames(dirs[0])
-  if(files.join()!==(await frames(dirs[1])).join())throw Error('Both sides need matching width and step numbers.')
+  for(const other of dirs.slice(1))
+    if(files.join()!==(await frames(other)).join())throw Error('All sites need matching width and step numbers.')
+  if(ref.length>3)throw Error('Include at most three saved studies in the review.')
+  const studies=[]
+  if(ref.length) {
+    const {reference}=await import('./direction.js')
+    for(const name of ref){
+      const study=await reference(lib,{args:[name],flags:{board:true,fields:'board'}})
+      studies.push(await readFile(study.board))
+    }
+  }
   const {dir,id}=await newRun(lib,'m')
   const filesByWidth=new Map(),hashes={},cache=new Map()
   const key=[],packets=[]
-  const first=randomInt(2)
-  const orders=Array.from({length:Number(panel)},(_,i)=>(first+i)%2)
-  for(let i=orders.length-1;i;i--){
-    const j=randomInt(i+1)
-    ;[orders[i],orders[j]]=[orders[j],orders[i]]
-  }
-  for(const [i,left] of orders.entries()) {
+  const order=shuffle(inputs.map((_,i)=>i))
+  const orders=shuffle(Array.from({length:Number(panel)},(_,i)=>i%count))
+  for(const [i,shift] of orders.entries()) {
     const blind=await folder(dir,'reviewer-'+(i+1))
-    for(const letter of ['A','B'])await folder(blind,letter)
+    for(const letter of letters)await folder(blind,letter)
     packets.push(blind)
-    key.push({order:[left,1-left],fingerprint:{}})
+    key.push({order:order.slice(shift).concat(order.slice(0,shift)),fingerprint:{}})
   }
   // Distribute each normalized pair while it is in memory. Each reviewer
   // gets independent files. The private key needs only the checksums.
@@ -66,13 +88,13 @@ export async function match(lib,[one,two],{goal,panel=1}) {
     const width=Number(parseName(file)[1])
     if(!filesByWidth.has(width))filesByWidth.set(width,[])
     filesByWidth.get(width).push(file)
-    const pair=await Promise.all(dirs.map(d=>read(d,file)))
+    const pair=await Promise.all(dirs.map(d=>read(d,file,count)))
     hashes[file]=pair.map(f=>f.hash)
     cache.set(file,pair.map(f=>f.thumb))
     await Promise.all(packets.flatMap((blind,i)=>key[i].order.map((side,pos)=>
-      save(join(blind,'AB'[pos],file),pair[side].data))))
+      save(join(blind,letters[pos],file),pair[side].data))))
   }
-  const boards=[new Map(),new Map()]
+  const boards=inputs.map(()=>new Map())
   for(const [i,blind] of packets.entries()) {
     const {order,fingerprint}=key[i]
     const memo=boards[order[0]]
@@ -82,26 +104,39 @@ export async function match(lib,[one,two],{goal,panel=1}) {
     }
     for(const [width,names] of filesByWidth) {
       if(!memo.has(width)){
-        const tiles=names.flatMap(file=>order.map((side,k)=>({...cache.get(file)[side],label:'AB'[k]+'   '+parseName(file)[2]})))
+        const tiles=names.flatMap(file=>order.map((side,k)=>({...cache.get(file)[side],label:letters[k]+'   '+parseName(file)[2]})))
         const maxCell=Math.min(950,Math.floor(16000/names.length)-40)
-        memo.set(width,await sheet(tiles,{cols:2,width:Math.min(width,740)*2+36,maxCell,bg:'#777',webp:{quality:91}}))
+        memo.set(width,await sheet(tiles,{cols:count,width:Math.min(width,ranked?516:740)*count+12*(count+1),maxCell,bg:'#777',webp:{quality:91}}))
       }
       await write(width+'.webp',memo.get(width))
     }
-    const sample=cache.get(files[randomInt(files.length)])[randomInt(2)]
+    const sample=cache.get(files[randomInt(files.length)])[randomInt(count)]
     const check=await sheet([sample,sample],{width:1152,bg:'#777',webp:{lossless:true}})
     await write('check.webp',check)
-    await write('task.txt',task(goal))
+    for(const [index,data] of studies.entries())await write('reference-'+(index+1)+'.png',data)
+    await write('task.txt',(ranked?rankTask:task)(goal)+'\nSave your answer as ballot.json in this folder.'+
+      (studies.length?'\nInspect the reference PNGs for context. They are outside the ranking.':''))
   }
-  await persist(join(dir,'record.json'),{format:'magpie/match@1',id,goal,inputs:[one,two],hashes,key})
-  return {id,goal,packets,next:'magpie decide '+id+' --votes votes.json'}
+  await persist(join(dir,'record.json'),{format:ranked?'magpie/match@2':'magpie/match@1',id,goal,inputs,hashes,key})
+  return {id,goal,packets,next:'magpie decide '+id}
 }
 
 export async function decideMatch(lib,id,votes) {
   if(!/^m-[a-zA-Z0-9]{6}$/.test(id))throw Error('Expected a match ID.')
   const dir=join(lib.root,'reviews',id)
   const record=await readRecord(join(dir,'record.json'))
-  if(record.format!=='magpie/match@1'||record.id!==id)throw Error('Expected a whole-site match.')
+  const ranked=record.format==='magpie/match@2'
+  if((!ranked&&record.format!=='magpie/match@1')||record.id!==id||record.inputs.length!==(ranked?3:2))
+    throw Error('Expected a whole-site match.')
+  if(votes===undefined){
+    votes=[]
+    for(const [i] of record.key.entries()){
+      let vote
+      try{vote=await readRecord(join(dir,'reviewer-'+(i+1),'ballot.json'),100000)}
+      catch{throw Error('Expected ballot.json in reviewer-'+(i+1)+' or use --votes FILE.')}
+      votes.push(vote)
+    }
+  }
   if(record.key.length===1&&!Array.isArray(votes))votes=[votes]
   if(!Array.isArray(votes)||votes.length!==record.key.length)throw Error('Supply a JSON array of votes in reviewer order.')
   const identical=Object.values(record.hashes).every(([a,b])=>a===b)
@@ -109,16 +144,20 @@ export async function decideMatch(lib,id,votes) {
   for(const [i,{order,fingerprint}] of record.key.entries()){
     const blind=join(dir,'reviewer-'+(i+1))
     for(const [path,hash] of Object.entries(fingerprint)) {
-      if(!/^(?:task\.txt|check\.webp|\d{3,4}\.webp)$/.test(path)||digest(await readFile(join(blind,path)))!==hash)
+      if(!/^(?:task\.txt|check\.webp|\d{3,4}\.webp|reference-[1-3]\.png)$/.test(path)||digest(await readFile(join(blind,path)))!==hash)
         throw Error('A review board has changed. Prepare a fresh match.')
     }
     for(const [name,hashes] of Object.entries(record.hashes)) {
-      for(const [k,letter] of ['A','B'].entries()){
+      for(const [k,letter] of [...(ranked?'ABC':'AB')].entries()){
         if(!parseName(name)||digest(await readFile(join(blind,letter,name)))!==hashes[order[k]])
           throw Error('A reviewed frame has changed. Prepare a fresh match.')
       }
     }
     const v=votes[i]
+    if(ranked){
+      results.push(ranking(v,order,i+1,record.hashes))
+      continue
+    }
     const scores=a=>Array.isArray(a)&&a.length===5&&a.every(n=>Number.isInteger(n)&&n>=0&&n<=4)
     if(!['A','B','tie'].includes(v?.pick)||!['left','right','tie'].includes(v.check)||
       !scores(v.A)||!scores(v.B)||![v.because,v.cost].every(s=>typeof s==='string'&&s.trim()&&s.length<=4000))
@@ -128,11 +167,12 @@ export async function decideMatch(lib,id,votes) {
     results.push({reviewer:i+1,valid,winner,order,scores:order.map(k=>k?v.B:v.A),because:v.because,cost:v.cost})
   }
   const eligible=results.filter(v=>v.valid)
-  const wins=[0,1].map(k=>eligible.filter(v=>v.winner===k).length)
+  const wins=record.inputs.map((_,k)=>eligible.filter(v=>v.winner===k).length)
   const majority=wins.findIndex(n=>n>eligible.length/2)
   const path=join(dir,'decision-'+randomInt(1e9)+'.json')
-  const result={id,goal:record.goal,inputs:record.inputs,axes,results,wins,excluded:results.length-eligible.length,
-    ties:eligible.length-wins[0]-wins[1],preferred:majority<0?null:record.inputs[majority],path}
+  const result={id,goal:record.goal,inputs:record.inputs,axes:ranked?criteria:axes,results,wins,excluded:results.length-eligible.length,
+    ...(ranked&&{pairwise:compareRanks(eligible)}),ties:eligible.filter(r=>r.winner===null).length,
+    preferred:majority<0?null:record.inputs[majority],path}
   await persist(path,result)
   return result
 }

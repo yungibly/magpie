@@ -158,6 +158,19 @@ magpie decide MATCH --votes panel.json --json
 
 `match` also accepts two directories of matching `WIDTH-STEP.png` files. For example, `390-2.png` is step two at 390 pixels wide. Each reviewer gets a separate anonymous folder. A and B stay consistent across routes and widths for that person. Keep the key private. Collect the JSON objects in reviewer order as an array. `decide` verifies that the supplied review images and instructions have stayed intact, excludes failed identical-image checks and reports ties, costs and dissent. Check actual workflows separately. Neither command calls a model or makes a taste prediction.
 
+### Compare three complete designs
+
+```sh
+magpie match TOUR_A TOUR_B TOUR_C --panel 3 --goal "Choose a date and seats" --ref print
+magpie decide MATCH --json
+```
+
+Replace IDs with your own. The optional `--ref` includes pictures of the saved study in **every reviewer folder**. Use it only where appropriate. No captured reference is included by default. For each reviewer share only their folder. Have each reviewer save `ballot.json` there. Run `decide` after all votes are fixed. You can still supply `--votes FILE` with an ordered array.
+
+For three inputs, each reviewer ranks craft, restraint and overall separately. Group tied letters together, best group first. Each complete set of three reviewers sees each site in each position once. A failed identical-image check excludes that ballot. Ranking identical candidates differently also excludes it. Keep the unedited disagreement and costs.
+
+`wins` counts outright first places, `ties` counts shared first places, and `preferred` requires more than half of eligible first-place votes. In `pairwise`, each pair of zero-based input indices has separate counts for the first site, second site and ties on each criterion. A joint first place still beats a third site. Evidence and rank positions are returned in input order. The two-input ballot and scores remain unchanged.
+
 ## Keep the agent loop small
 
 `magpie help` shows the three starting commands. Use `magpie help all --json` for discovery or `magpie help direction --json` for one command. `review --route` and `review --flow` use the same engine and saved run format as `tour`. Include `--ref print` to see the study above the stops. Add `--trace` for the composition sheet. Saved studies never change stop numbers or enter blind reviewer packets.
