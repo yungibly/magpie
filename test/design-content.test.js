@@ -17,6 +17,7 @@ function guide(reflow) {
     <style>
       body{font:18px Arial}
       .phone{display:none}
+      .glyph{font-size:0;display:inline-block;width:28px;height:28px}
       .birds article:last-child{margin-top:1100px}
       @media(max-width:500px){
         .details,.desktop{display:none}
@@ -25,9 +26,11 @@ function guide(reflow) {
       }
     </style>
     <main class="${reflow?'habitats':'birds'}"><h1>Field guide</h1>
+    <span class="desktop">One address<br>Second line</span>
     ${birds.map(([latin,name,habitat])=>`<article>
       <h2>${latin}</h2>
       <div class="details"><span class="common-name">${name}</span></div>
+      <span class="glyph">${name}</span>
       <span class="desktop">Species profile</span>
       <aside hidden>Archive entry for ${latin}</aside>
       ${reflow?`<strong class="phone">${name}</strong>
