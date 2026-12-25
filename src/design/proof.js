@@ -83,11 +83,15 @@ async function capture(browser,draft,width,plan,options) {
 }
 
 
-export async function captureProof(page,width,plan,options,draft,errors,keepPosition=false) {
-  const {scope,variants}=plan, height=width<=500?844:900
-  const origin=draft.target.protocol==='file:'?fixtureOrigin:draft.target.origin
+export async function startProof(page,{scope,variants},keepPosition=false) {
   if (variants.length) await pauseClock(page)
-  const probe=await page.evaluateHandle(`(${makeProof})(${extract},${JSON.stringify(scope)},${keepPosition})`)
+  return page.evaluateHandle(`(${makeProof})(${extract},${JSON.stringify(scope)},${keepPosition})`)
+}
+
+export async function captureProof(page,width,plan,options,draft,errors,frozen) {
+  const {variants}=plan, height=width<=500?844:900
+  const origin=draft.target.protocol==='file:'?fixtureOrigin:draft.target.origin
+  const probe=frozen?.probe||await startProof(page,plan)
   const cdp=await page.context().newCDPSession(page)
   const frames=[]
   for (const item of [draft,...variants]) {
@@ -102,8 +106,9 @@ export async function captureProof(page,width,plan,options,draft,errors,keepPosi
     const settled=await ready(page)
     if (new URL(page.url()).origin!==origin) throw Error('The target left the local site.')
     const {boxes,...view}=await probe.evaluate((p,b)=>p.read(b),first)
-    const {data}=await cdp.send('Page.captureScreenshot',options.png?
-      {format:'png',optimizeForSpeed:true}:{format:'jpeg',quality:94,optimizeForSpeed:true})
+    const reuse=first&&frozen
+    const image=reuse?frozen.image:Buffer.from((await cdp.send('Page.captureScreenshot',options.png?
+      {format:'png',optimizeForSpeed:true}:{format:'jpeg',quality:94,optimizeForSpeed:true})).data,'base64')
     const warnings=[...errors]
     if (!settled) warnings.push('Media or fonts still loading')
     if (view.viewport!==width) warnings.push('Viewport width changed')
@@ -111,7 +116,7 @@ export async function captureProof(page,width,plan,options,draft,errors,keepPosi
     if (view.limited) warnings.push('DOM sample truncated')
     if (view.overflow) warnings.push(view.overflow+'px overflow')
     if (view.lost) warnings.push(view.lost+' controls left view ('+view.missing.join(', ')+')')
-    frames.push({label:item.label,kind:item.kind,width,height,boxes,image:Buffer.from(data,'base64'),warnings,view:{...view,...effect}})
+    frames.push({label:item.label,kind:item.kind,width,height,boxes,image,path:reuse?frozen.path:undefined,warnings,view:{...view,...effect}})
   }
   return frames
 }
@@ -211,6 +216,7 @@ export function describe(r) {
       if(v.controls!=null)info.push(v.controls+' controls')
       if(v.unchanged)info.push('unchanged')
       if(v.hidden)info.push('hide '+v.hidden+' ('+v.removed.join(', ')+')')
+      if(v.matched>v.hidden)info.push(v.matched-v.hidden+' matched outside the visible view')
       if(v.simplified)info.push('simplify '+v.simplified+' ('+v.frames.join(', ')+')')
       if(v.echoes?.length)info.push('repeated '+v.echoes.join(', '))
       if(v.gained)info.push(v.gained+' controls entered view ('+v.entered.join(', ')+')')

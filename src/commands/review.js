@@ -13,6 +13,7 @@ magpie review :PORT --route / --route /catalog [--ref NAME] [--mobile] [--crops]
   [--flow path.json] [--track actions=.buy] [--live MS] [--css file.css] [--goal TASK]
 --full saves entire pages alongside the original viewports, including after actions.
 --cut, --edit and --try test changes on the final captured state, without replaying the steps.
+Use --fields board,pages,edits.board for the three sheets with --full and an edit.
 Or use --flow instead of routes with a JSON file of steps, e.g.
 [{"route":"/catalog"},{"click":".buy","capture":false},{"route":"/bag","label":"Full"}].
 Use route, click, hover, fill or select and a string "value" for fill and select.

@@ -17,13 +17,13 @@ test('full journeys keep the clicked viewport and collect entire pages in one vi
     res.end(`<!doctype html><meta name="viewport" content="width=device-width"><title>Fresh</title>
     <style>body{margin:0} main{height:1700px;background:linear-gradient(#fff,teal)}button{height:100px}</style>
     <main>Before</main><button onclick="document.title='Order '+(++orders)">Buy</button>
-    <script>let orders=0</script>`)
+    <button hidden>Not available</button><script>let orders=0</script>`)
   }).listen(0,'127.0.0.1')
   t.after(()=>server.close())
   await once(server,'listening')
   const url=':'+server.address().port
   const path=join(store.home,'steps.json')
-  await writeFile(path,JSON.stringify([{route:'/'},{click:'button'}]))
+  await writeFile(path,JSON.stringify([{route:'/'},{click:'button:visible'}]))
   const css=join(store.home,'large.css')
   await writeFile(css,'button{font-size:36px}')
   const review=await invoke(['review',url,'--mobile','--widths','390','--flow',path,'--full',
@@ -36,8 +36,10 @@ test('full journeys keep the clicked viewport and collect entire pages in one vi
   assert.ok(ordered.offset>600)
   assert.deepEqual(review.edits.rows.map(r=>r.label),['original','cut 1','large'])
   const [original,cut,large]=review.edits.rows.map(r=>r.views[0])
-  // Mobile full-page captures can round a scroll extent by a CSS pixel.
-  assert.ok(Math.abs(original.offset-ordered.offset)<=1)
+  assert.equal(original.image,ordered.image)
+  assert.equal(original.offset,ordered.offset)
+  assert.equal(cut.matched,2)
+  assert.equal(cut.hidden,1)
   assert.equal(original.controls,1)
   assert.equal(cut.lost,1)
   assert.equal(large.controls,1)

@@ -120,9 +120,11 @@ export function makeProof(extract, scope, keepPosition=false) {
       }
     }
     if (targets.length>1000) throw Error('Choose a more specific cut.')
+    const present=targets.filter(within)
     for (const el of targets) set(el,'display','none')
     align()
-    return {hidden:targets.length, ...(targets.length && {removed:hints(targets)}),
+    return {hidden:present.length, ...(present.length && {removed:hints(present)}),
+      ...(kind==='cut'&&{matched:targets.length}),
       ...(kind==='edit' && {simplified:inventory.trim.length,frames:hints(inventory.trim)})}
   }
   function read(first) {

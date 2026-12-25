@@ -130,6 +130,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
     }
     if(steps[0].action!=='route')await load(url.href)
     const frames=[]
+    let frozen
     const read=`(${readFrame})(${extract},${inspect},${checkLabels?labels:null})`
     for(const [i,{action,arg,show,value,expect,label}] of steps.entries()) {
       try {
@@ -160,6 +161,12 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           }
           const [ready,motion]=await Promise.all([page.evaluate(`(${pageReady})(${full?limit:'innerHeight'},true)`),
             live?page.evaluate(observeMotion,Number(live)):undefined])
+          // Freeze before the final capture. A timed confirmation can expire
+          // while computing paint or saving a full-page image.
+          if(editPlan&&i===steps.length-1){
+            const {startProof}=await import('./proof.js')
+            frozen={probe:await startProof(page,editPlan,true)}
+          }
           // Hover and click may have scrolled. Keep the interaction intact.
           const {sample,findings,copy,extra}=await page.evaluate(read)
           let tracks,coverage
@@ -188,6 +195,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
         const {ready,motion,sample,findings,tracks,coverage,extra,image,copy}=captured
         const file=join(dir,width+'-'+(i+1)+'.png')
         await save(file,image)
+        if(frozen)Object.assign(frozen,{image,path:file})
         if(captured.framing) {
           const {crops,diagram,changed}=captured.framing
           extra.crops=crops
@@ -225,7 +233,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
     let alternatives
     if(editPlan){
       const {captureProof}=await import('./proof.js')
-      alternatives=await captureProof(page,width,editPlan,{},editPlan.drafts[0],problems,true)
+      alternatives=await captureProof(page,width,editPlan,{},editPlan.drafts[0],problems,frozen)
     }
     return {frames,alternatives}
   }finally{await page.close().catch(()=>{})}
