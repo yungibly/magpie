@@ -1,0 +1,388 @@
+{
+  "frames": 12,
+  "images": 30,
+  "cropped": 20,
+  "offlineFramesMatched": 12,
+  "largestErrorVsRoundedBoxPp": 0.301,
+  "rows": [
+    {
+      "site": "OH Architecture",
+      "width": 1440,
+      "height": 900,
+      "waitMs": 4500,
+      "stop": 0,
+      "offset": 0,
+      "requestedY": 0,
+      "imageCount": 2,
+      "firstSignificantCrop": {
+        "source": [
+          2048,
+          1365
+        ],
+        "box": [
+          1440,
+          900
+        ],
+        "rect": [
+          -108,
+          -67,
+          1656,
+          1035
+        ],
+        "visible": [
+          0,
+          3.1,
+          100,
+          93.8
+        ]
+      },
+      "warnings": [
+        "Some content was still loading or moving."
+      ]
+    },
+    {
+      "site": "OH Architecture",
+      "width": 390,
+      "height": 844,
+      "waitMs": 4500,
+      "stop": 0,
+      "offset": 0,
+      "requestedY": 0,
+      "imageCount": 2,
+      "firstSignificantCrop": {
+        "source": [
+          2048,
+          1365
+        ],
+        "box": [
+          390,
+          844
+        ],
+        "rect": [
+          -29,
+          -63,
+          449,
+          971
+        ],
+        "visible": [
+          34.6,
+          0,
+          30.8,
+          100
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "site": "OH Architecture",
+      "width": 1440,
+      "height": 900,
+      "waitMs": 4500,
+      "stop": 40,
+      "offset": 3034,
+      "requestedY": 3034,
+      "imageCount": 3,
+      "firstSignificantCrop": {
+        "source": [
+          2048,
+          3072
+        ],
+        "box": [
+          687,
+          934
+        ],
+        "rect": [
+          728,
+          351,
+          687,
+          934
+        ],
+        "visible": [
+          0,
+          4.7,
+          100,
+          90.6
+        ]
+      },
+      "warnings": [
+        "The page was still changing at this stop."
+      ]
+    },
+    {
+      "site": "OH Architecture",
+      "width": 390,
+      "height": 844,
+      "waitMs": 4500,
+      "stop": 40,
+      "offset": 2770,
+      "requestedY": 2770,
+      "imageCount": 3,
+      "firstSignificantCrop": {
+        "source": [
+          2048,
+          3072
+        ],
+        "box": [
+          268,
+          363
+        ],
+        "rect": [
+          13,
+          -55,
+          269,
+          365
+        ],
+        "visible": [
+          0,
+          4.7,
+          100,
+          90.6
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "site": "MONOLOG",
+      "width": 1440,
+      "height": 900,
+      "waitMs": 5100,
+      "stop": 0,
+      "offset": 0,
+      "requestedY": 0,
+      "imageCount": 3,
+      "firstSignificantCrop": {
+        "source": [
+          921,
+          518
+        ],
+        "box": [
+          920,
+          736
+        ],
+        "rect": [
+          494,
+          491,
+          920,
+          736
+        ],
+        "visible": [
+          14.8,
+          0,
+          70.3,
+          100
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "site": "MONOLOG",
+      "width": 390,
+      "height": 844,
+      "waitMs": 5100,
+      "stop": 0,
+      "offset": 0,
+      "requestedY": 0,
+      "imageCount": 3,
+      "firstSignificantCrop": {
+        "source": [
+          366,
+          206
+        ],
+        "box": [
+          364,
+          656
+        ],
+        "rect": [
+          13,
+          523,
+          364,
+          656
+        ],
+        "visible": [
+          34.4,
+          0,
+          31.3,
+          100
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "site": "MONOLOG",
+      "width": 1440,
+      "height": 900,
+      "waitMs": 5100,
+      "stop": 40,
+      "offset": 5332,
+      "requestedY": 5332,
+      "imageCount": 3,
+      "firstSignificantCrop": {
+        "source": [
+          667,
+          499
+        ],
+        "box": [
+          667,
+          444
+        ],
+        "rect": [
+          210,
+          344,
+          766,
+          511
+        ],
+        "visible": [
+          0,
+          5.4,
+          100,
+          89.1
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "site": "MONOLOG",
+      "width": 390,
+      "height": 844,
+      "waitMs": 5100,
+      "stop": 40,
+      "offset": 5265,
+      "requestedY": 5265,
+      "imageCount": 2,
+      "firstSignificantCrop": {
+        "source": [
+          364,
+          273
+        ],
+        "box": [
+          364,
+          364
+        ],
+        "rect": [
+          -14,
+          315,
+          419,
+          419
+        ],
+        "visible": [
+          12.5,
+          0,
+          75,
+          100
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "site": "Fauna Robotics",
+      "width": 1440,
+      "height": 900,
+      "waitMs": 5300,
+      "stop": 0,
+      "offset": 0,
+      "requestedY": 0,
+      "imageCount": 0,
+      "firstSignificantCrop": null,
+      "warnings": []
+    },
+    {
+      "site": "Fauna Robotics",
+      "width": 390,
+      "height": 844,
+      "waitMs": 5300,
+      "stop": 0,
+      "offset": 0,
+      "requestedY": 0,
+      "imageCount": 2,
+      "firstSignificantCrop": {
+        "source": [
+          390,
+          202
+        ],
+        "box": [
+          358,
+          145
+        ],
+        "rect": [
+          16,
+          607,
+          358,
+          145
+        ],
+        "visible": [
+          0,
+          10.9,
+          100,
+          78.3
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "site": "Fauna Robotics",
+      "width": 1440,
+      "height": 900,
+      "waitMs": 5300,
+      "stop": 40,
+      "offset": 3409,
+      "requestedY": 3409,
+      "imageCount": 4,
+      "firstSignificantCrop": {
+        "source": [
+          916,
+          1032
+        ],
+        "box": [
+          459,
+          560
+        ],
+        "rect": [
+          491,
+          77,
+          459,
+          560
+        ],
+        "visible": [
+          3.9,
+          0,
+          92.3,
+          100
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "site": "Fauna Robotics",
+      "width": 390,
+      "height": 844,
+      "waitMs": 5300,
+      "stop": 40,
+      "offset": 3498,
+      "requestedY": 3498,
+      "imageCount": 3,
+      "firstSignificantCrop": {
+        "source": [
+          916,
+          1032
+        ],
+        "box": [
+          358,
+          531
+        ],
+        "rect": [
+          16,
+          -136,
+          358,
+          531
+        ],
+        "visible": [
+          12,
+          0,
+          76,
+          100
+        ]
+      },
+      "warnings": []
+    }
+  ]
+}

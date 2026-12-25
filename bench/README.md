@@ -1,5 +1,7 @@
 # Magpie benchmarks
 
+For the combined CLI see [reference measurements and startup cost](design/README.md) and [blind comparisons of complete websites](design/SITES.md).
+
 On [one static page](fixture.html), the median repeat `open` took **5,003 ms upstream, 1,159 ms in this branch and 579 ms in a batch**. All 18 opens produced byte-identical overview PNGs and the same section handles and vertical positions. The preview timings below measure a different task.
 
 We ran Node 24.22.3, Playwright 1.62.1 and Chromium 156.0.8078.79 on a shared Linux x64 machine with four vCPUs. The viewport was 1440 × 900 CSS pixels. All tables show elapsed wall time in milliseconds.

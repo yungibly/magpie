@@ -1,0 +1,16 @@
+{"version": "original", "panel": 3, "round": 0, "wall": 7488, "cpu": 9332, "bytes": 68248336}
+{"version": "candidate", "panel": 3, "round": 0, "wall": 4202, "cpu": 5202, "bytes": 52023139}
+{"version": "candidate", "panel": 3, "round": 1, "wall": 4043, "cpu": 5043, "bytes": 52271097}
+{"version": "original", "panel": 3, "round": 1, "wall": 7425, "cpu": 9321, "bytes": 68691462}
+{"version": "original", "panel": 3, "round": 2, "wall": 8074, "cpu": 10008, "bytes": 68654308}
+{"version": "candidate", "panel": 3, "round": 2, "wall": 4974, "cpu": 5844, "bytes": 52518201}
+{"version": "candidate", "panel": 3, "round": 3, "wall": 4265, "cpu": 5156, "bytes": 52023099}
+{"version": "original", "panel": 3, "round": 3, "wall": 8200, "cpu": 10123, "bytes": 69007356}
+{"version": "original", "panel": 3, "round": 4, "wall": 7335, "cpu": 9528, "bytes": 68023414}
+{"version": "candidate", "panel": 3, "round": 4, "wall": 4923, "cpu": 5745, "bytes": 52288209}
+{"version": "candidate", "panel": 9, "round": 5, "wall": 8250, "cpu": 9276, "bytes": 157114421}
+{"version": "original", "panel": 9, "round": 5, "wall": 22741, "cpu": 26717, "bytes": 172782172}
+{"version": "original", "panel": 9, "round": 6, "wall": 23918, "cpu": 27859, "bytes": 172847952}
+{"version": "candidate", "panel": 9, "round": 6, "wall": 9020, "cpu": 10156, "bytes": 157460043}
+{"version": "candidate", "panel": 9, "round": 7, "wall": 10350, "cpu": 11605, "bytes": 156600837}
+{"version": "original", "panel": 9, "round": 7, "wall": 24897, "cpu": 28833, "bytes": 173330272}

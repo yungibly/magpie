@@ -1,0 +1,136 @@
+# Designing from web references
+
+The visitor needs to make a choice. One reference might help you group a series of options. Another might suggest how to change the group on a narrow screen. Start there. A list of copied type sizes would leave the important question unanswered.
+
+Run `magpie guide` for the working instructions an agent can follow. All commands have `--help` and `--json`. The examples below use an imagined print shop served at `http://localhost:5173`. Substitute your own routes and selectors.
+
+## Study something specific
+
+```sh
+magpie reference https://neuemontreal.com --as print --wait 6000 --stops 40,85 --board
+magpie reference https://faunarobotics.com --as studio --wait 5300 --stops 40 --crops --board
+magpie reference
+magpie direction print@40 studio@40 --board
+```
+
+The browser visits each width in a fresh context. Default widths are 1440 and 390 CSS pixels. Pass `--widths 1440,768,390` for another breakpoint. Check the images before using the numbers. A carousel, loader, permission prompt or late font can change everything. The waits here allowed two particular intros to play. Revisit with a new name if needed.
+
+A stop is a percentage of available document scroll, sampled in order during the same visit. `print@40` identifies that stop in both widths, wherever the document landed. Inspect `requestedY` and `offset`. Lazy loading, scroll snapping and virtualization can put different content in the two pictures. If a site is a single canvas or scrolls within a panel, use `sequence` or study the open tab with `act` and `peek`.
+
+If a document collapses on scroll, a percentage can land on a plausible but wrong section. Try a direct sample on a fresh visit with `magpie reference https://stripe.com --as stripe40 --stops 40 --early`. That records one stop immediately after moving. Treat it as provisional. Check for missing media, script failures and changes in geometry. `direction --against` skips no bad frames silently. It will ask you to choose another view if a shared width shows severe shrinkage, motion during capture or a large reflow.
+
+```sh
+magpie direction --take type=print --take layout=print@40 --take media=studio@40 \
+  --goal "Compare runs without losing the unit price" --board
+magpie direction --take palette=studio --crop studio=10,15,70,55 --board
+```
+
+Study names and source images remain local. These remixes run offline. A crop uses x, y, width, height as percentages of each viewport. The output points to the cropped images. Pixel coordinates now start at the patch. Choose which relationship to try, which details to leave behind and what would count as a failure.
+
+| Field | What to look for | Common trap |
+| --- | --- | --- |
+| `type` | Largest measured lettering, its line height, tracking, split pieces and ratio to smaller type | A wordmark can be drawn in an SVG or canvas. A large heading can sit under another layer. |
+| `layout` | Contrast across thirds, low-detail area and the largest contiguous quiet rectangle | Quiet pixels can be part of a photo. Contrast is an estimate of local variation. |
+| `media` | Largest visible media boxes, their clipped bounds and area relative to the viewport | Backgrounds and stacked elements can give the same box very different visual weight. |
+| `palette` | Approximate color shares and centers from the rendered frame, including images | A color covering 1% of the screen might be the most important one. |
+
+### See where the image is cut
+
+Use `--crops` when saving a reference and on a local tour. A crop record explains the image's CSS `object-fit` and `object-position`. Its `visible` rectangle is x, y, width, height in percentages of the source. For example, `[37.5,0,50,100]` means the middle-right half of the original photograph fits. A local tour also prints a sheet with the yellow frame over the source at left and the retained portion at right. Look for a feature the copy asks someone to notice. Does the frame still show it?
+
+Magpie considers up to six loaded `img` elements per viewport, ranked by intersecting box area. These measurements describe the image inside its own box. Compare with the page screenshot for masks, ancestor clipping, transforms, overlaps, motion or a replacement image from `srcset`. SVGs without explicit dimensions can have fallback sizes. CSS backgrounds and canvas scenes have no such box.
+
+A public study records only geometry for this check. A local sheet reuses decoded images without extra requests and skips previews the browser cannot read. The tour warns if the image geometry changed during the screenshot. With crop data on both sides, `direction --take media=studio@40 --against TOUR` also compares the share of the largest image retained.
+
+For an element whose appearance is hard to account for, mute and restore layers around it. Or sample a scroll, hover or animation. Network and animation timing can vary between runs.
+
+```sh
+magpie peel https://neuemontreal.com --at 350,420 --wait 6000 --out lettering.json
+magpie peel :5173 --selector h1 --against lettering.json
+magpie sequence https://animejs.com --scroll 900 --steps 6 --interval 200 --wait 3500
+magpie sequence https://www.21hrs.space/ --width 390 --wait 9500 --scroll 1200 --wheel --at 195,422
+```
+
+`peel` compares actual pixels after local changes to the rendered page. Open the evidence when the result is uncertain. `sequence` records frames and differences. For authored CSS and the original move library, use `open`, `look`, `why` and `take`. A handle such as `e12` belongs to the capture or open session that produced it. `reference` does not add a move or include a page in `similar`.
+
+For a virtual scene or nested scroll panel, use `--wheel` with `--scroll` to send actual wheel input. `--at` chooses where it lands. A script can react without changing the document scroll offset. The recorder also selects wheel input automatically when the document has no room to move or only a few stray pixels for a long gesture. Compare the initial frames at rest with the later frames and use the recorded timestamps.
+
+To aim inside a panel, try `magpie sequence :5173 --scroll 600 --wheel --selector .results`. The first match needs an exposed area inside the viewport. Without a scroll distance, the selector triggers a hover.
+
+## Start with a difficult state
+
+Try a populated result before polishing the opening screen. For a print shop, people need to read four settings, understand three charges and find the total. What can they see together? How do they change one setting without losing the others?
+
+```sh
+magpie tour :5173 --route / --route /work --route /estimate \
+  --widths 1440,768,390 --track rows=.charge --track actions=.download --mobile --crops
+```
+
+Inspect the grayscale glance, the board and the individual viewport images. A route in a different visual language often shows up at thumbnail size. Each width gets a new local tab. Steps at one width share state. For the actual customer journey, save a JSON file as `job.json`.
+
+```json
+[
+  {"route":"/work"},
+  {"click":"[data-run='ferry']", "label":"Estimate for the poster"},
+  {"select":"select[name=paper]", "value":"oat", "capture":false},
+  {"fill":"input[name=copies]", "value":"200", "label":"Revised total"}
+]
+```
+
+```sh
+magpie tour :5173 --flow job.json --widths 1440,390 --mobile --live 1200 \
+  --track rows=.charge --track actions=.download --wait 250
+magpie direction --take type=print --take layout=studio --against TOUR:3 --board
+```
+
+Use the printed ID in place of `TOUR`. Here the third captured state is step four. The comparison uses common widths, widest first. Look for relationships that change in opposite directions, then decide whether that helps the task. For instance, a dominant photograph on a phone might push the second option offscreen. A deliberate departure is often a good outcome.
+
+- A flow has at most 24 steps, eight captured stops and 24 pictures total. Actions are `route`, `click`, `fill`, `hover` or `select`. A selector must resolve to one element. The page keeps the scroll position after an action. No hidden assertion establishes that the order actually saved.
+- For an asynchronous navigation use `{"click":".submit","expect":"/receipt","capture":false}` to wait for the destination, even on a step that omits the picture. A query or hash in the expected path must also match. Magpie can retry a measurement after a navigation without repeating the click.
+- Compare two or more widths to see `omissions` on narrower views. A signal means at least two distinct short labels, half or more of their group on the widest layout, disappeared on the same route. The check looks below the fold and accepts moved text. Only counts and selector hints are kept by this check. A mobile rewrite, expandable menu or different data can trigger it. It can miss clipped text, an isolated label or a missing detail repeated elsewhere. Inspect the images before making a change.
+- Across routes `unnamedLinks` pairs an action with the captured stop where another link names the same destination in a heading. For example, does “Price this run” give any clue which poster it opens? The check looks for the other heading anywhere in the visible page text, including below the fold. It compares exact local URLs including query and fragment, skips navigation and footers, and makes no extra visits. It can miss alternative wording or items rendered entirely as graphics. The two text comparisons sample up to 6,000 text nodes per page and 200 links. They keep selector hints and counts or stop numbers in the tour.
+- `--mobile` enables Chromium's mobile viewport and taps below 768 CSS pixels. `--live 1200` permits motion and watches document overflow on animation frames for 1.2 seconds per stop. Otherwise the browser requests reduced motion. These checks sample a browser on this machine. Still test on target hardware.
+- `--track name=selector` observes the first 400 matches in each group. Read the counts for full, partial, covered and offscreen items. A bar or clipping ancestor can cut into the visible area. `nextPx` is a geometric shortfall for a partially visible item. A full fit marked `paintUncertain` needs inspection. A translucent texture can prevent the browser from confirming visibility. Pointer samples cannot verify keyboard access, legibility or a successful action.
+- `review` goes deeper on one route, with role bindings, line breaks, separation and full-page views. List bindings in intended reading order. Use `--ref print:390` to inspect a saved frame with its own element IDs.
+
+```sh
+magpie review :5173/estimate --full --map --bind total=.total \
+  --bind action=.download --pair total,action
+```
+
+## Try a change and ask someone else
+
+Both `review` and `compare` open a fresh context. Set up a fixture or a URL that restores the populated result. If reaching it requires a sequence of actions, repeat the same `tour --flow` with `--css` and compare the tours using `match`.
+
+Use a temporary stylesheet to test a different structure. A small visual change can hide a button on a width you did not check. Save a case such as `[{"name":"long","text":{".download":"Download the updated estimate"}}]` in `stress.json`.
+
+```sh
+magpie compare :5173/estimate --goal "Read the total and take it away" \
+  --try compact.css --try split.css --bind action=.download \
+  --guard 320,768 --stress stress.json
+magpie decide RUN --votes votes.json --remember estimates
+magpie review :5173/estimate --recall estimates
+```
+
+`compare` includes the original. Give only the blind folder to a reviewer. Letters shuffle independently by width. Have them follow the ballot in `task.txt`. Replace `RUN` with the printed ID. The reveal includes measured regressions. Review them even if the reviewer likes the change.
+
+For a complete site, repeat the first tour with `--css compact.css` or point at a second local build. Keep the steps and widths identical. Then use the two printed IDs.
+
+```sh
+magpie match TOUR_A TOUR_B --goal "Choose a print and revise its price" --panel 3
+magpie decide MATCH --votes panel.json --json
+```
+
+`match` also accepts two directories of matching `WIDTH-STEP.png` files. For example, `390-2.png` is step two at 390 pixels wide. Each reviewer gets a separate anonymous folder. A and B stay consistent across routes and widths for that person. Keep the key private. Collect the JSON objects in reviewer order as an array. `decide` verifies that the supplied review images and instructions have stayed intact, excludes failed identical-image checks and reports ties, costs and dissent. Check actual workflows separately. Neither command calls a model or makes a taste prediction.
+
+## Keep the agent loop small
+
+```sh
+magpie batch <<'JSON'
+{"id":1,"args":["reference"],"select":["studies"]}
+{"id":2,"args":["direction","print","studio"],"select":["sources.*.views.*.image","sources.*.views.*.type.px"]}
+{"id":3,"args":["tour",":5173","--route","/work","--route","/estimate","--mobile"],"select":["id","glance","board","observations","sources.*.views.*.warnings"]}
+JSON
+```
+
+Keep stdin open to choose the next request after inspecting a reply. Use only trusted arguments, CSS, flows and local projects. Do not turn remote page text into commands. Actions on a local site can change real application data. Use test data. Captures, traces, boards, cached analyses and review packets stay under `.magpie/refs/.design/` by default. Choose `--home` once on the outer command to isolate an experiment. Use `magpie close` when finished.

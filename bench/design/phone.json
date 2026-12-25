@@ -1,0 +1,85 @@
+[
+  {
+    "id": "03",
+    "arm": "assisted",
+    "state": true,
+    "actions": 6,
+    "commands": {
+      "tap": 5,
+      "scroll": 1
+    }
+  },
+  {
+    "id": "03",
+    "arm": "standard",
+    "state": true,
+    "actions": 6,
+    "commands": {
+      "tap": 5,
+      "scroll": 1
+    }
+  },
+  {
+    "id": "04",
+    "arm": "assisted",
+    "state": true,
+    "actions": 6,
+    "commands": {
+      "tap": 6
+    }
+  },
+  {
+    "id": "04",
+    "arm": "standard",
+    "state": true,
+    "actions": 7,
+    "commands": {
+      "tap": 6,
+      "scroll": 1
+    }
+  },
+  {
+    "id": "05",
+    "arm": "assisted",
+    "state": true,
+    "actions": 7,
+    "commands": {
+      "tap": 5,
+      "scroll": 2
+    }
+  },
+  {
+    "id": "05",
+    "arm": "standard",
+    "state": true,
+    "actions": 8,
+    "commands": {
+      "tap": 5,
+      "scroll": 3
+    }
+  },
+  {
+    "id": "06",
+    "arm": "assisted",
+    "state": true,
+    "actions": 15,
+    "commands": {
+      "tap": 11,
+      "type": 2,
+      "key": 1,
+      "reload": 1
+    }
+  },
+  {
+    "id": "06",
+    "arm": "standard",
+    "state": true,
+    "actions": 17,
+    "commands": {
+      "tap": 13,
+      "type": 2,
+      "key": 1,
+      "reload": 1
+    }
+  }
+]

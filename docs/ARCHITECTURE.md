@@ -11,6 +11,8 @@ captured code shows the cause without the effect. magpie joins them three ways:
 3. **Moves.** What is kept is a small, content-free, runnable snippet with a with/without pair, not a copy of the site.
 
 ## Principles
+- **One command surface.** The design commands use the same parser, project store, batch protocol and browser process as the rest of Magpie. Their small descriptors import `src/design/run.js` only when invoked. Public reference visits use a fresh signed-out context per width. A local tour gives all actions at one width the same fresh tab. Every visit closes its context even on failure.
+- **Keep studies and trials separate.** `src/design/library.js` stores immutable reference frames. `direction.js` derives a content-keyed summary from the boxes and the pixels. A named scroll stop is a distinct sample. Trial images, CSS experiments, tour data and blind packets live below the private reviews folder. The reviewer sees a separate folder without the assignment key. `decide` checks the supplied packet contents against the recorded hashes before revealing a comparison.
 - **The CLI has no model and no API key.** It gives perception and measurement. The agent running it supplies judgement. Never claim quality from pixels: pixel metrics measure *reach* (how much changed), not whether it got better.
 - **Context is the scarce resource.** Default output is terse aligned text, typically under 60 lines, plus absolute paths to images. Truncate with an explicit count of what was left out. `--json` for everything.
 - **Images are at most 1600px wide**, text in them legible at that size. Prefer one informative sheet to many files.

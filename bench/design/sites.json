@@ -1,0 +1,655 @@
+{
+  "axes": [
+    "craft and specificity",
+    "hierarchy and comprehension",
+    "coherence across routes",
+    "responsive usability",
+    "original adaptation of references or client identity"
+  ],
+  "freeze": "a09d6331295ab0ede01f9cc77c8595a8b8ffed52",
+  "protocolSha256": "87f9b8b07a6af70de52dc601e24d15b7473294347388ec239299fc6d7ce0baf9",
+  "cases": [
+    {
+      "id": "01",
+      "client": "Low Current",
+      "development": true,
+      "references": [
+        "pp-neue-montreal",
+        "creative-giants"
+      ],
+      "checks": {
+        "standard": {
+          "first": false,
+          "final": true,
+          "attempt": "retest-1",
+          "flowsPassed": 2,
+          "routesPassed": 15,
+          "captures": 8,
+          "layoutChecks": 17,
+          "overflows": 0,
+          "maxOverflow": 0,
+          "viewportMismatches": 0,
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "requestIssues": 0,
+          "favicon404s": 0,
+          "unresolvedImages": 0
+        },
+        "assisted": {
+          "first": false,
+          "final": true,
+          "attempt": "retest-1",
+          "flowsPassed": 2,
+          "routesPassed": 15,
+          "captures": 8,
+          "layoutChecks": 17,
+          "overflows": 0,
+          "maxOverflow": 0,
+          "viewportMismatches": 0,
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "requestIssues": 0,
+          "favicon404s": 0,
+          "unresolvedImages": 0
+        }
+      },
+      "votes": [
+        {
+          "assisted": "A",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            3,
+            3,
+            3,
+            3,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "assisted": "B",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            3,
+            3,
+            3,
+            3,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "assisted": "A",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            3,
+            3,
+            4,
+            3,
+            4
+          ],
+          "check": "tie"
+        }
+      ]
+    },
+    {
+      "id": "02",
+      "client": "Morrow Crumb",
+      "development": true,
+      "references": [
+        "truekind-skincare",
+        "fauna-robotics"
+      ],
+      "checks": {
+        "standard": {
+          "first": true,
+          "final": true,
+          "attempt": "first",
+          "flowsPassed": 2,
+          "routesPassed": 15,
+          "captures": 8,
+          "layoutChecks": 17,
+          "overflows": 0,
+          "maxOverflow": 0,
+          "viewportMismatches": 0,
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "requestIssues": 0,
+          "favicon404s": 0,
+          "unresolvedImages": 0
+        },
+        "assisted": {
+          "first": true,
+          "final": true,
+          "attempt": "retest-2",
+          "flowsPassed": 2,
+          "routesPassed": 15,
+          "captures": 8,
+          "layoutChecks": 17,
+          "overflows": 0,
+          "maxOverflow": 0,
+          "viewportMismatches": 0,
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "requestIssues": 0,
+          "favicon404s": 0,
+          "unresolvedImages": 0
+        }
+      },
+      "votes": [
+        {
+          "assisted": "A",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            3,
+            3
+          ],
+          "check": "tie"
+        },
+        {
+          "assisted": "B",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            3,
+            3,
+            3
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "assisted": "B",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            3,
+            4,
+            4,
+            3,
+            3
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        }
+      ]
+    },
+    {
+      "id": "03",
+      "client": "Tidal Index",
+      "development": false,
+      "references": [
+        "oh-architecture",
+        "monolog"
+      ],
+      "checks": {
+        "standard": {
+          "first": true,
+          "final": true,
+          "attempt": "first",
+          "flowsPassed": 2,
+          "routesPassed": 15,
+          "captures": 8,
+          "layoutChecks": 17,
+          "overflows": 0,
+          "maxOverflow": 0,
+          "viewportMismatches": 0,
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "requestIssues": 0,
+          "favicon404s": 0,
+          "unresolvedImages": 0
+        },
+        "assisted": {
+          "first": true,
+          "final": true,
+          "attempt": "first",
+          "flowsPassed": 2,
+          "routesPassed": 15,
+          "captures": 8,
+          "layoutChecks": 17,
+          "overflows": 0,
+          "maxOverflow": 0,
+          "viewportMismatches": 0,
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "requestIssues": 0,
+          "favicon404s": 0,
+          "unresolvedImages": 0
+        }
+      },
+      "votes": [
+        {
+          "assisted": "A",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            3,
+            4,
+            3,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "assisted": "B",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            3,
+            4,
+            3,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "assisted": "A",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            3,
+            4,
+            3,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        }
+      ]
+    },
+    {
+      "id": "04",
+      "client": "Rule of Three",
+      "development": false,
+      "references": [
+        "creative-giants",
+        "pp-neue-montreal"
+      ],
+      "checks": {
+        "standard": {
+          "first": true,
+          "final": true,
+          "attempt": "first",
+          "flowsPassed": 2,
+          "routesPassed": 15,
+          "captures": 8,
+          "layoutChecks": 17,
+          "overflows": 0,
+          "maxOverflow": 0,
+          "viewportMismatches": 0,
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "requestIssues": 0,
+          "favicon404s": 0,
+          "unresolvedImages": 0
+        },
+        "assisted": {
+          "first": true,
+          "final": true,
+          "attempt": "first",
+          "flowsPassed": 2,
+          "routesPassed": 15,
+          "captures": 8,
+          "layoutChecks": 17,
+          "overflows": 0,
+          "maxOverflow": 0,
+          "viewportMismatches": 0,
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "requestIssues": 0,
+          "favicon404s": 0,
+          "unresolvedImages": 0
+        }
+      },
+      "votes": [
+        {
+          "assisted": "A",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            4,
+            4,
+            3
+          ],
+          "B": [
+            4,
+            3,
+            4,
+            3,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "assisted": "B",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            3,
+            4,
+            3,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "assisted": "A",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            4,
+            4,
+            3
+          ],
+          "B": [
+            4,
+            3,
+            4,
+            3,
+            4
+          ],
+          "check": "tie"
+        }
+      ]
+    },
+    {
+      "id": "05",
+      "client": "White Mile",
+      "development": false,
+      "references": [
+        "fauna-robotics",
+        "oh-architecture"
+      ],
+      "checks": {
+        "standard": {
+          "first": true,
+          "final": true,
+          "attempt": "first",
+          "flowsPassed": 2,
+          "routesPassed": 15,
+          "captures": 8,
+          "layoutChecks": 17,
+          "overflows": 0,
+          "maxOverflow": 0,
+          "viewportMismatches": 0,
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "requestIssues": 0,
+          "favicon404s": 0,
+          "unresolvedImages": 0
+        },
+        "assisted": {
+          "first": true,
+          "final": true,
+          "attempt": "first",
+          "flowsPassed": 2,
+          "routesPassed": 15,
+          "captures": 8,
+          "layoutChecks": 17,
+          "overflows": 0,
+          "maxOverflow": 0,
+          "viewportMismatches": 0,
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "requestIssues": 0,
+          "favicon404s": 0,
+          "unresolvedImages": 0
+        }
+      },
+      "votes": [
+        {
+          "assisted": "A",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            3,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "assisted": "A",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            3,
+            4,
+            4,
+            3
+          ],
+          "check": "tie"
+        },
+        {
+          "assisted": "B",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            3,
+            4,
+            4,
+            3
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        }
+      ]
+    },
+    {
+      "id": "06",
+      "client": "Orbit House",
+      "development": false,
+      "references": [
+        "21-hrs-on-the-moon",
+        "anime-js"
+      ],
+      "checks": {
+        "standard": {
+          "first": true,
+          "final": true,
+          "attempt": "first",
+          "flowsPassed": 2,
+          "routesPassed": 15,
+          "captures": 8,
+          "layoutChecks": 17,
+          "overflows": 0,
+          "maxOverflow": 0,
+          "viewportMismatches": 0,
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "requestIssues": 0,
+          "favicon404s": 0,
+          "unresolvedImages": 0
+        },
+        "assisted": {
+          "first": false,
+          "final": true,
+          "attempt": "retest-1",
+          "flowsPassed": 2,
+          "routesPassed": 15,
+          "captures": 8,
+          "layoutChecks": 17,
+          "overflows": 0,
+          "maxOverflow": 0,
+          "viewportMismatches": 0,
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "requestIssues": 0,
+          "favicon404s": 0,
+          "unresolvedImages": 0
+        }
+      },
+      "votes": [
+        {
+          "assisted": "A",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            3,
+            4,
+            3,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "assisted": "A",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            3,
+            4,
+            3,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "assisted": "B",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            3,
+            4,
+            3,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        }
+      ]
+    }
+  ]
+}
