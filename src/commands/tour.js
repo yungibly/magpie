@@ -5,6 +5,7 @@ export default design('tour', "Review a whole local journey side by side, includ
   [--track entries=.item --track actions=.buy]
 Use --track for repeated elements. Measure how many are fully in view, including after actions.
 Multiple widths also flag groups of short labels that disappear on narrower layouts.
+Across routes, check links to items whose heading appears only at another stop.
 Use --css for a second art direction across all stops. Compare the two tour IDs with match.
 --live keeps motion on and samples horizontal overflow on animation frames for 100–5000 ms.
 --mobile uses touch and mobile viewport emulation for widths below 768px.

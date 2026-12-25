@@ -1,8 +1,10 @@
 // Read short labels throughout a trusted local page, including below the fold.
-// Keep their text only for the cross-width join. Persist counts and selector hints.
+// Keep text and destinations only for the comparisons. Persist counts and hints.
 export function labels() {
+  if(!document.body)return {rows:[],links:[],incomplete:true}
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT)
   const rows=[],shape=new Map(),elements=new Map(),range=document.createRange()
+  const links=new Map()
   const hint=el=>{
     if(shape.has(el))return shape.get(el)
     const name=[...el.classList].find(s=>/^[a-z][\w-]{1,50}$/i.test(s)&&!/^is-|^(active|visible|selected)$/.test(s))
@@ -12,7 +14,7 @@ export function labels() {
   }
   for(let n=0;n<6000;n++){
     const node=walker.nextNode()
-    if(!node)return {rows}
+    if(!node)return {rows,links:[...links.values()]}
     const el=node.parentElement
     if(!el||node.length>512||el.isContentEditable)continue
     const word=node.data.normalize('NFKC').replace(/\s+/g,'').toLowerCase()
@@ -30,8 +32,15 @@ export function labels() {
     }
     if(!elements.has(el))elements.set(el,elements.size)
     rows.push([path.join(' > '),word,elements.get(el)])
+    const a=el.closest('a[href]')
+    if(!a||a.origin!==location.origin||a.href.length>2048||a.getAttribute('href').startsWith('#')||
+       a.closest('nav,footer,[role=navigation]'))continue
+    if(!links.has(a)&&links.size<200)links.set(a,{url:a.href,selector:hint(a),title:''})
+    const heading=el.closest('h1,h2,h3,h4,h5,h6,[role=heading]')
+    const link=links.get(a)
+    if(link&&heading&&link.title.length<160)link.title+=word
   }
-  return {rows,incomplete:true}
+  return {rows,links:[],incomplete:true}
 }
 
 export function omissions(wide,narrow) {
@@ -52,4 +61,26 @@ export function omissions(wide,narrow) {
     if(count>=2&&count>=words.size/2)signals.push({selector,count,total:words.size})
   }
   return signals.sort((a,b)=>b.count-a.count)
+}
+
+// Compare links already seen by the visitor. Do not fetch their destinations.
+// A descriptive headline might be outside a button or split across spans.
+export function unnamedLinks(entries) {
+  const index=new Map()
+  for(const [i,{copy,view}] of entries.entries())for(const {url,title} of copy.links){
+    if(title.length<4||title.length>160)continue
+    if(!index.has(url))index.set(url,{title,route:view.route,sourceStep:i+1})
+    else if(index.get(url).title!==title)index.get(url).ambiguous=true
+  }
+  return entries.map(({copy,view})=>{
+    const text=copy.rows.map(row=>row[1]).join('')
+    const seen=new Set(),signals=[]
+    for(const {selector,url} of copy.links){
+      const other=index.get(url)
+      if(!other||other.ambiguous||other.route===view.route||seen.has(url)||text.includes(other.title))continue
+      signals.push({selector,sourceStep:other.sourceStep})
+      seen.add(url)
+    }
+    return signals
+  })
 }

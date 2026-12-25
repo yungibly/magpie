@@ -39,6 +39,8 @@ Replace TOUR with the recorded ID. Open the grayscale glance first. Say which sh
 
 Inspect any missing labels in a narrow view. Could someone still identify each choice, including two with similar names? Keep the distinguishing detail with the choice. An alternate label or a disclosure can work too. Check the actual screen before changing it.
 
+Before following an important link, predict what will open using only the visible words and image. Compare that prediction with the actual destination. If a different page names the same item, inspect the two states side by side. Look at the crop as well. Does it show the particular detail the next step asks someone to recognize?
+
 Use your first revision for the most consequential problem. Try changes large enough to distinguish at thumbnail scale. A different scale relationship, silhouette or image crop is often more instructive than a new accent color. Preserve what already worked.
 
     magpie compare :5173 --goal "Find checkout after changing quantity" --try open.css --try tight.css --guard 320,768

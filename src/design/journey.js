@@ -6,7 +6,7 @@ import {pageReady} from './capture.js'
 import {extract} from './model/extract.js'
 import {structure} from './model/structure.js'
 import {inspect} from './fastshot.js'
-import {labels,omissions} from './content.js'
+import {labels,omissions,unnamedLinks} from './content.js'
 
 function plan(url,steps) {
   if(!Array.isArray(steps)||!steps.length||steps.length>24)throw Error('Choose 1–24 steps.')
@@ -196,7 +196,7 @@ export async function journey(lib,options,{browser}) {
     throw Error('Use --live with 100–5000 milliseconds.')
   const steps=plan(url,flow?await readRecord(flow,100000):(route||[url.href]).map(route=>({route})))
   const widths=parseWidths(options.widths)
-  options.checkLabels=widths.length>1
+  options.checkLabels=widths.length>1||steps.filter(s=>s.show).length>1
   if(options.track)options.bindings=targets(options.track)
   if(widths.length*steps.filter(s=>s.show).length>24)throw Error('Use at most 24 frames per tour.')
   const {dir,id}=await newRun(lib,'t')
@@ -218,6 +218,12 @@ export async function journey(lib,options,{browser}) {
   }
   for(const row of rows) {
     if(row.length<2)continue
+    const links=unnamedLinks(row)
+    for(const [i,{view}] of row.entries()){
+      view.unnamedLinks=links[i]
+      for(const {selector,sourceStep} of links[i].slice(0,3))
+        observations.push(view.width+'px · '+view.route+' · '+selector+' goes to an item named by a heading at stop '+sourceStep+'. Its title is absent here. Can visitors tell which item they will open?')
+    }
     const views=row.map(s=>s.view), w=views[0].width
     const sizes=views.map(v=>v.type?.px??'–')
     const air=views.map(v=>v.layout.quiet)
