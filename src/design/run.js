@@ -64,7 +64,7 @@ export async function execute(cmd,ctx) {
   if(cmd==='peel'||cmd==='sequence') {
     const spec={url:arg,selector:f.selector,at:f.at,near:f.near,depth:number(f.depth),width:number(f.width),
       css:f.css!==undefined?await input(f.css):undefined,against:f.against!==undefined?await input(f.against,true):undefined,
-      scroll:number(f.scroll),waitMs:number(f.wait),theme:f.theme,effects:f.effects,steps:number(f.steps),interval:number(f.interval)}
+      scroll:number(f.scroll),wheel:f.wheel,waitMs:number(f.wait),theme:f.theme,effects:f.effects,steps:number(f.steps),interval:number(f.interval)}
     if(cmd==='sequence'){
       const {sequence}=await import('./sequence.js')
       const result=await sequence(lib,spec,await connect())

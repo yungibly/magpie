@@ -129,6 +129,24 @@ describe('sequence',()=>{
     assert.match(r.summary,/virtual scroller/)
   })
 
+  test('incidental overflow still sends a wheel gesture, or aim explicitly on a long document',async t=>{
+    for(const [extra,wheel] of [[4,false],[1300,true]]){
+      const r=await fixture(t,`<div style="height:calc(100vh + ${extra}px)"></div>
+        <main style="position:fixed;top:100px;width:150px;height:200px;background:#024"></main>
+        <script>
+          let n=0
+          document.querySelector('main').onwheel=e=>{
+            e.preventDefault()
+            n+=e.deltaY
+            e.currentTarget.style.transform='translateY('+(-n*.1)+'px)'
+          }
+        </script>`,{at:'65,150',scroll:400,wheel,interval:150})
+      assert.equal(r.action.kind,'wheel')
+      assert.deepEqual(r.action.point,[65,150])
+      assert.deepEqual(r.motion.displacement,{x:0,y:-40})
+    }
+  })
+
   test('a nested scroller aligns only the pixels inside its own viewport',async t=>{
     const r=await fixture(t,`
       <div style="margin-top:150px;height:510px;overflow:auto">

@@ -6,7 +6,7 @@ import {launchBrowser,observePage} from './capture.js'
 import {newRun,persist,save} from './frames.js'
 import {film,measureMotion,describe} from './model/sequence.js'
 
-function install({mode,at,selector}) {
+function install({mode,at,selector,scroll,forceWheel}) {
   const clock=()=>performance.timeOrigin+performance.now()
   const round=n=>Math.round(n*10)/10
   function rect(node) {
@@ -62,9 +62,14 @@ function install({mode,at,selector}) {
   // A docs site may give its middle column the entire scroll range. Track
   // the native wheel recipient separately from a script-driven virtual scene.
   const extent=(document.scrollingElement?.scrollHeight||innerHeight)-innerHeight
+  // Inline canvases can create a few pixels of baseline overflow. A tiny
+  // native range should not consume a long gesture meant for the scene.
+  const remaining=extent-scrollY
+  const wheel=mode==='scroll'&&(forceWheel||remaining<=0||(remaining<=8&&scroll>remaining+8))
   let panel
-  if(mode==='scroll'&&extent<=scrollY) {
-    for(let n=document.elementFromPoint(innerWidth/2,innerHeight/2);n&&n!==document.scrollingElement;n=n.parentElement) {
+  if(wheel) {
+    point??=[innerWidth/2,innerHeight/2]
+    for(let n=document.elementFromPoint(...point);n&&n!==document.scrollingElement;n=n.parentElement) {
       if(n.scrollHeight>n.clientHeight&&['auto','scroll'].includes(getComputedStyle(n).overflowY)) {panel=n; break}
     }
   }
@@ -101,7 +106,7 @@ function install({mode,at,selector}) {
     },
     end() { cancelAnimationFrame(raf); sample(); return {samples,entered} }
   }
-  return {anchor,point,initialY:scrollY,extent}
+  return {anchor,point,initialY:scrollY,wheel}
 }
 
 // A one-frame screencast reads the last composited image without forcing an
@@ -140,11 +145,10 @@ async function record({page,cdp,viewport,sample},options,deadline) {
     if(exceptionDetails) throw Error('The page changed while recording the sequence.')
     return result.value
   }
-  const {anchor,point,initialY,extent,error}=await evaluate('('+install+')('+JSON.stringify(options)+')')
+  const {anchor,point,initialY,wheel,error}=await evaluate('('+install+')('+JSON.stringify(options)+')')
   if(error) throw Error(error)
   const warnings=sample.warnings.filter(w=>/loading|blank/i.test(w))
   if(anchor.matches) warnings.push('Tracking the first of '+anchor.matches+' matching elements.')
-  const wheel=mode==='scroll'&&extent<=initialY
   const shots=[]
   let last=0,input,priorSession
   async function take(phase,extra={},firstHover=false) {
@@ -173,7 +177,7 @@ async function record({page,cdp,viewport,sample},options,deadline) {
       let event
       if(wheel) {
         event=await evaluate('probe.stamp()')
-        await cdp.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:viewport.width/2,y:viewport.height/2,deltaX:0,deltaY:distance-sent})
+        await cdp.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:point[0],y:point[1],deltaX:0,deltaY:distance-sent})
       } else event=await evaluate('probe.move('+requestedY+')')
       sent=distance
       input??=event
@@ -202,12 +206,12 @@ async function record({page,cdp,viewport,sample},options,deadline) {
   else if(!frames.some(f=>f.anchor?.visible)) warnings.push('The anchor had no visible box in the sampled viewports.')
   if(mode==='hover'&&!entered) warnings.push('No pointer entry was observed on the anchor.')
   const nested=frames.every(f=>f.panel)
-  if(wheel) warnings.push(nested?'No document scroll range. Sent wheel deltas over a nested scroller.':
-    'No document scroll range. Sent wheel deltas. A virtual scroller may move without changing scrollY.')
+  if(wheel) warnings.push(nested?'Sent wheel deltas over a nested scroller.':
+    'Sent wheel deltas. A virtual scroller may move without changing scrollY.')
   const travel=nested?frames.at(-1).panel.scrollY-frames[0].panel.scrollY:frames.at(-1).scrollY-initialY
   if(mode==='scroll'&&Math.abs(travel-scroll)>1) warnings.push('Measured travel differs from the requested scroll distance.')
   const action=mode==='idle'?null:mode==='hover'?{kind:'hover',point,received:!!entered,ms:ms(entered??input)}:
-    {kind:wheel?'wheel':'scroll',distance:scroll,ms:input?ms(input):null}
+    {kind:wheel?'wheel':'scroll',...(wheel&&{point}),distance:scroll,ms:input?ms(input):null}
   // Keep the sample before each change as well as the first changed sample.
   // Otherwise a long stationary span would look like a slow interpolation.
   const track=samples.map(({stamp,x,y,box:b})=>[ms(stamp),x,y,...(b?[b.x,b.y,b.w,b.h,b.opacity,+b.visible]:[])])
@@ -217,7 +221,7 @@ async function record({page,cdp,viewport,sample},options,deadline) {
   return {shots,report:{viewport,mode,steps,interval,action,anchor,frames,trackColumns,track:sparse,warnings}}
 }
 
-export async function sequence(lib,{url,width=1440,theme='light',waitMs=0,steps=6,interval=200,scroll,at,selector}={},{browser:shared}={}) {
+export async function sequence(lib,{url,width=1440,theme='light',waitMs=0,steps=6,interval=200,scroll,at,selector,wheel}={},{browser:shared}={}) {
   const start=performance.now(),height=width<=500?844:900
   if(!Number.isInteger(steps)||steps<3||steps>12) throw Error('Choose 3–12 steps.')
   if(!Number.isInteger(interval)||interval<50||interval>1000) throw Error('Choose a 50–1000 ms interval.')
@@ -228,11 +232,12 @@ export async function sequence(lib,{url,width=1440,theme='light',waitMs=0,steps=
   if(at!=null&&(!Array.isArray(at)||at.length!==2||at.some(n=>!Number.isFinite(n)||n<0)||at[0]>=width||at[1]>=height))
     throw Error('Choose a point X,Y in the first viewport.')
   const mode=scroll!=null?'scroll':at||selector?'hover':'idle'
+  if(wheel&&mode!=='scroll')throw Error('Use --wheel with --scroll PIXELS.')
   const browser=shared||await launchBrowser()
   try {
     const deadline=performance.now()+waitMs+33000
     const {report,shots}=await observePage({url,width,height,theme,waitMs},
-      page=>record(page,{mode,steps,interval,at,selector,scroll},deadline),{browser,focused:true})
+      page=>record(page,{mode,steps,interval,at,selector,scroll,forceWheel:wheel},deadline),{browser,focused:true})
     const page=await browser.newPage({offline:true,serviceWorkers:'block',acceptDownloads:false})
     let bytes
     try {
