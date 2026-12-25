@@ -170,7 +170,8 @@ function describeFrame(v,short) {
 
 export function describe(result) {
   if(result.studies)return result.studies.join('\n')||'No studies. Use magpie reference URL --as NAME.'
-  return [result.id,result.goal,result.board,result.glance,result.map,result.key,...result.sources.flatMap(s=>['\n'+s.id,...s.views.map(v=>describeFrame(v,!!result.board))]),
+  return [result.id,result.goal,result.board,result.glance,result.map,result.key,result.pages&&'Pages  '+result.pages,
+    result.fullDir&&'Full PNGs for match  '+result.fullDir,...result.sources.flatMap(s=>['\n'+s.id,...s.views.map(v=>describeFrame(v,!!result.board))]),
     result.board&&(result.path?'The saved report contains full measurements and image paths.':
       'Use direction with --json for full measurements and image paths.'),
     ...(result.observations||[]),result.limit,result.path].filter(Boolean).join('\n')

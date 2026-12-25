@@ -27,10 +27,10 @@ async function styles(files=[]) {
 // Disjoint modes keep review unambiguous. Reject ignored switches before
 // opening a tab or running any steps against the local application.
 function route(cmd,{args,flags:f}) {
-  const any=keys=>keys.split(' ').some(k=>f[k]!==undefined)
+  const any=keys=>keys.split(' ').some(k=>f[k]!==undefined&&f[k]!==false)
   const mode=(name,keys)=>{
     const allowed=new Set(('json help session home fields widths '+keys).split(' '))
-    const bad=Object.keys(f).find(k=>!allowed.has(k))
+    const bad=Object.keys(f).find(k=>f[k]!==false&&!allowed.has(k))
     if(bad)throw Error('Cannot use --'+bad+' here. See magpie help '+cmd+'.')
     return name
   }
@@ -40,9 +40,9 @@ function route(cmd,{args,flags:f}) {
   }
   if(cmd==='review') {
     const shared='theme wait ref '
-    if (any('route track flow live mobile crops')) {
+    if (any('route track flow live mobile crops') || (f.full && args.length===1 && (f.ref||f.trace))) {
       if(args.length!==1)throw Error('Use one local origin for a journey.')
-      return mode('tour',shared+'route track flow live mobile crops goal css trace')
+      return mode('tour',shared+'route track flow live mobile crops goal css trace full')
     }
     if (f.edit||f.try||f.cut||f.sheet||f.trace||f.png||args.length>1 || (f.ref?.length||0)+args.length>1)
       return mode('proof',shared+'scope edit try cut sheet trace png')

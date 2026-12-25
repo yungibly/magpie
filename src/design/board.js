@@ -4,8 +4,8 @@ import {across} from './frames.js'
 
 // One coordinate system per row. Resize directly into raw RGB tiles. A PNG
 // encode and decode per thumbnail used to cost more than the final board.
-export async function contact(rows,proof=false) {
-  if(rows.reduce((n,s)=>n+s.views.length,0)>16)throw Error('Choose up to 16 frames for --board.')
+export async function contact(rows,proof=false,full=false) {
+  if(rows.reduce((n,s)=>n+s.views.length,0)>(full?24:16))throw Error('Choose up to 16 frames for --board.')
   const gap=10,title=26,tiles=[]
   let width=0,top=gap
   const limit=proof?Math.min(680,2400/rows.length-title-gap):690

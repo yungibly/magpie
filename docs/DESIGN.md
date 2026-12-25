@@ -26,7 +26,9 @@ magpie direction orchard orchard@35 orchard@100 --board
 
 This sends 980 CSS pixels of wheel input at the viewport centre, then another 1,820. `capture.travel.sent` records cumulative input. It cannot tell you how far an object moved, whether time drove the transition, or what fraction of the site you saw. Check the images. Magpie flags exact duplicates. For arbitrary pointer placement or a recording over time, use `sequence --wheel`.
 
-If a document collapses on scroll, a percentage can land on a plausible but wrong section. Try a direct sample on a fresh visit with `magpie reference https://stripe.com --as stripe40 --stops 40 --early`. That records one stop immediately after moving. Treat it as provisional. Check for missing media, script failures and changes in geometry. `direction --against` skips no bad frames silently. It will ask you to choose another view if a shared width shows severe shrinkage, motion during capture or a large reflow.
+If a lazy block moves the scroll anchor, Magpie retargets the stop once and records the original position in `capture.retarget`. A final miss over 24 CSS pixels, severe shrinkage, motion during capture or a large reflow blocks `direction --against` at that width.
+
+When a public page collapses with a script error or unstable position, Magpie tries one fresh visit per affected width. It takes an early frame at the first failed stop. A replacement is marked provisional in warnings and retains the original geometry and error count in `capture.recovery`. Local pages and wheel studies never trigger this second visit. You can also take a single early frame explicitly with `magpie reference https://stripe.com --as stripe40 --stops 40 --early`. Check for missing media, typography and effects before relying on it.
 
 ```sh
 magpie direction --take type=print --take layout=print@40 --take media=studio@40 \
@@ -113,13 +115,14 @@ Inspect the grayscale glance, the board and the individual viewport images. A ro
 ```
 
 ```sh
-magpie tour :5173 --flow job.json --widths 1440,390 --mobile --live 1200 \
+magpie review :5173 --full --flow job.json --widths 1440,390 --mobile --live 1200 \
   --track rows=.charge --track actions=.download --wait 250
 magpie direction --take type=print --take layout=studio --against TOUR:3 --board
 ```
 
 Use the printed ID in place of `TOUR`. Here the third captured state is step four. The comparison uses common widths, widest first. Look for relationships that change in opposite directions, then decide whether that helps the task. For instance, a dominant photograph on a phone might push the second option offscreen. A deliberate departure is often a good outcome.
 
+- With `--full` the same visit saves the viewport and the whole page, including the populated state. Open `pages` for the overview and `sources.*.views.*.full` for individual PNGs. Give two or three `fullDir` paths to `match` to compare entire pages. Journey IDs still compare the original viewports. Full captures stop at 12,000 CSS pixels or 12 megapixels, whichever comes first. They encourage native lazy images to load without scrolling the app. Custom scroll effects and sticky layers need checking against the viewport.
 - A flow has at most 24 steps, eight captured stops and 24 pictures total. Actions are `route`, `click`, `fill`, `hover` or `select`. A selector must resolve to one element. The page keeps the scroll position after an action. No hidden assertion establishes that the order actually saved.
 - For an asynchronous navigation use `{"click":".submit","expect":"/receipt","capture":false}` to wait for the destination, even on a step that omits the picture. A query or hash in the expected path must also match. Magpie can retry a measurement after a navigation without repeating the click.
 - Compare two or more widths to see `omissions` on narrower views. A signal means at least two distinct short labels, half or more of their group on the widest layout, disappeared on the same route. The check looks below the fold and accepts moved text. Only counts and selector hints are kept by this check. A mobile rewrite, expandable menu or different data can trigger it. It can miss clipped text, an isolated label or a missing detail repeated elsewhere. Inspect the images before making a change.
@@ -173,7 +176,7 @@ For three inputs, each reviewer ranks craft, restraint and overall separately. G
 
 ## Keep the agent loop small
 
-`magpie help` shows the three starting commands. Use `magpie help all --json` for discovery or `magpie help direction --json` for one command. `review --route` and `review --flow` use the same engine and saved run format as `tour`. Include `--ref print` to see the study above the stops. Add `--trace` for the composition sheet. Saved studies never change stop numbers or enter blind reviewer packets.
+`magpie help` shows the three starting commands. Use `magpie help all --json` for discovery or `magpie help direction --json` for one command. Inside `batch` use `["help","review"]`. `review --route` and `review --flow` use the same engine and saved run format as `tour`. Include `--ref print` to see the study above the stops. If the usual phone and desktop pair is unavailable, Magpie uses the widths shared by the studies. Add `--trace` for the composition sheet. Saved studies keep their stop numbers. Only an explicit `match --ref` includes reference boards in blind reviewer packets.
 
 ```sh
 magpie direction print studio --board --fields 'board,sources.*.views.*.type.px'

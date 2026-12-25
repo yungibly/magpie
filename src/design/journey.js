@@ -1,6 +1,6 @@
 import {join} from 'node:path'
-import {readRecord,newRun,persist,save,board,across,targets} from './frames.js'
-import {parseWidths} from './library.js'
+import {readRecord,newRun,persist,save,board,across,targets,folder} from './frames.js'
+import {commonWidths} from './common-widths.js'
 import {localURL} from './prove.js'
 import {pageReady,prepareViewport} from './capture.js'
 import {extract} from './model/extract.js'
@@ -95,8 +95,9 @@ function readFrame(extract,inspect,labels) {
   return {sample,findings,copy,extra}
 }
 
-async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings,checkLabels,crops,trace},dir) {
+async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings,checkLabels,crops,trace,full},dir) {
   const height=width<=500?844:900
+  const limit=Math.min(12000,Math.floor(12000000/width))
   const phone=!!mobile&&width<768
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:theme,
     isMobile:phone,hasTouch:phone,serviceWorkers:'block',acceptDownloads:false,reducedMotion:live?'no-preference':'reduce'})
@@ -156,7 +157,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
             if(action==='click'&&!expect&&!waitMs)await page.evaluate(()=>new Promise(done=>setTimeout(done,135)))
             return
           }
-          const [ready,motion]=await Promise.all([page.evaluate(`(${pageReady})(innerHeight,true)`),
+          const [ready,motion]=await Promise.all([page.evaluate(`(${pageReady})(${full?limit:'innerHeight'},true)`),
             live?page.evaluate(observeMotion,Number(live)):undefined])
           // Hover and click may have scrolled. Keep the interaction intact.
           const {sample,findings,copy,extra}=await page.evaluate(read)
@@ -172,7 +173,15 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           const framing=scan?await page.evaluate(scan(true)):null
           if(framing)framing.changed=JSON.stringify(before.crops)!==
             JSON.stringify(framing.crops.map(({preview,...geometry})=>geometry))
-          return {ready,motion,sample,findings,tracks,coverage,extra,image,copy,framing}
+          // Do not rewind, navigate or repeat any input to see below the fold.
+          // Keep the true viewport even when sticky elements move in a full shot.
+          let documentImage
+          if(full){
+            const h=Math.min(limit,sample.pageHeight)
+            documentImage=h<=height&&!sample.offset?image:await page.screenshot({type:'png',
+              fullPage:true,clip:{x:0,y:0,width,height:h},timeout:10000})
+          }
+          return {ready,motion,sample,findings,tracks,coverage,extra,image,copy,framing,documentImage}
         })
         if(!show)continue
         const {ready,motion,sample,findings,tracks,coverage,extra,image,copy}=captured
@@ -188,6 +197,15 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           }else if(crops.length)problems.add('Could not draw the crop sheet. See the image measurements instead.')
         }
         const warnings=[...problems,...sample.warnings.filter(s=>!s.startsWith('Background images, gradients'))]
+        if(full){
+          const png=captured.documentImage
+          extra.full=join(dir,'full',width+'-'+(i+1)+'.png')
+          extra.fullHeight=png.readUInt32BE(20)
+          if(png.readUInt32BE(16)!==width)throw Error('Unexpected full page width. Check the viewport meta tag.')
+          if(extra.fullHeight<sample.pageHeight)
+            warnings.push('Full-page capture stopped at '+extra.fullHeight+'px of '+sample.pageHeight+'px.')
+          await save(extra.full,png)
+        }
         problems.clear()
         if(!ready)warnings.push('Page or media still changing. Check this frame.')
         if(motion?.peak)warnings.push(motion.peak+'px peak overflow at '+motion.at+'ms ('+motion.overflowFrames+'/'+motion.frames+' samples).')
@@ -215,7 +233,7 @@ export async function journey(lib,options,{browser}) {
   if(options.live!==undefined&&(!/^\d+$/.test(options.live)||+options.live<100||+options.live>5000))
     throw Error('Use --live with 100–5000 milliseconds.')
   const steps=plan(url,flow?await readRecord(flow,100000):(route||[url.href]).map(route=>({route})))
-  const widths=parseWidths(options.widths)
+  const widths=await commonWidths(lib,options,{preferDefaults:true})
   options.checkLabels=widths.length>1||steps.filter(s=>s.show).length>1
   if(options.track)options.bindings=targets(options.track)
   const refs=options.ref||[], count=widths.length*(steps.filter(s=>s.show).length+refs.length)
@@ -227,10 +245,21 @@ export async function journey(lib,options,{browser}) {
     for(const id of refs)studies.push(await across(widths,w=>reference(lib,id,w)))
   }
   const {dir,id}=await newRun(lib,'t')
+  const fullDir=options.full?await folder(dir,'full'):undefined
   const rows=await across(widths,w=>run(browser,url,steps,w,options,dir),2)
   const sources=rows[0].map(({label},i)=>({id:label,views:rows.map(row=>row[i].view)}))
   const tiles=[...studies,...rows[0].map((_,i)=>rows.map(row=>row[i].tile))]
   const pictures=await board(browser,tiles,dir)
+  if(fullDir){
+    pictures.fullDir=fullDir
+    if(!refs.length&&sources.every(s=>s.views.every(v=>v.fullHeight===v.height&&!v.offset)))pictures.pages=pictures.board
+    else {
+      const {contact}=await import('./board.js')
+      const pages=sources.map(({id,views})=>({id,take:[],
+        views:views.map(v=>({image:v.full,width:v.width,height:v.fullHeight}))}))
+      await save(pictures.pages=join(dir,'pages.png'),await contact(pages,false,true))
+    }
+  }
   const observations=[]
   if(refs.length){
     pictures.references=refs

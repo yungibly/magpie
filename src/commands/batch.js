@@ -1,19 +1,18 @@
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
-import { loadCommands, parseArgs, unknownFlag } from '../cli.js'
+import { resolveCommand, parseArgs, unknownFlag } from '../cli.js'
 import { connect } from '../core/browser.js'
 import { UserError } from '../core/util.js'
 import { fields } from '../core/fields.js'
 
 export async function invoke(request, store) {
-  const argv = Array.isArray(request) ? request : request?.args
-  if (!Array.isArray(argv) || !argv.length || argv.length > 128 || argv.some(a => typeof a !== 'string'))
+  const input = Array.isArray(request) ? request : request?.args
+  if (!Array.isArray(input) || !input.length || input.length > 128 || input.some(a => typeof a !== 'string'))
     throw new UserError('Expected a nonempty array of command arguments.')
-  const name = argv[0]
-  if (name === 'batch') throw new UserError('Nested batches are unsupported.')
-  const cmd = (await loadCommands(name))[name]
+  const { cmd, argv, topicHelp } = await resolveCommand(input)
   if (!cmd) throw new UserError('Unknown command.')
   const { args, flags } = parseArgs(argv.slice(1), cmd.flags)
+  if (cmd.name === 'batch' && !topicHelp && !flags.help) throw new UserError('Nested batches are unsupported.')
   if (flags.home !== undefined) throw new UserError('Set --home on batch once.')
   if (request.select != null && flags.fields) throw new UserError('Choose select or --fields.')
   const project = fields(request.select ?? flags.fields?.split(','))
@@ -30,7 +29,7 @@ export async function invoke(request, store) {
   // Reuse the runtime and caches. Drop page locks and all temporary CDP
   // settings after every request, just like separate CLI invocations.
   try {
-    if (flags.help) result = { summary: cmd.summary, usage: cmd.usage }
+    if (topicHelp || flags.help) result = { summary: cmd.summary, usage: cmd.usage }
     else await cmd.run(ctx)
   } finally { await browser?.disconnect?.() }
   return project(result)
@@ -42,6 +41,7 @@ export default {
 Send one argument array or {"id":"…","args":[…],"select":["field","items.*.field"]} per line.
 Receive one {id,ok,ms,data} or {id,ok,ms,error} per line. Missing fields become null.
 The process exits 1 after any failed request. Later requests still run. Use only trusted input.
+Use ["help"], ["help","all"] or ["help","review"] to discover commands.
 Example:
 ["open","https://example.org","--as","ref"]
 {"args":["open"],"select":["sessions.*.name","sessions.*.width"]}
