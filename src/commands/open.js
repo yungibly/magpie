@@ -118,7 +118,7 @@ async function visitUrl(ctx, url, name, view = {}) {
 // Check the received document as well as the DOM. A self-removing script
 // can schedule an update and leave the DOM looking entirely static.
 export async function passive(page, html) {
-  if (!html || html.length > 262144 || /[\\\0]|<\s*(?:script|link|svg|iframe|img|audio|video|object|embed|canvas|picture|noscript)\b|\bon[a-z]+\s*=|http-equiv|@import|@font-face|animation|transition|@starting-style|content-visibility|(?:url|src|image(?:-set)?|paint)\s*\(/i.test(html)) return false
+  if (!html || html.length > 262144 || /[\\\0]|<\s*(?:script|link|svg|iframe|img|audio|video|object|embed|canvas|picture|noscript)\b|\bon[a-z]+\s*=|http-equiv|@import|@font-face|animation|@starting-style|content-visibility|(?:url|src|image(?:-set)?|paint)\s*\(/i.test(html)) return false
   return page.evaluate(() => document.readyState === 'complete' && document.characterSet === 'UTF-8' &&
     !document.scripts.length && !document.images.length && !document.fonts.size && document.fonts.status === 'loaded' &&
     !document.getAnimations().length && !scrollX && !scrollY &&
