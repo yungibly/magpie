@@ -77,7 +77,7 @@ async function observeStep(page,read) {
   } finally {page.off('framenavigated',commit)}
 }
 
-async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings,checkLabels},dir) {
+async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings,checkLabels,crops},dir) {
   const height=width<=500?844:900
   const phone=!!mobile&&width<768
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:theme,
@@ -159,13 +159,27 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
             title:document.title,
             route:location.pathname
           }))
+          const scan=crops?(await import('./crops.js')).cropScript:null
+          const before=scan?await page.evaluate(scan()):null
           const image=await page.screenshot({type:'png',timeout:8000})
-          return {ready,motion,sample,findings,tracks,coverage,extra,image,copy}
+          const framing=scan?await page.evaluate(scan(true)):null
+          if(framing)framing.changed=JSON.stringify(before.crops)!==
+            JSON.stringify(framing.crops.map(({preview,...geometry})=>geometry))
+          return {ready,motion,sample,findings,tracks,coverage,extra,image,copy,framing}
         })
         if(!show)continue
         const {ready,motion,sample,findings,tracks,coverage,extra,image,copy}=captured
         const file=join(dir,width+'-'+(i+1)+'.png')
         await save(file,image)
+        if(captured.framing) {
+          const {crops,diagram,changed}=captured.framing
+          extra.crops=crops
+          if(changed)problems.add('Image framing changed during capture. Crops may differ from the screenshot.')
+          if(diagram) {
+            extra.cropSheet=join(dir,width+'-'+(i+1)+'-crops.webp')
+            await save(extra.cropSheet,Buffer.from(diagram,'base64'))
+          }else if(crops.length)problems.add('Could not draw the crop sheet. See the image measurements instead.')
+        }
         const warnings=[...problems,...sample.warnings.filter(s=>!s.startsWith('Background images, gradients'))]
         problems.clear()
         if(!ready)warnings.push('Page or media still changing. Check this frame.')

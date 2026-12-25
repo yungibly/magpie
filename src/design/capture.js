@@ -8,7 +8,7 @@ import { openFile, fixtureOrigin } from './local-file.js'
 import { privateBrowser as launch } from '../core/browser.js'
 import { expandPort } from '../core/util.js'
 
-function normalize({ url, width = 1440, height = 900, theme = 'light', css, waitMs = 0, stops = [], early = false }) {
+function normalize({ url, width = 1440, height = 900, theme = 'light', css, waitMs = 0, stops = [], early = false, crops }) {
   if (typeof url !== 'string' || !url.trim() || url.length > 2048) throw Error('Enter a web address.')
   if (!Number.isInteger(width) || width < 320 || width > 2560 ||
       !Number.isInteger(height) || height < 300 || height > 1800) throw Error('Use a viewport 320–2560 px wide and 300–1800 px high.')
@@ -27,7 +27,7 @@ function normalize({ url, width = 1440, height = 900, theme = 'light', css, wait
   const guarded = target.protocol !== 'file:' && !/^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i.test(target.hostname)
   if (guarded) webHost(target)
   if (guarded && css) throw Error('Custom CSS requires a local page.')
-  return { url: target.href, guarded, width, height, theme, waitMs, stops, css, early }
+  return { url: target.href, guarded, width, height, theme, waitMs, stops, css, early, crops }
 }
 
 // Run in the page. Give short transitions a chance to finish. A live ticker
@@ -93,6 +93,7 @@ function screenState(sample) {
 // Invoke the measurements in an isolated world. Page scripts cannot replace
 // the DOM APIs that produce design data or inject values into the report.
 async function measure(cdp, options, focused = false) {
+  const framing=options.crops?'sample.crops=('+ (await import('./crops.js')).cropScript() +').crops':''
   const { frameTree } = await cdp.send('Page.getFrameTree')
   const { executionContextId } = await cdp.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id })
   const expression = `(async () => {
@@ -113,6 +114,7 @@ async function measure(cdp, options, focused = false) {
       options.minY=offset
       options.maxHeight=innerHeight+offset
       const sample=take()
+      ${framing}
       for(const b of sample.boxes){
         b.y-=offset
         const r=elements.get(b.id).getBoundingClientRect()
@@ -172,6 +174,7 @@ async function measure(cdp, options, focused = false) {
     if (why === 'edges' && retry) sample.warnings.push('Only the edges of the page showed content. The center may still be loading.')
     if (!settled) sample.warnings.push('Some content was still loading or moving.')
     if (${focused}) return sample
+    ${framing}
     // Keep visible boxes for pixel attribution. At the image edges, also
     // save the original bounds so a later review can distinguish a crop.
     if (elements) for (const b of sample.boxes) {
@@ -226,7 +229,7 @@ async function visit(browser, req, observe, focused) {
       throw Error('This site requires verification. Try another reference.')
     }
     if (css) await page.addStyleTag({ content: css })
-    const opts = { maxHeight:height, maxWidth:width, waitMs, saveFrame:!observe }
+    const opts = { maxHeight:height, maxWidth:width, waitMs, saveFrame:!observe,crops:req.crops }
     let sample = await measure(cdp, opts, focused)
     // An opaque compositor layer can cover a fully populated DOM. For
     // scripted reference studies only, check the actual rendered frame.

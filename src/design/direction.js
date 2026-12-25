@@ -51,7 +51,7 @@ export async function reference(lib,ctx,connect) {
     throw Error('Use up to four increasing scroll percentages between 1 and 100, up to 16 frames overall.')
   const {observePage}=await import('./capture.js')
   const shared=await connect()
-  const samples=await across(widths,width=>observePage({url,width,height:heightAt(width),theme:f.theme,waitMs,stops,early:f.early},null,shared),2)
+  const samples=await across(widths,width=>observePage({url,width,height:heightAt(width),theme:f.theme,waitMs,stops,early:f.early,crops:f.crops},null,shared),2)
   await lib.put(f.as,samples)
   return direction(lib,{args:[f.as,...stops.map(s=>f.as+'@'+s)],flags:f})
 }
@@ -80,6 +80,7 @@ export async function direction(lib,{args,flags:f}) {
       const piece=regions?.has(id)?await cutting.region(lib,sample,ref,regions.get(id),output.dir):null
       const frame=piece?.frame||await measured(lib,sample,ref)
       return {width:w,height:sample.height,image:piece?.image||sample.imagePath,patch:piece?.patch,offset:sample.offset,requestedY:sample.requestedY,capture:sample.capture,
+        ...(!piece&&take.includes('media')&&sample.crops?{crops:sample.crops}:{}),
         ...Object.fromEntries(take.map(k=>[k,frame[k]])),warnings:useful(sample.warnings||[])}
     },2)
     sources.push({id,take,views})
@@ -115,6 +116,12 @@ function describeFrame(v) {
   if(media) lines.push('  Media  '+(media.map(b=>b.role+' '+b.id+' ['+b.rect+'] '+b.percent+'%'+(b.bounds?' cropped from ['+b.bounds+']':'')).join(' · ')||'No large media element. Check the background.'))
   if(palette)lines.push('  Paint  '+palette.map(c=>c.hex+' '+c.percent+'%').join(' · '))
   if(v.coverage)lines.push(...v.coverage.map(s=>'  Track  '+s))
+  if(v.cropSheet)lines.push('  Crops  '+v.cropSheet)
+  for(const [i,c] of (v.crops||[]).entries()){
+    if(c.visible?.[2]===100&&c.visible[3]===100)continue
+    lines.push('  Image  '+(i+1)+' · '+c.selector+' · '+c.fit+' '+c.position+' · '+
+      (c.visible?'visible source % ['+c.visible+']':'unknown crop'))
+  }
   if(v.findings?.length)lines.push('  Check  '+v.findings.map(i=>i.kind+' '+(i.el||'')).join(' · '))
   return [...lines,...v.warnings.map(s=>'  ! '+s)].join('\n')
 }

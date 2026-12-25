@@ -17,7 +17,8 @@ const fields = {
   ],
   media:[
     ['largest media box','%',v=>v.media[0]?.percent],
-    ['top of that box','%',v=>v.media.length?round(100*v.media[0].rect[1]/v.height):null]
+    ['top of that box','%',v=>v.media.length?round(100*v.media[0].rect[1]/v.height):null],
+    ['source retained in largest image','%',v=>v.crops?.[0]?.visible?rectArea(v.crops[0].visible):null,true]
   ],
   palette:[
     ['dominant colour coverage','%',v=>v.palette[0]?.percent],
@@ -31,9 +32,10 @@ export function relate(sources,target) {
     if(!widths.length)throw Error(id+' has no widths in common with this tour. Measure at the same widths.')
     if(views.some(v=>widths.includes(v.width)&&(v.capture?.collapsed||v.capture?.moved||v.capture?.reflow||v.capture?.missed)))
       throw Error(id+' changed during capture or missed the requested section. Inspect it with direction before choosing another frame or width.')
-    for(const facet of take)for(const [name,unit,read] of fields[facet]){
+    for(const facet of take)for(const [name,unit,read,optional] of fields[facet]){
       const values = data=>widths.map(w=>read(data.find(v=>v.width===w))??null)
       const ref=values(views),build=values(target.views)
+      if(optional&&!ref.some((v,i)=>v!=null&&build[i]!=null))continue
       const delta=a=>a.length>1 && a.at(-1)!=null && a[0]!=null ? round(a.at(-1)-a[0]) : null
       const change=[delta(ref),delta(build)]
       const threshold=unit==='×' ? .5 : 3
