@@ -15,8 +15,18 @@ export class Lost extends Error {}
 const FILES = { model: /\.(glb|gltf|drc|obj|fbx|splinecode|buf|usdz)(\?|$)/i, picture: /\.(ktx2|basis|hdr|exr|dds|png|jpe?g|webp|avif)(\?|$)/i, video: /\.(mp4|webm|mov|m3u8)(\?|$)/i, rive: /\.riv(\?|$)/i, lottie: /\.lottie(\?|$)|lottie.*\.json/i }
 
 /** A fresh page with the hooks in before any site script, workers included. {page, scopes(), files, close()} */
-export async function openHooked(browser, url, { width, height, density = 1 }) {
-  const page = await browser.newPage(), files = new Map(), cdp = await page.context().newCDPSession(page)
+export async function openHooked(browser, url, options) {
+  const page = await browser.newPage()
+  // Before setup succeeds the caller has no site to close on failure.
+  const cutShort = () => { Promise.race([page.close().catch(() => {}), sleep(1500)]).then(() => process.exit(130)) }
+  const close = () => { for (const s of ['SIGTERM', 'SIGINT']) process.off(s, cutShort); return page.close().catch(() => {}) }
+  for (const s of ['SIGTERM', 'SIGINT']) process.once(s, cutShort)
+  try { return await installHooks(page, url, options, close) }
+  catch (e) { await close(); throw e }
+}
+
+async function installHooks(page, url, { width, height, density = 1 }, close) {
+  const files = new Map(), cdp = await page.context().newCDPSession(page)
   await page.addInitScript(GL_HOOK + ';' + GL_OTHER); const hook = `globalThis.__mpGl || (() => { ${GL_HOOK}; ${GL_OTHER} })(); 1`
   page.on('request', r => { const u = r.url(); if (/^data:/.test(u)) return; for (const [k, re] of Object.entries(FILES)) if (re.test(u)) { (files.get(k) || files.set(k, new Set()).get(k)).add(u.slice(0, 300)); break } })
   page.on('dialog', d => d.dismiss().catch(() => {}))
@@ -34,11 +44,8 @@ export async function openHooked(browser, url, { width, height, density = 1 }) {
   })
   await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: false }).catch(() => {})
   await page.setViewportSize({ width, height }); const set = (width, height, k) => cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: k, mobile: false }).catch(() => {}); if (density !== 1) await set(width, height, density)
-  // A heavy scene must not go on running in the shared browser when the command is cut short.
-  const cutShort = () => { Promise.race([page.close().catch(() => {}), sleep(1500)]).then(() => process.exit(130)) }; for (const s of ['SIGTERM', 'SIGINT']) process.once(s, cutShort)
-  const close = () => { for (const s of ['SIGTERM', 'SIGINT']) process.off(s, cutShort); return page.close().catch(() => {}) }, fail = async m => { await close(); throw new UserError(m) }
-  let res; try { res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 }) } catch (e) { await fail(`${new URL(url).hostname || url} could not be opened: ${e.message.split('\n')[0].replace(/^page\.goto: /, '')}`) }
-  const status = res?.status() || 200; if (status === 403 || status === 429) await fail(`${new URL(url).hostname} refuses automated visits (HTTP ${status}). magpie does not work around that; pick another reference.`)
+  let res; try { res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 }) } catch (e) { throw new UserError(`${new URL(url).hostname || url} could not be opened: ${e.message.split('\n')[0].replace(/^page\.goto: /, '')}`) }
+  const status = res?.status() || 200; if (status === 403 || status === 429) throw new UserError(`${new URL(url).hostname} refuses automated visits (HTTP ${status}). magpie does not work around that; pick another reference.`)
   return { page, scopes, files, close, status, density: set }
 }
 

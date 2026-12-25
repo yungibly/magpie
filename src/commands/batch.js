@@ -69,6 +69,7 @@ Example:
       if (!line.trim()) continue
       const start = performance.now()
       let id, reply
+      const encode = response => JSON.stringify({ id, ...response, ms: Math.round(performance.now() - start) })
       try {
         if (line.length > 262144) throw new UserError('Input exceeds 262144 characters.')
         const request = JSON.parse(line)
@@ -76,13 +77,12 @@ Example:
           if (!['string', 'number'].includes(typeof request.id)) throw new UserError('Choose a string or number ID.')
           id = request.id
         }
-        reply = { id, ok: true, data: await invoke(request, store) }
+        reply = encode({ ok: true, data: await invoke(request, store) })
       } catch (e) {
         process.exitCode = 1
-        reply = { id, ok: false, error: e instanceof SyntaxError ? 'Invalid JSON.' : String(e?.message ?? e).slice(0, 700) }
+        reply = encode({ ok: false, error: e instanceof SyntaxError ? 'Invalid JSON.' : String(e?.message ?? e).slice(0, 700) })
       }
-      reply.ms = Math.round(performance.now() - start)
-      if (!process.stdout.write(JSON.stringify(reply) + '\n')) await once(process.stdout, 'drain')
+      if (!process.stdout.write(reply + '\n')) await once(process.stdout, 'drain')
     }
     await new Promise(done => process.stdout.write('', done))
   },

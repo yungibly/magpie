@@ -29,6 +29,9 @@ export async function enter(ctx, usage, { live = true, settled = false } = {}) {
     Promise.race([putBack(own, vp, { limit: 1500 }).then(() => Promise.all(extra.map(f => f()))), sleep(4500)]).catch(() => {}).then(() => process.exit(143))
   }
   process.once('SIGTERM', bail); process.once('SIGINT', bail)
+  // Disconnecting a command closes its Playwright Page object, even when the
+  // tab stays open. This also covers failures before enter() can return.
+  page.once('close', () => { process.off('SIGTERM', bail); process.off('SIGINT', bail) })
   if ((live && !settled) || resized) {
     await thaw(page); if (resized) await page.setViewportSize(vp)
     // Letting go delivers everything that was held back: scroll handlers, observers, timers. Let that pass before anyone measures.
