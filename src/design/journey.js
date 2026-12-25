@@ -95,7 +95,7 @@ function readFrame(extract,inspect,labels) {
   return {sample,findings,copy,extra}
 }
 
-async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings,checkLabels,crops},dir) {
+async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings,checkLabels,crops,trace},dir) {
   const height=width<=500?844:900
   const phone=!!mobile&&width<768
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:theme,
@@ -198,7 +198,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
         }
         if(extra.broken)warnings.push(extra.broken+' image(s) failed to load.')
         const view={...await structure(sample,image),...extra,phone,motion,tracks,coverage,pageHeight:sample.pageHeight,offset:sample.offset,image:file,warnings,findings}
-        frames.push({view,label,copy,tile:{width,height,image,label:(i+1)+' / '+width}})
+        frames.push({view,label,copy,tile:{width,height,image,label:(i+1)+' / '+width,...(trace&&{boxes:sample.boxes})}})
       } catch(e) {throw Error(width+'px, step '+(i+1)+' ('+action+') · '+e.message.split('\n')[0])}
     }
     return frames
@@ -218,12 +218,29 @@ export async function journey(lib,options,{browser}) {
   const widths=parseWidths(options.widths)
   options.checkLabels=widths.length>1||steps.filter(s=>s.show).length>1
   if(options.track)options.bindings=targets(options.track)
-  if(widths.length*steps.filter(s=>s.show).length>24)throw Error('Use at most 24 frames per tour.')
+  const refs=options.ref||[], count=widths.length*(steps.filter(s=>s.show).length+refs.length)
+  if(count>24)throw Error('Use at most 24 frames per tour.')
+  if(options.trace&&count>16)throw Error('Use at most 16 frames with --trace.')
+  const studies=[]
+  if(refs.length){
+    const {reference}=await import('./proof.js')
+    for(const id of refs)studies.push(await across(widths,w=>reference(lib,id,w)))
+  }
   const {dir,id}=await newRun(lib,'t')
   const rows=await across(widths,w=>run(browser,url,steps,w,options,dir),2)
   const sources=rows[0].map(({label},i)=>({id:label,views:rows.map(row=>row[i].view)}))
-  const pictures=await board(browser,rows[0].map((_,i)=>rows.map(row=>row[i].tile)),dir)
+  const tiles=[...studies,...rows[0].map((_,i)=>rows.map(row=>row[i].tile))]
+  const pictures=await board(browser,tiles,dir)
   const observations=[]
+  if(refs.length){
+    pictures.references=refs
+    for(const row of studies)for(const v of row)for(const s of v.warnings)
+      observations.push(v.label+' '+v.width+'px · '+s)
+  }
+  if(options.trace){
+    const {traceSheet}=await import('./proof.js')
+    Object.assign(pictures,await traceSheet(tiles,dir))
+  }
   const widest=rows[widths.indexOf(Math.max(...widths))]
   for(const row of rows) for(const [i,entry] of row.entries()){
     const base=widest[i],v=entry.view

@@ -153,7 +153,7 @@ function boardLayout(rows,small) {
   const pad=small?12:16,title=small?23:28,max=small?900:1680
   const groups=rows.map(row=>{
     const factor=Math.min(1,(max-pad*(row.length+1))/row.reduce((n,t)=>n+t.width,0),
-      (small?168:720)/Math.max(...row.map(t=>t.height)))
+      Math.min(small?168:720,Math.floor(16360/rows.length)-pad-title)/Math.max(...row.map(t=>t.height)))
     const items=row.map(t=>({width:Math.max(1,Math.round(t.width*factor)),height:Math.max(1,Math.round(t.height*factor))}))
     return {items,width:items.reduce((n,t)=>n+t.width+pad,pad),height:title+Math.max(...items.map(t=>t.height))+pad}
   })

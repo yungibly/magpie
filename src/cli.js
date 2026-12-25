@@ -7,6 +7,7 @@ import path from 'node:path'
 import { Store } from './core/store.js'
 import { connect } from './core/browser.js'
 import { UserError } from './core/util.js'
+import { fields } from './core/fields.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const GROUPS = ['explore', 'study', 'design', 'library', 'setup']
@@ -60,7 +61,7 @@ export function nearest(word, options) {
 /** The help text is the list of valid options, so an option that works is always one you can read about. */
 export function unknownFlag(flags, cmd) {
   if (cmd.broken) return null // its own load error says more
-  const known = new Set(['json', 'help', 'home', 'session', ...(cmd.flags?.bool || []), ...(cmd.flags?.multi || []), ...[...(cmd.usage || '').matchAll(/--([a-z][\w-]*)/g)].map(m => m[1])])
+  const known = new Set(['json', 'help', 'home', 'session', ...(cmd.name === 'batch' ? [] : ['fields']), ...(cmd.flags?.bool || []), ...(cmd.flags?.multi || []), ...[...(cmd.usage || '').matchAll(/--([a-z][\w-]*)/g)].map(m => m[1])])
   const bad = Object.keys(flags).find(f => !known.has(f))
   if (!bad) return null
   const near = nearest(bad, [...known])
@@ -80,19 +81,50 @@ function help(cmds) {
   return out.join('\n')
 }
 
+// Discovery needs neither the browser nor the image processing stack.
+const start = {
+  reference: ['Save the real site at desktop and phone widths.', 'reference https://example.org --as print --stops 45 --board'],
+  direction: ['Mix saved studies or fit your own headlines.', 'direction print print@45 --board'],
+  review: ['See sketches, cut clutter or check a whole journey.', 'review :5173 --ref print --edit --trace']
+}
+const how = 'magpie guide   ·   magpie help COMMAND   ·   magpie help all\n--json for data, --fields board,path for selected JSON, --home DIR for a project.'
+
 export async function main(argv) {
+  const json = argv[0] === '--json'
+  if (json) argv = argv.slice(1)
+  if (!argv[0] || ['help','--help','-h'].includes(argv[0])) {
+    const asJson = json || argv.includes('--json')
+    const topic = argv.slice(1).find(a => a !== '--json')
+    if (!topic) {
+      const steps = Object.entries(start).map(([name,[summary,usage]]) => ({name,summary,example:'magpie '+usage}))
+      console.log(asJson ? JSON.stringify({steps,help:how}) :
+        ['Magpie   ·   Design from references', ...steps.map(s => s.summary+'\n  '+s.example), how].join('\n\n'))
+      return
+    }
+    if (topic === 'all' || topic === '--all') {
+      const cmds = await loadCommands()
+      console.log(asJson ? JSON.stringify(Object.values(cmds).map(({name,group,summary}) => ({name,group,summary}))) : help(cmds))
+      return
+    }
+    argv = [topic, '--help', ...argv.slice(argv.indexOf(topic)+1), ...(asJson ? ['--json'] : [])]
+  }
   const name = argv[0]
   // Never build an import path from user input. Keep the full registry for
   // discovery, misspellings, and third-party files with a different name.
   let cmds = await loadCommands(name)
   if (name && !cmds[name] && Object.keys(cmds).length === 1) cmds = await loadCommands()
-  if (!name || name === 'help' || name === '--help' || name === '-h') { console.log(help(cmds)); return }
   const cmd = cmds[name]
   if (!cmd) { const near = nearest(name, Object.keys(cmds)); console.error(`There is no command "${name}".${near ? ` Did you mean "${near}"?` : ''}\nCommands: ${Object.keys(cmds).join(', ')}`); process.exit(2) }
   let browser
   try {
     const { args, flags } = parseArgs(argv.slice(1), cmd.flags)
-    if (flags.help) { console.log(`${cmd.summary}\n\n${cmd.usage || ''}`.trim()); return }
+    const project = fields(flags.fields?.split(','))
+    if (json || flags.fields) flags.json = true
+    if (flags.help) {
+      const {summary,usage} = cmd
+      console.log(flags.json ? JSON.stringify(project({summary,usage})) : `${summary}\n\n${usage || ''}`.trim())
+      return
+    }
     const wrong = unknownFlag(flags, cmd); if (wrong) throw new UserError(wrong)
     const store = new Store(flags.home)
     const ctx = {
@@ -100,7 +132,7 @@ export async function main(argv) {
       /** Connects to (or starts) the shared browser. */
       async browser() { return (browser ??= await connect(store, { say: ctx.note })) },
       /** Human text by default, or the object under --json. Print once per command. */
-      print(text, data) { console.log(flags.json ? JSON.stringify(data ?? { text }, null, 2) : text) },
+      print(text, data) { console.log(flags.json ? JSON.stringify(project(data ?? { text })) : text) },
       note(text) { if (!flags.json) console.error(text) },
     }
     await cmd.run(ctx)

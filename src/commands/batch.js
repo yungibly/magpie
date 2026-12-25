@@ -3,41 +3,26 @@ import { once } from 'node:events'
 import { loadCommands, parseArgs, unknownFlag } from '../cli.js'
 import { connect } from '../core/browser.js'
 import { UserError } from '../core/util.js'
-
-// A path can walk only returned JSON. Wildcards preserve array positions,
-// including nulls, so two columns can be joined without guessing.
-function select(data, path) {
-  const keys = path.split('.')
-  function read(value, i) {
-    if (i === keys.length) return value ?? null
-    const k = keys[i]
-    if (k === '*') return Array.isArray(value) ? value.map(v => read(v, i + 1)) : null
-    if (value == null || !Object.hasOwn(value, k)) return null
-    return read(value[k], i + 1)
-  }
-  return read(data, 0)
-}
+import { fields } from '../core/fields.js'
 
 export async function invoke(request, store) {
   const argv = Array.isArray(request) ? request : request?.args
   if (!Array.isArray(argv) || !argv.length || argv.length > 128 || argv.some(a => typeof a !== 'string'))
     throw new UserError('Expected a nonempty array of command arguments.')
-  const paths = request.select
-  if (paths != null && (!Array.isArray(paths) || !paths.length || paths.length > 32 ||
-      paths.some(k => typeof k !== 'string' || k.length > 200 || !/^[\w*-]+(?:\.[\w*-]+){0,15}$/.test(k))))
-    throw new UserError('Use 1–32 dot paths in select.')
   const name = argv[0]
   if (name === 'batch') throw new UserError('Nested batches are unsupported.')
   const cmd = (await loadCommands(name))[name]
   if (!cmd) throw new UserError('Unknown command.')
   const { args, flags } = parseArgs(argv.slice(1), cmd.flags)
   if (flags.home !== undefined) throw new UserError('Set --home on batch once.')
+  if (request.select != null && flags.fields) throw new UserError('Choose select or --fields.')
+  const project = fields(request.select ?? flags.fields?.split(','))
   const wrong = unknownFlag(flags, cmd)
   if (wrong) throw new UserError(wrong)
 
   let browser, result
   const ctx = {
-    store, args, flags: { ...flags, json: true },
+    store, args, flags: { ...flags, json: true, ...(request.select && {fields:request.select.join(',')}) },
     print(text, data) { result = data ?? { text } },
     note() {},
     async browser() { return browser ??= await connect(store) },
@@ -48,7 +33,7 @@ export async function invoke(request, store) {
     if (flags.help) result = { summary: cmd.summary, usage: cmd.usage }
     else await cmd.run(ctx)
   } finally { await browser?.disconnect?.() }
-  return paths ? Object.fromEntries(paths.map(k => [k, select(result, k)])) : result ?? null
+  return project(result)
 }
 
 export default {

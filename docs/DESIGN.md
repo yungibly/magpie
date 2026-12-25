@@ -57,6 +57,32 @@ For a virtual scene or nested scroll panel, use `--wheel` with `--scroll` to sen
 
 To aim inside a panel, try `magpie sequence :5173 --scroll 600 --wheel --selector .results`. The first match needs an exposed area inside the viewport. Without a scroll distance, the selector triggers a hover.
 
+## Set your own type
+
+```sh
+magpie direction print --type "Print after dark" --font Foundry=display.woff2 --font text.otf
+magpie direction --type "Print after dark" --type "Open studio" --font display.woff2 \
+  --widths 920,342 --lines 1,2 --tracks=-0.035,0 --weights 400,750
+```
+
+Use your own licensed fonts. Open the specimen sheet. With a study, the first row shows estimated ink at the largest cluster of display lines. Check that the rectangles correspond to the part you wanted. Measurement combines visible pixels and DOM information. An animated wordmark, a photograph or outlined type can defeat it. The text boxes use the measured width, add 0.22 em of vertical room and allow up to four lines. Override the line limit with `--lines`. With a study, `--widths` selects viewports. Without one, set the text box widths and optional heights yourself.
+
+Read `--json` for breaks, fallback glyphs, ink bounds and the CSS for each fit. The browser tests real font metrics and checks the rendered lines for overhang. Automatic breaks use spaces. Use `\n` for a required break. Two widths with `--clamp` request one set of breaks across both. Use the emitted CSS inside an inline-size container. Verify the three intermediate samples and the final implementation. A conspicuous heading can be smaller than its largest possible fit.
+
+## Compare sketches and test removals
+
+```sh
+magpie review a.html b.html --ref print --ref studio@40 --trace
+magpie review :5173 --ref print --cut ".badge,.kicker" --edit --try sparse.css --trace
+magpie review :5173 --scope .work --cut .caption --widths 1200,360 --png
+```
+
+Use trusted local files or loopback addresses. A sheet holds up to eight rows and sixteen frames. Each draft gets a fresh tab at each width. With saved studies the sheet defaults to their common widths. `--sheet` also works with one draft or just saved studies. Add `--trace` to compare the distribution of colour and empty space with estimated type, images and shared edges. Grouping, opacity, canvas and occlusion can all mislead. Inspect the actual pictures.
+
+With one draft, each CSS file, cut selector or edit produces an independent variant. A comma groups elements into one cut. Repeated `--cut` arguments give separate alternatives. `--edit` tests a quieter treatment of framed containers and small labels before headings. Controls and semantic regions are excluded from this automatic experiment. No source files change. Alternatives share a tab with its clock paused, so page scripts, observers and network responses can still change the result. Confirm any change on a fresh load. JPEGs are quick previews. Choose `--png` for lossless frames.
+
+Read the measurements for concrete consequences. Character counts are capped DOM samples, a control leaving view may just have scrolled, and repeated destinations can serve different reading paths. Check what is lost as well as what is gained. Use `compare` with guard widths for an independent CSS trial.
+
 ## Start with a difficult state
 
 Try a populated result before polishing the opening screen. For a print shop, people need to read four settings, understand three charges and find the total. What can they see together? How do they change one setting without losing the others?
@@ -124,6 +150,15 @@ magpie decide MATCH --votes panel.json --json
 `match` also accepts two directories of matching `WIDTH-STEP.png` files. For example, `390-2.png` is step two at 390 pixels wide. Each reviewer gets a separate anonymous folder. A and B stay consistent across routes and widths for that person. Keep the key private. Collect the JSON objects in reviewer order as an array. `decide` verifies that the supplied review images and instructions have stayed intact, excludes failed identical-image checks and reports ties, costs and dissent. Check actual workflows separately. Neither command calls a model or makes a taste prediction.
 
 ## Keep the agent loop small
+
+`magpie help` shows the three starting commands. Use `magpie help all --json` for discovery or `magpie help direction --json` for one command. `review --route` and `review --flow` use the same engine and saved run format as `tour`. Include `--ref print` to see the study above the stops. Add `--trace` for the composition sheet. Saved studies never change stop numbers or enter blind reviewer packets.
+
+```sh
+magpie direction print studio --board --fields 'board,sources.*.views.*.type.px'
+magpie review a.html b.html --ref print --trace --fields 'board,map,rows.*.views.*.warnings'
+```
+
+`--fields` returns compact JSON keyed by path. A star maps over an array, indices start at zero and missing entries are null. Browser output stays untrusted. Image-only requests can defer pixel analysis until a later direction. An unchanged whole reference sheet reuses its private copy. Live pages and cropped studies always render anew.
 
 ```sh
 magpie batch <<'JSON'

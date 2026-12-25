@@ -11,7 +11,7 @@ If `magpie` is not found, run `node <the magpie folder>/bin/magpie.js`. Every co
 
 ## Fast path for an agent
 
-When building from references, run `magpie guide` or read [the design workflow](design.md). Combine parts of saved views with `direction`, then test the populated site with `tour` across routes, widths and interactions. Give an independent reviewer the blind folder from `match` to compare two revisions.
+Run `magpie guide` or read [the design workflow](design.md). Save responsive studies with `reference`. Use `direction` to combine them or try your own headline in a project font. Compare two actual layouts with `magpie review a.html b.html --ref print --trace`. Test removing an element with `magpie review :5173 --cut .intro`. Follow the populated site with `review --flow`. Use `magpie help all` for specialist tools and `--fields board,path` to return selected JSON.
 
 Use `magpie peek URL` for triage when a loading frame is acceptable. Open the PNG and check `readyState` and `fonts`. A URL peek uses an isolated temporary tab. If you need the whole page, late content, handles or interaction, use `open`. Once open, inspect the current viewport cheaply with `magpie peek --at 236,285 --at 450,310 --no-shot --json`. A hit is the element accepting a pointer at that point. Verify its role before reusing the selector.
 

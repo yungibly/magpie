@@ -1,0 +1,206 @@
+import {join} from 'node:path'
+import {contact} from './board.js'
+import {across,newRun,persist,save} from './frames.js'
+import {parseWidths,safeId,studyId,screenshot} from './library.js'
+import {fixtureOrigin,openFile} from './local-file.js'
+import {pageReady,prepareViewport} from './capture.js'
+import {localURL,pauseClock} from './prove.js'
+import {extract} from './model/extract.js'
+import {makeProof} from './proof-page.js'
+
+function validate(args,options) {
+  const {widths,ref=[],waitMs=0,theme='light',styles=[],scope,cut=[],edit}=options
+  const sizes=parseWidths(widths)
+  if (!args.length && !ref.length) throw Error('Provide local sketches or --ref NAME.')
+  if (!['light','dark'].includes(theme) || waitMs>10000) throw Error('Use light or dark and wait up to 10000 ms.')
+  if (scope!==undefined && (!args.length || !scope.trim() || scope.length>512)) throw Error('Choose a local scope up to 512 characters.')
+  if (ref.some(s=>!studyId(s))) throw Error('Use a reference name or NAME@35.')
+  if (!args.length&&(options.wait!==undefined || options.theme || options.png))throw Error('Use --wait, --theme or --png with a local draft.')
+  const variants=[]
+  if (edit) variants.push({kind:'edit',label:'edit'})
+  for(const [i,value] of cut.entries()) {
+    if (!value.trim()||value.length>512) throw Error('Use a cut selector up to 512 characters.')
+    variants.push({kind:'cut',value,label:'cut '+(i+1)})
+  }
+  for(const {name,css} of styles) {
+    if (!safeId(name) || !css?.trim() || css.length>100000 || /@import\b/i.test(css))
+      throw Error('Use named self-contained CSS up to 100000 characters.')
+    variants.push({kind:'style',value:css,label:name})
+  }
+  if (variants.length && args.length!==1) throw Error('For editing, choose one local target at a time.')
+  const rows=args.length+variants.length+ref.length
+  if(rows>8||sizes.length*rows>16)throw Error('Choose up to eight rows and sixteen frames.')
+  const drafts=args.map((a,i)=>({kind:'draft',target:localURL(a),label:args.length===1?'original':'draft '+(i+1)}))
+  const names=[...drafts,...variants].map(v=>v.label)
+  if(new Set(names).size!==names.length)throw Error('Use different names for alternatives.')
+  return {sizes,ref,variants,drafts,theme,waitMs,scope}
+}
+
+// Let new fonts, responsive images and lazy media settle after reflow. A
+// paused page clock must never hold the caller indefinitely.
+async function ready(page) {
+  let timeout
+  try {
+    return await Promise.race([
+      page.evaluate(async()=>{
+        const images=[...document.images].filter(img=>{
+          const r=img.getBoundingClientRect()
+          return !img.complete && r.width && r.bottom>0 && r.top<innerHeight
+        })
+        await Promise.all([document.fonts.ready,...images.map(img=>img.decode().catch(()=>{}))])
+        return true
+      }),
+      new Promise(done=>{timeout=setTimeout(()=>done(false),1800)})
+    ])
+  } finally {clearTimeout(timeout)}
+}
+
+async function capture(browser,draft,width,plan,options) {
+  const {target}=draft, {scope,variants,theme,waitMs}=plan
+  const height=width<=500?844:900
+  const page=await browser.newPage({viewport:{width,height},colorScheme:theme,reducedMotion:'reduce',
+    deviceScaleFactor:1,serviceWorkers:'block',acceptDownloads:false})
+  try {
+    const local=target.protocol==='file:', origin=local?fixtureOrigin:target.origin
+    await prepareViewport(page)
+    page.setDefaultTimeout(8000)
+    const errors=new Set()
+    page.on('pageerror',()=>errors.add('Page script error'))
+    page.context().on('page',p=>{if(p!==page)p.close().catch(()=>{})})
+    await page.route('**/*',route=>{
+      const req=route.request()
+      return req.isNavigationRequest() && new URL(req.url()).origin!==origin ? route.abort() : route.continue()
+    })
+    if (variants.length) await page.clock.install()
+    const nav={waitUntil:'domcontentloaded',timeout:15000}
+    const response=local ? await openFile(page,target.href,nav) : await page.goto(target.href,nav)
+    if (!response?.ok() || new URL(page.url()).origin!==origin) throw Error('Cannot open local target'+(response?' (HTTP '+response.status()+')':'')+'.')
+    if (waitMs) await page.waitForTimeout(waitMs)
+    if (!await page.evaluate(pageReady,height)) errors.add('Page still changing')
+    if (variants.length) await pauseClock(page)
+    const probe=await page.evaluateHandle(`(${makeProof})(${extract},${JSON.stringify(scope)})`)
+    const cdp=await page.context().newCDPSession(page)
+    const frames=[]
+    for (const item of [draft,...variants]) {
+      const first=item===draft
+      const effect=first?{}:await probe.evaluate((p,v)=>p.prepare(v),item)
+      const settled=await ready(page)
+      if (new URL(page.url()).origin!==origin) throw Error('The target left the local site.')
+      const {boxes,...view}=await probe.evaluate((p,b)=>p.read(b),first)
+      const {data}=await cdp.send('Page.captureScreenshot',options.png?
+        {format:'png',optimizeForSpeed:true}:{format:'jpeg',quality:94,optimizeForSpeed:true})
+      const warnings=[...errors]
+      if (!settled) warnings.push('Media or fonts still loading')
+      if (view.viewport!==width) warnings.push('Viewport width changed')
+      if (view.broken) warnings.push(view.broken+' unloaded images')
+      if (view.limited) warnings.push('DOM sample truncated')
+      if (view.overflow) warnings.push(view.overflow+'px overflow')
+      if (view.lost) warnings.push(view.lost+' controls left view ('+view.missing.join(', ')+')')
+      frames.push({label:item.label,kind:item.kind,width,height,boxes,image:Buffer.from(data,'base64'),warnings,view:{...view,...effect}})
+    }
+    return frames
+  } catch(error) {
+    throw Error(draft.label+' at '+width+'px · '+error.message.split('\n')[0])
+  } finally {await page.close().catch(()=>{})}
+}
+
+
+export async function reference(lib,name,width) {
+  const id=name+':'+width
+  const sample=await lib.get(id)
+  const image=await screenshot(lib,id,sample)
+  const {boxes,height,capture,offset,warnings}=sample
+  if (boxes.length>240 || !Number.isInteger(height)|| height<1 || height>16384)throw Error('Invalid reference dimensions.')
+  const messages=(warnings||[]).filter(s=>!s.startsWith('Background images, gradients'))
+  if(!boxes.some(b=>b.style.chars))messages.push('No measured text. Check the picture for lettering or a transition.')
+  if(capture && (capture.collapsed||capture.moved||capture.reflow||capture.missed))
+    messages.push('Unstable reference. Inspect the original stop before comparing.')
+  return {label:name,kind:'reference',image,width,height,boxes,path:sample.imagePath,warnings:messages,view:{offset}}
+}
+
+// Character boxes are clipped and individual text nodes are capped by
+// extract(). These counts are signposts, never a target for a good design.
+function numbers(boxes) {
+  let letters=0, display=0, rules=0
+  const sizes=new Set()
+  for(const b of boxes){
+    const s=b.style
+    if(s.chars && s.size>0){
+      letters+=s.chars
+      display=Math.max(display,s.size)
+      sizes.add(Math.round(s.size))
+    }
+    if(s.border>0 || s.shadow)rules++
+  }
+  return {chars:letters||null,display:display?Math.round(display):null,sizes:sizes.size||null,rules}
+}
+
+export async function traceSheet(rows,dir) {
+  const {tracing}=await import('./tracing.js')
+  const {image,key,rows:trace}=await tracing(rows)
+  const map=join(dir,'trace.webp')
+  await save(map,image)
+  return {map,key,trace}
+}
+
+export async function proof(lib,args,options,connect) {
+  if(options.widths===undefined&&options.ref?.length){
+    const sources=await Promise.all(options.ref.map(name=>lib.get(name)))
+    const lists=sources.map(v=>[v.width,...(v.responsive||[]).map(r=>r.width)])
+    const common=lists[0].filter(w=>lists.every(list=>list.includes(w)))
+    if(!common.length)throw Error('Choose references that share a captured width.')
+    options={...options,widths:common.join(',')}
+  }
+  const plan=validate(args,options), {ref,drafts,sizes}=plan
+  const rows=[]
+  for(const name of ref) rows.push(await across(sizes,w=>reference(lib,name,w)))
+  if(drafts.length) {
+    const {browser}=await connect()
+    const jobs=drafts.flatMap(draft=>sizes.map(width=>({draft,width})))
+    const groups=await across(jobs,({draft,width})=>capture(browser,draft,width,plan,options),3)
+    for(let i=0;i<groups.length;i+=sizes.length){
+      const batch=groups.slice(i,i+sizes.length)
+      for(const j of batch[0].keys())rows.push(batch.map(a=>a[j]))
+    }
+  }
+  const {id,dir}=await newRun(lib,'p')
+  const board=join(dir,'proof.webp'), path=join(dir,'proof.json')
+  const result={format:'magpie/proof@1',id,board,path,visits:drafts.length*sizes.length,rows:[]}
+  if(options.trace)Object.assign(result,await traceSheet(rows,dir))
+  await save(board,await contact(rows.map(views=>({id:views[0].label,take:[],views})),true))
+  for (const [index,row] of rows.entries()) {
+    const views=await across(row,async v=>{
+      let image=v.path
+      if(!image) {
+        image=join(dir,v.width+'-'+(index+1)+(options.png?'.png':'.jpg'))
+        await save(image,v.image)
+      }
+      return {width:v.width,height:v.height,...numbers(v.boxes),...v.view,image,warnings:v.warnings}
+    })
+    result.rows.push({label:row[0].label,kind:row[0].kind,views})
+  }
+  result.limit='Visible DOM estimates. Layers and clipping can mislead. Cuts test alternatives, not utility.'
+  await persist(path,result)
+  return result
+}
+
+export function describe(r) {
+  const lines=[r.id+'   '+r.board]
+  if(r.map)lines.push(r.map,r.key)
+  for(const row of r.rows) {
+    lines.push(row.label)
+    for(const v of row.views) {
+      const info=[v.width+'px',...(v.display?[v.display+'px display',v.chars+' chars',v.sizes+' sizes']:[]),v.rules+' borders/shadows']
+      if(v.controls!=null)info.push(v.controls+' controls')
+      if(v.hidden)info.push('hide '+v.hidden+' ('+v.removed.join(', ')+')')
+      if(v.simplified)info.push('simplify '+v.simplified+' ('+v.frames.join(', ')+')')
+      if(v.echoes?.length)info.push('repeated '+v.echoes.join(', '))
+      if(v.gained)info.push(v.gained+' controls entered view ('+v.entered.join(', ')+')')
+      if(v.moved)info.push(v.moved.at+' top '+v.moved.from+'→'+v.moved.to+'px')
+      if(v.heightChange)info.push('page '+(v.heightChange>0?'+':'')+v.heightChange+'px')
+      if(row.kind==='draft')for(const d of v.destinations.slice(0,2))info.push(d.count+' links to the same destination ('+d.at.join(', ')+')')
+      lines.push('  '+info.join(' · '),...v.warnings.map(s=>'  ! '+s))
+    }
+  }
+  return [...lines,r.limit,r.path].join('\n')
+}
