@@ -1,7 +1,7 @@
 // One isolated local tab, one original and several independent restyles.
 // Keep strings, selectors for individual controls and page URLs out of the
 // record. The screenshot itself is private and may contain sensitive content.
-export function makeProof(extract, scope) {
+export function makeProof(extract, scope, keepPosition=false) {
   const original = [...document.adoptedStyleSheets]
   const css = new CSSStyleSheet(), still = new CSSStyleSheet()
   still.replaceSync('*,*::before,*::after{transition:none!important;animation-play-state:paused!important;caret-color:transparent!important;scroll-behavior:auto!important}')
@@ -22,8 +22,9 @@ export function makeProof(extract, scope) {
   }
   const focus = scope ? document.querySelector(scope) : document.body
   if (!focus) throw Error('Scope matched no element.')
+  const start=keepPosition?scrollY:0
   function align() {
-    const top=focus===document.body?0:focus.getBoundingClientRect().top+scrollY
+    const top=focus===document.body?start:focus.getBoundingClientRect().top+scrollY
     scrollTo({top,behavior:'instant'})
   }
   const nodes = () => {

@@ -95,7 +95,7 @@ function readFrame(extract,inspect,labels) {
   return {sample,findings,copy,extra}
 }
 
-async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings,checkLabels,crops,trace,full},dir) {
+async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings,checkLabels,crops,trace,full,editPlan},dir) {
   const height=width<=500?844:900
   const limit=Math.min(12000,Math.floor(12000000/width))
   const phone=!!mobile&&width<768
@@ -104,6 +104,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
   try {
     await prepareViewport(page)
     page.setDefaultTimeout(7000)
+    if(editPlan)await page.clock.install()
     if(css)await page.addInitScript(({origin,css})=>{
       if(window!==top||location.origin!==origin)return
       const sheet=new CSSStyleSheet()
@@ -219,7 +220,14 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
         frames.push({view,label,copy,tile:{width,height,image,label:(i+1)+' / '+width,...(trace&&{boxes:sample.boxes})}})
       } catch(e) {throw Error(width+'px, step '+(i+1)+' ('+action+') · '+e.message.split('\n')[0])}
     }
-    return frames
+    // Only change the page after its final action and all baseline images.
+    // A cut never changes which element a later step would click.
+    let alternatives
+    if(editPlan){
+      const {captureProof}=await import('./proof.js')
+      alternatives=await captureProof(page,width,editPlan,{},editPlan.drafts[0],problems,true)
+    }
+    return {frames,alternatives}
   }finally{await page.close().catch(()=>{})}
 }
 
@@ -234,6 +242,11 @@ export async function journey(lib,options,{browser}) {
     throw Error('Use --live with 100–5000 milliseconds.')
   const steps=plan(url,flow?await readRecord(flow,100000):(route||[url.href]).map(route=>({route})))
   const widths=await commonWidths(lib,options,{preferDefaults:true})
+  if(options.edit||options.cut||options.styles){
+    if(!steps.at(-1).show)throw Error('Capture the last step to test edits on its result.')
+    const {planProof}=await import('./proof.js')
+    options.editPlan=planProof([url.href],{...options,ref:[]},widths)
+  }
   options.checkLabels=widths.length>1||steps.filter(s=>s.show).length>1
   if(options.track)options.bindings=targets(options.track)
   const refs=options.ref||[], count=widths.length*(steps.filter(s=>s.show).length+refs.length)
@@ -246,10 +259,16 @@ export async function journey(lib,options,{browser}) {
   }
   const {dir,id}=await newRun(lib,'t')
   const fullDir=options.full?await folder(dir,'full'):undefined
-  const rows=await across(widths,w=>run(browser,url,steps,w,options,dir),2)
+  const runs=await across(widths,w=>run(browser,url,steps,w,options,dir),2)
+  const rows=runs.map(r=>r.frames)
   const sources=rows[0].map(({label},i)=>({id:label,views:rows.map(row=>row[i].view)}))
   const tiles=[...studies,...rows[0].map((_,i)=>rows.map(row=>row[i].tile))]
   const pictures=await board(browser,tiles,dir)
+  if(options.editPlan){
+    const {finishProof}=await import('./proof.js')
+    const edits=runs[0].alternatives.map((_,i)=>runs.map(r=>r.alternatives[i]))
+    pictures.edits=await finishProof(lib,edits,options,0)
+  }
   if(fullDir){
     pictures.fullDir=fullDir
     if(!refs.length&&sources.every(s=>s.views.every(v=>v.fullHeight===v.height&&!v.offset)))pictures.pages=pictures.board

@@ -15,7 +15,7 @@ Look for relationships you can point to. Which edge is shared? How does the pict
 
 ## Make competing layouts real
 
-Work on the hardest populated screen and the opening screen together. Build two short, runnable sketches with final words and real imagery. Change the dominant shape, crop, reading order or relationship between the subject and its information. A different hue or typeface alone is a weak alternative.
+Work on the hardest populated screen and the opening screen together. Build two short, runnable sketches with final words and real imagery. Change the dominant shape, crop, reading order or relationship between the subject and its information. A different hue or typeface alone is a weak alternative. Name the obvious layout for this brief. In one sketch, abandon its strongest assumption. Start from a detail in the work itself, such as a gesture in a photograph, the silhouette of an object, or a rhythm in the names. Try using it to organise the page.
 
     magpie direction print --type "Evening classes" --font assets/display.woff2 --weights 500,800
     magpie direction --type "Evening classes" --font assets/display.woff2 --widths 920,345 --lines 1,2
@@ -23,7 +23,7 @@ Work on the hardest populated screen and the opening screen together. Build two 
 
 Look at the specimen first. Choose the face, wrap and spacing that give the subject character. Test a short and a long name. Use the estimated ink of a saved study or supply your own text box widths. A precise fit still needs a margin.
 
-Open the trace, then the pictures. Cover the logo and squint. Which shape would you remember? Which one lets you do the next thing? Spot a deliberate unoccupied area and the strongest line of alignment. Choose a direction and bring its strongest relationship to every route, including the completion state. Give the phone its own composition.
+Open the trace, then the pictures. Cover the logo and squint. Which shape would you remember? Which one lets you do the next thing? Spot a deliberate unoccupied area and the strongest line of alignment. Choose a direction and bring its strongest relationship to every route, including the completion state. Give the phone its own composition. At actual size, check where the subject almost meets an edge or another shape. Crop with intent or separate them. A few accidental tangencies can undo an excellent drawing.
 
 ## Edit a real screen
 
@@ -37,13 +37,16 @@ Read every label out loud. If the picture, heading or control already says it, t
 ## Follow the whole journey
 
     magpie review :5173 --route / --route /catalog --route /bag --ref print --mobile --trace
-    magpie review :5173 --flow steps.json --widths 390,768 --mobile --crops --track items=.product
+    magpie review :5173 --flow steps.json --mobile --full --crops --track items=.product
+    magpie review :5173 --flow steps.json --mobile --cut ".scenery" --try closer.css --fields board,edits.board
     magpie review :5173 --full --map --bind title=h1 --bind action=.buy --pair title,action
 
 A steps file can contain
 
     [{"route":"/catalog"},{"click":".buy","capture":false},{"route":"/bag","label":"Full"}]
 
+End the flow on a real choice or completed result. Test two changes there in the same visit. Remove the loudest secondary shape, then give more room to the thing the visitor is deciding about. Use your own selectors and a CSS file. Inspect edits.board at both widths. Does the character survive with fewer competing accents? Is there space around a small subject that would be better spent showing its detail? Keep a signature from the opening, let its role change. A memorable scene can step back when someone needs to compare or act.
+
 Open the reduced view, every full route and the populated result. Name the weakest screen. Does the person still know what they chose? Can they compare alternatives, see the price and act without remembering a previous page? Check image details in --crops. Remove accidental repetitions, fix line endings and collisions, and carry the character of the best screen through the weakest. Test keyboard use, errors, intermediate widths, real touch and motion. Re-render after revisions.
 
-Use magpie help review for options and magpie help tour for scripted steps. To judge revisions blind give each reviewer only their folder from magpie match TOUR_A TOUR_B --goal "Complete the order" --panel 3. Add a third tour for separate rankings of craft, restraint and overall quality. Have reviewers save ballot.json in their folders and run magpie decide RUN. Keep dissent and the cost of the change visible.
+Use magpie help review for options and scripted steps. To judge revisions blind give each reviewer only their folder from magpie match TOUR_A TOUR_B --goal "Complete the order" --panel 3. Add a third tour for separate rankings of craft, restraint and overall quality. Have reviewers save ballot.json in their folders and run magpie decide RUN. Keep dissent and the cost of the change visible.

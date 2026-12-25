@@ -109,7 +109,7 @@ test('a single reference works offline, beside a file, or across a local journey
 
 test('mode mistakes and bad inputs fail before the agent runs the wrong experiment',async t=>{
   const {run,visits,url}=await site(t)
-  await assert.rejects(run('review',url,'--route','/','--cut','aside'),/--cut/)
+  await assert.rejects(run('review',url,'--route','/','--cut',' '),/cut selector/)
   await assert.rejects(run('review',url,'--edit','--bind','buy=button'),/--bind/)
   await assert.rejects(run('review',url,url,'--edit'),/one local target/)
   await assert.rejects(run('review','https://example.org','--sheet'),/local HTML/)

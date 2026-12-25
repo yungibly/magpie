@@ -9,7 +9,7 @@ import {localURL,pauseClock} from './prove.js'
 import {extract} from './model/extract.js'
 import {makeProof} from './proof-page.js'
 
-function validate(args,options,sizes) {
+export function planProof(args,options,sizes) {
   const {ref=[],waitMs=0,theme='light',styles=[],scope,cut=[],edit}=options
   if (!args.length && !ref.length) throw Error('Provide local sketches or --ref NAME.')
   if (!['light','dark'].includes(theme) || waitMs>10000) throw Error('Use light or dark and wait up to 10000 ms.')
@@ -55,7 +55,7 @@ async function ready(page) {
 }
 
 async function capture(browser,draft,width,plan,options) {
-  const {target}=draft, {scope,variants,theme,waitMs}=plan
+  const {target}=draft, {variants,theme,waitMs}=plan
   const height=width<=500?844:900
   const page=await browser.newPage({viewport:{width,height},colorScheme:theme,reducedMotion:'reduce',
     deviceScaleFactor:1,serviceWorkers:'block',acceptDownloads:false})
@@ -76,39 +76,45 @@ async function capture(browser,draft,width,plan,options) {
     if (!response?.ok() || new URL(page.url()).origin!==origin) throw Error('Cannot open local target'+(response?' (HTTP '+response.status()+')':'')+'.')
     if (waitMs) await page.waitForTimeout(waitMs)
     if (!await page.evaluate(pageReady,height)) errors.add('Page still changing')
-    if (variants.length) await pauseClock(page)
-    const probe=await page.evaluateHandle(`(${makeProof})(${extract},${JSON.stringify(scope)})`)
-    const cdp=await page.context().newCDPSession(page)
-    const frames=[]
-    for (const item of [draft,...variants]) {
-      const first=item===draft
-      const effect=first?{}:await probe.evaluate((p,v)=>p.prepare(v),item)
-      if(item.kind==='edit'&&!effect.hidden&&!effect.simplified) {
-        // Keep this column aligned if the edit has targets at another width.
-        const [base]=frames, {echoes,...view}=base.view
-        frames.push({...base,...item,view:{...view,...effect,unchanged:true,heightChange:0,gained:0}})
-        continue
-      }
-      const settled=await ready(page)
-      if (new URL(page.url()).origin!==origin) throw Error('The target left the local site.')
-      const {boxes,...view}=await probe.evaluate((p,b)=>p.read(b),first)
-      const {data}=await cdp.send('Page.captureScreenshot',options.png?
-        {format:'png',optimizeForSpeed:true}:{format:'jpeg',quality:94,optimizeForSpeed:true})
-      const warnings=[...errors]
-      if (!settled) warnings.push('Media or fonts still loading')
-      if (view.viewport!==width) warnings.push('Viewport width changed')
-      if (view.broken) warnings.push(view.broken+' unloaded images')
-      if (view.limited) warnings.push('DOM sample truncated')
-      if (view.overflow) warnings.push(view.overflow+'px overflow')
-      if (view.lost) warnings.push(view.lost+' controls left view ('+view.missing.join(', ')+')')
-      frames.push({label:item.label,kind:item.kind,width,height,boxes,image:Buffer.from(data,'base64'),warnings,view:{...view,...effect}})
-    }
-    return frames
+    return await captureProof(page,width,plan,options,draft,errors)
   } catch(error) {
     throw Error(draft.label+' at '+width+'px · '+error.message.split('\n')[0])
   } finally {await page.close().catch(()=>{})}
 }
 
+
+export async function captureProof(page,width,plan,options,draft,errors,keepPosition=false) {
+  const {scope,variants}=plan, height=width<=500?844:900
+  const origin=draft.target.protocol==='file:'?fixtureOrigin:draft.target.origin
+  if (variants.length) await pauseClock(page)
+  const probe=await page.evaluateHandle(`(${makeProof})(${extract},${JSON.stringify(scope)},${keepPosition})`)
+  const cdp=await page.context().newCDPSession(page)
+  const frames=[]
+  for (const item of [draft,...variants]) {
+    const first=item===draft
+    const effect=first?{}:await probe.evaluate((p,v)=>p.prepare(v),item)
+    if(item.kind==='edit'&&!effect.hidden&&!effect.simplified) {
+      // Keep this column aligned if the edit has targets at another width.
+      const [base]=frames, {echoes,...view}=base.view
+      frames.push({...base,...item,view:{...view,...effect,unchanged:true,heightChange:0,gained:0}})
+      continue
+    }
+    const settled=await ready(page)
+    if (new URL(page.url()).origin!==origin) throw Error('The target left the local site.')
+    const {boxes,...view}=await probe.evaluate((p,b)=>p.read(b),first)
+    const {data}=await cdp.send('Page.captureScreenshot',options.png?
+      {format:'png',optimizeForSpeed:true}:{format:'jpeg',quality:94,optimizeForSpeed:true})
+    const warnings=[...errors]
+    if (!settled) warnings.push('Media or fonts still loading')
+    if (view.viewport!==width) warnings.push('Viewport width changed')
+    if (view.broken) warnings.push(view.broken+' unloaded images')
+    if (view.limited) warnings.push('DOM sample truncated')
+    if (view.overflow) warnings.push(view.overflow+'px overflow')
+    if (view.lost) warnings.push(view.lost+' controls left view ('+view.missing.join(', ')+')')
+    frames.push({label:item.label,kind:item.kind,width,height,boxes,image:Buffer.from(data,'base64'),warnings,view:{...view,...effect}})
+  }
+  return frames
+}
 
 export async function reference(lib,name,width) {
   const id=name+':'+width
@@ -150,7 +156,7 @@ export async function traceSheet(rows,dir) {
 
 export async function proof(lib,args,options,connect) {
   const sizes=await commonWidths(lib,options)
-  const plan=validate(args,options,sizes), {ref,drafts}=plan
+  const plan=planProof(args,options,sizes), {ref,drafts}=plan
   const rows=[]
   for(const name of ref) rows.push(await across(sizes,w=>reference(lib,name,w)))
   if(drafts.length) {
@@ -162,9 +168,13 @@ export async function proof(lib,args,options,connect) {
       for(const j of batch[0].keys())rows.push(batch.map(a=>a[j]))
     }
   }
+  return finishProof(lib,rows,options,drafts.length*sizes.length)
+}
+
+export async function finishProof(lib,rows,options,visits) {
   const {id,dir}=await newRun(lib,'p')
   const board=join(dir,'proof.webp'), path=join(dir,'proof.json')
-  const result={format:'magpie/proof@1',id,board,path,visits:drafts.length*sizes.length,rows:[]}
+  const result={format:'magpie/proof@1',id,board,path,visits,rows:[]}
   const empty=rows.findIndex(row=>row[0].kind==='edit'&&row.every(v=>v.view.unchanged))
   if(empty>=0) {
     rows.splice(empty,1)
