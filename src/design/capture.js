@@ -7,31 +7,32 @@ import { guardedContext, publicWeb, webHost } from './public-web.js'
 import { openFile, fixtureOrigin } from './local-file.js'
 import { privateBrowser as launch } from '../core/browser.js'
 
-function normalize({ url, width = 1440, height = 900, full = false, theme = 'light', selector, css, waitMs = 0 }, trusted) {
+function normalize({ url, width = 1440, height = 900, theme = 'light', css, waitMs = 0, stops = [] }) {
   if (typeof url !== 'string' || !url.trim() || url.length > 2048) throw Error('Enter a web address.')
   if (!Number.isInteger(width) || width < 320 || width > 2560 ||
       !Number.isInteger(height) || height < 300 || height > 1800) throw Error('Use a viewport 320–2560 px wide and 300–1800 px high.')
-  if (!['light', 'dark'].includes(theme) || typeof full !== 'boolean') throw Error('Invalid theme or full-page setting.')
+  if (!['light', 'dark'].includes(theme)) throw Error('Invalid theme.')
   if (!Number.isInteger(waitMs) || waitMs < 0 || waitMs > 10000) throw Error('Wait must be an integer from 0 to 10000 ms.')
-  if (selector != null && (typeof selector !== 'string' || selector.length > 512)) throw Error('Use a CSS selector up to 512 characters.')
-  if (css != null && (!trusted || typeof css !== 'string' || css.length > 100000)) throw Error('Custom CSS requires trusted local mode.')
+  if (css != null && (typeof css !== 'string' || css.length > 100000)) throw Error('Custom CSS requires trusted local mode.')
   let raw = url.trim()
-  if (trusted && existsSync(raw)) raw = pathToFileURL(raw).href
-  if (trusted && /^:\d+/.test(raw)) raw = 'localhost' + raw
-  if (trusted && /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])([:/]|$)/i.test(raw)) raw = 'http://' + raw
+  if (existsSync(raw)) raw = pathToFileURL(raw).href
+  if (/^:\d+/.test(raw)) raw = 'localhost' + raw
+  if (/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])([:/]|$)/i.test(raw)) raw = 'http://' + raw
   if (!/^[a-z][a-z\d+.-]*:/i.test(raw)) raw = 'https://' + raw
   let target
   try { target = new URL(raw) } catch { throw Error('Enter a valid web address.') }
   if (target.username || target.password) throw Error('Remove credentials from the address.')
-  if (!trusted) webHost(target)
-  else if (!['https:', 'http:', 'file:'].includes(target.protocol)) throw Error('Use an HTTP, HTTPS or file address.')
-  return { url: target.href, width, height, full, theme, waitMs, selector: selector?.trim() || undefined, css: css || undefined }
+  if (!['https:', 'http:', 'file:'].includes(target.protocol)) throw Error('Use an HTTP, HTTPS or file address.')
+  const guarded = target.protocol !== 'file:' && !/^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i.test(target.hostname)
+  if (guarded) webHost(target)
+  if (guarded && css) throw Error('Custom CSS requires a local page.')
+  return { url: target.href, guarded, width, height, theme, waitMs, stops, css }
 }
 
 // Run in the page. Give short transitions a chance to finish. A live ticker
 // or an endlessly animated canvas must never monopolize a capture slot.
-async function ready(maxHeight) {
-  scrollTo({ top: 0, left: 0, behavior: 'instant' })
+async function ready(maxHeight,keepPosition=false) {
+  if (!keepPosition) scrollTo({ top: 0, left: 0, behavior: 'instant' })
   const inView = img => {
     const r = img.getBoundingClientRect()
     const visible = r.bottom > 0 && r.top < maxHeight && r.right > 0 && r.left < innerWidth
@@ -95,18 +96,37 @@ async function measure(cdp, options, focused = false) {
   const { executionContextId } = await cdp.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id })
   const expression = `(async () => {
     const options = ${JSON.stringify(options)}
-    const settle = () => (${ready})(options.maxHeight)
+    const settle = () => (${ready})(options.maxHeight,!!options.stop)
     const elements = options.saveFrame ? new Map() : null
     if (elements) options.onBox = (node, id) => elements.set(id, node)
     const take = () => (${extract})(options)
     const state = ${screenState}
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+    if(options.stop){
+      const y = Math.round((document.scrollingElement.scrollHeight-innerHeight)*options.stop/100)
+      scrollTo({top:y,behavior:'instant'})
+      await sleep(350)
+      const settled=await settle()
+      const offset=scrollY
+      options.minY=offset
+      options.maxHeight=innerHeight+offset
+      const sample=take()
+      for(const b of sample.boxes){
+        b.y-=offset
+        const r=elements.get(b.id).getBoundingClientRect()
+        b.frameRect=[r.x,r.y,r.width,r.height]
+      }
+      if(!settled)sample.warnings.push('The page was still changing at this stop.')
+      if(y<4)sample.warnings.push('No meaningful document scroll range. Try sequence for an inner scroller or virtual scene.')
+      else if(Math.abs(offset-y)>24)sample.warnings.push('The page settled away from the requested position.')
+      return {...sample,height:innerHeight,offset,requestedY:y,stop:options.stop}
+    }
     let settled = await settle()
     if (${focused} && !document.scripts.length) {
       if (options.waitMs) await sleep(options.waitMs)
       return {boxes: [], warnings: settled ? [] : ['Some content was still loading or moving.']}
     }
-    let sample = options.selector ? null : take()
+    let sample = take()
     let why = state(sample)
     const retry = why && document.scripts.length > 0
     if (retry) {
@@ -114,7 +134,7 @@ async function measure(cdp, options, focused = false) {
       while (why && performance.now() < end) {
         await sleep(180)
         if (why === 'loader' && state(null)) continue
-        sample = options.selector ? null : take()
+        sample = take()
         why = state(sample)
       }
       // Intro transitions and the first batch of gallery images may follow.
@@ -132,15 +152,18 @@ async function measure(cdp, options, focused = false) {
       const revealing = s => s.boxes.some(b=>b.style.chars>=3 && b.style.size>=30 &&
         b.h < .7*b.style.size && b.y+b.h<options.maxHeight-1)
       const end = performance.now()+1700
+      let moved=false
       while(revealing(sample) && performance.now()<end) {
         const before = sample
         await sleep(140)
         sample = take()
         if (sample.boxes.length===before.boxes.length && sample.boxes.every((b,i)=>
           Math.abs(b.h-before.boxes[i].h)<.5 && Math.abs(b.y-before.boxes[i].y)<.5)) break
+        moved=true
       }
+      if(moved){await sleep(380);sample=take()}
     }
-    why = state(options.selector ? null : sample)
+    why = state(sample)
     if (why === 'loader') sample.warnings.push('A loading screen was active during measurement. Check the screenshot for unfinished content.')
     if (why === 'intro') sample.warnings.push('No visible text yet on a long page. Check for an intro or retry with --wait.')
     if (why === 'empty') sample.warnings.push('Very little content was visible. This capture may be blank.')
@@ -172,21 +195,15 @@ async function measure(cdp, options, focused = false) {
   return result.value
 }
 
-async function visit(browser, req, trusted, observe, focused) {
-  const { url, width, height, full, theme, selector, css, waitMs } = req
+async function visit(browser, req, observe, focused) {
+  const { url, width, height, theme, css, waitMs, guarded, stops } = req
   const target = new URL(url), viewport = { width, height }
-  // Only an explicitly trusted local invocation can open private resources.
-  // Public pages get identical relay and TLS behavior in both capture modes.
-  let guarded = true
-  if (trusted) {
-    try { webHost(target) } catch { guarded = false }
-  }
   const context = await browser.newContext({
     viewport, colorScheme: theme, deviceScaleFactor: 1, acceptDownloads: false,
     ...(guarded ? guardedContext : {}),
   })
   const stop = new AbortController()
-  const timeout = setTimeout(() => { stop.abort(); context.close().catch(() => {}) }, 27000 + waitMs + (observe ? 10000 : 0))
+  const timeout = setTimeout(() => { stop.abort(); context.close().catch(() => {}) }, 33000 + 2500 * stops.length + waitMs + (observe ? 10000 : 0))
   let status = 0
   try {
     const page = await context.newPage()
@@ -197,7 +214,7 @@ async function visit(browser, req, trusted, observe, focused) {
     context.on('page', tab => { if (tab !== page) tab.close().catch(() => {}) })
     const cdp = await context.newCDPSession(page)
     if (guarded) await publicWeb(cdp, target, stop.signal)
-    const local = trusted && target.protocol === 'file:'
+    const local = target.protocol === 'file:'
     const options = { waitUntil: 'domcontentloaded', timeout: 15000 }
     const response = local ? await openFile(page, url, options) : await page.goto(url, options)
     if (response && response.status() >= 400) throw Error('The site returned HTTP ' + response.status() + '.')
@@ -205,41 +222,49 @@ async function visit(browser, req, trusted, observe, focused) {
       throw Error('This site requires verification. Try another reference.')
     }
     if (css) await page.addStyleTag({ content: css })
-    const maxHeight = full ? Math.min(12000, Math.floor(12_000_000 / width)) : height
-    const opts = { maxHeight, maxWidth: width, selector, waitMs, saveFrame: !observe }
+    const opts = { maxHeight:height, maxWidth:width, waitMs, saveFrame:!observe }
     let sample = await measure(cdp, opts, focused)
     // An opaque compositor layer can cover a fully populated DOM. For
     // scripted reference studies only, check the actual rendered frame.
+    const shoot = async () => Buffer.from((await cdp.send('Page.captureScreenshot',
+      {format:'webp',quality:86,optimizeForSpeed:true})).data,'base64')
     let viewportImage
-    if (!observe && !full && await page.evaluate(()=>document.scripts.length>0)) {
-      const shoot = async () => Buffer.from((await cdp.send('Page.captureScreenshot',
-        {format:'webp',quality:86,optimizeForSpeed:true})).data,'base64')
+    if (!observe && await page.evaluate(()=>document.scripts.length>0)) {
       viewportImage = await shoot()
       if (await nearlyFlat(viewportImage)) {
-        const end = performance.now()+6000
+        // Sparse text on paper is legitimate. Give timed actions a chance
+        // without imposing the full animation budget on a small local app.
+        const sparse = sample.boxes.some(b=>b.style.chars>2) && !sample.boxes.some(b=>
+          ['video','canvas','image'].includes(b.role) && b.w*b.h>width*height*.08)
+        const end = performance.now()+(sparse?400:6000)
         do {
           await new Promise(done=>setTimeout(done,400))
           viewportImage = await shoot()
         } while (await nearlyFlat(viewportImage) && performance.now()<end)
-        sample = await measure(cdp, {...opts,waitMs:650}, focused)
+        sample = await measure(cdp, {...opts,waitMs:sparse?300:900}, focused)
         viewportImage = await shoot()
-        if(await nearlyFlat(viewportImage))
+        if(!sparse && await nearlyFlat(viewportImage))
           sample.warnings.push('Almost uniform image after waiting. Check for an intro, blank canvas or blocked media.')
       }
     }
-    if (local) {
-      sample.url = url
-      for (const box of sample.boxes) if (box.href?.startsWith(fixtureOrigin + '/')) delete box.href
-    }
-    if (full && sample.pageHeight > maxHeight) sample.warnings.push('Capture stopped at ' + maxHeight + ' px.')
     if (observe) return await observe({ page, cdp, viewport, sample })
-    const { data } = viewportImage ? {} : await cdp.send('Page.captureScreenshot', {
-      format: 'webp', quality: 86, optimizeForSpeed: true,
-      ...(sample.height > height ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width, height: sample.height, scale: 1 } } : {}),
-    })
-    const image = viewportImage || Buffer.from(data, 'base64')
-    const id = createHash('sha256').update(JSON.stringify(req)).update(image).digest('hex').slice(0, 20)
-    return { ...sample, id, viewport, theme, full, selector, waitMs, image, mime: 'image/webp' }
+    function snapshot(frame,image) {
+      if(local){
+        frame.url=url
+        for(const box of frame.boxes)if(box.href?.startsWith(fixtureOrigin+'/'))delete box.href
+      }
+      const id=createHash('sha256').update(JSON.stringify(req)).update(image).digest('hex').slice(0,20)
+      return {...frame,id,viewport,theme,waitMs,image,mime:'image/webp'}
+    }
+    const top=snapshot(sample,viewportImage || await shoot())
+    if(stops.length){
+      top.sections=[]
+      for(const stop of stops){
+        const next=await measure(cdp,{...opts,stop,waitMs:0})
+        top.sections.push(snapshot(next,await shoot()))
+      }
+    }
+    return top
   } catch (error) {
     if (status >= 400) throw Error('The site returned HTTP ' + status + '.')
     if (stop.signal.aborted || error.name === 'TimeoutError') throw Error('The site took too long to respond.')
@@ -255,14 +280,12 @@ async function visit(browser, req, trusted, observe, focused) {
 // Trusted, local command entry point for observations on one settled page.
 // Public URLs retain all of the capture relay's restrictions.
 export async function observePage(input, observe, {browser: shared, focused = false} = {}) {
-  const req = normalize(input, true)
-  const target = new URL(req.url)
-  if (target.protocol !== 'file:' && !/^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i.test(target.hostname)) webHost(target)
+  const req = normalize(input)
   // Optional observers can share one process across independent fresh visits.
   // Every visit still creates and closes its own signed-out context.
-  if (shared) return visit(shared, req, true, observe, focused)
+  if (shared) return visit(shared, req, observe, focused)
   const browser = await launch()
-  try { return await visit(browser, req, true, observe, focused) }
+  try { return await visit(browser, req, observe, focused) }
   finally { await browser.close() }
 }
 

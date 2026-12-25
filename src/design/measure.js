@@ -103,12 +103,37 @@ function instrument({scope,selectors,cases,apply,collect,viewport}) {
     return Array.from(range.getClientRects()).some(r=>
       Math.min(r.right,right)-Math.max(r.left,left)>=1&&Math.min(r.bottom,bottom)-Math.max(r.top,top)>=1)
   }
+  // A control can keep its text and layout box under an overlay. Check the
+  // center and four inset points without clicking or changing focus.
+  function reachable(control,x,y,w,h) {
+    const left=Math.max(x,0),top=Math.max(y,0)
+    const width=Math.min(x+w,innerWidth)-left,height=Math.min(y+h,innerHeight)-top
+    return [[.5,.5],[.2,.2],[.8,.2],[.2,.8],[.8,.8]].some(([u,v])=>
+      control.contains(document.elementFromPoint(left+width*u,top+height*v)))
+  }
+  function measurePin(el) {
+    const style=getComputedStyle(el)
+    const group=style.display==='contents'
+    const {left,top,width:w,height:h,count}=group?contentsRect(el):el.getBoundingClientRect()
+    const hidden=!w||!h||!group&&!el.checkVisibility(visibility)
+    const state=hidden?'hidden':top>=innerHeight?'below':top+h<=0?'above':
+      left>=innerWidth||left+w<=0?'unmeasured':
+      left<-.5||top<-.5||left+w>innerWidth+.5||top+h>innerHeight+.5?'partial':'in frame'
+    const p={state,rect:[left,top,w,h].map(Math.round),size:parseFloat(style.fontSize),...(group&&{fragments:count})}
+    if(state==='in frame'||state==='partial') {
+      const control=el.closest('button,a[href],input,select,textarea,summary,label,[onclick],[tabindex],'+
+        '[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="radio"],[role="switch"]')
+      if(control) p.reachable=reachable(control,left,top,w,h)
+    }
+    return p
+  }
   function measure(css) {
     const probe=apply(css,true)
     const clipping=new Map(),risks=new Set()
     probe.visible=texts.filter(n=>visible(n,clipping,risks)).map(identity)
     // Do not export any stylesheet text or mask URLs from the local page.
     probe.clipping=[...risks].map(token=>maskId(token))
+    if(viewport) probe.pins=Object.fromEntries(roles.map(([name,el])=>[name,measurePin(el)]))
     return probe
   }
   const masks=new Map()
@@ -147,15 +172,11 @@ function instrument({scope,selectors,cases,apply,collect,viewport}) {
       if(viewport){
         base.offset=scrollY
         base.pageHeight=document.documentElement.scrollHeight
-        base.pins=Object.fromEntries(roles.map(([name,el])=>{
-          const style=getComputedStyle(el)
-          const group=style.display==='contents'
-          const {left,top,width:w,height:h,count}=group?contentsRect(el):el.getBoundingClientRect()
-          const hidden=!w||!h||!group&&!el.checkVisibility(visibility)
-          const state=hidden?'hidden':top>=innerHeight?'below':top+h<=0?'above':!group&&lost.includes(name)?'unmeasured':
-            left<-.5||top<-.5||left+w>innerWidth+.5||top+h>innerHeight+.5?'partial':'in frame'
-          return [name,{id:bindings[name]||null,state,rect:[left,top,w,h].map(Math.round),size:parseFloat(style.fontSize),...(group&&{fragments:count})}]
-        }))
+        base.pins=primary.pins
+        for(const [name,p] of Object.entries(base.pins)){
+          p.id=bindings[name]||null
+          if(!p.fragments&&lost.includes(name)&&['partial','in frame'].includes(p.state))p.state='unmeasured'
+        }
       }
       return {...base,sample:{boxes,width,height:viewport?innerHeight:height,warnings},bindings,nodes}
     }catch(e){return {...base,error:e.message}}
@@ -164,7 +185,10 @@ function instrument({scope,selectors,cases,apply,collect,viewport}) {
 
 export async function instrumentJob(job,{scope,bindings,cases,viewport=false}) {
   const collect=await job.page.evaluateHandle('('+extract+')')
-  const measure=await job.page.evaluateHandle(instrument,{scope,selectors:bindings,cases,apply:job.run,collect,viewport})
+  const measure=await job.page.evaluateHandle(instrument,{scope,selectors:bindings,cases,apply:job.run,collect,viewport}).catch(e=>{
+    const message=e.message.split('\n')[0].replace(/^page\.evaluateHandle: (Error: )?/,'')
+    throw Error(job.width+'px · '+message+(message.includes('matched 0 elements')?' If content appears late, retry with --wait MS.':''))
+  })
   return async css=>{
     const result=await measure.evaluate((fn,text)=>fn(text),css)
     return result
@@ -178,6 +202,16 @@ export function guard({name,probe},baseline) {
   const seen=new Set(probe.visible)
   const missing=before.visible.filter(id=>!seen.has(id))
   if(missing.length) regressions.push({kind:'text-disappeared',nodes:missing})
+  // Compare each stress case to its own baseline, including unseen widths.
+  for(const [el,pin] of Object.entries(probe.pins||{})){
+    const previous=before.pins[el],from=previous.state,to=pin.state
+    if(from!=='hidden'&&to==='hidden') regressions.push({kind:'target-hidden',el})
+    else if((from==='in frame'||from==='partial')&&['above','below','unmeasured'].includes(to)){
+      const kind=to==='unmeasured'?'target-unmeasured':'target-out-of-frame'
+      regressions.push({kind,el,from,to})
+    }else if(previous.reachable&&pin.reachable===false) regressions.push({kind:'target-blocked',el})
+    else if(from==='in frame'&&to==='partial') regressions.push({kind:'target-partial',el,from,to})
+  }
   if(probe.clipping.some(id=>!before.clipping.includes(id))) regressions.push({kind:'text-clip-unverified'})
   if(before.focus?.foreground&&!probe.focus?.foreground) regressions.push({kind:'focus-unmeasurable'})
   if((probe.ellipsis||0)>(before.ellipsis||0)) regressions.push({kind:'additional-ellipsis'})

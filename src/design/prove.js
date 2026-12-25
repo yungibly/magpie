@@ -64,9 +64,15 @@ function probe(inspect) {
       omitted: Math.max(0, targets.length - 300)
     } }
   }
-  return (css, details) => {
-    trial.replaceSync(css)
-    if (css.trim() && !trial.cssRules.length) throw Error('The trial had no valid CSS rules.')
+  let applied = ''
+  return (css, measure) => {
+    if (css !== applied) {
+      trial.replaceSync(css)
+      if (css.trim() && !trial.cssRules.length) throw Error('The trial had no valid CSS rules.')
+      applied = css
+    }
+    // Preparation only starts asset loads. Inspect once the layout has settled.
+    if (!measure) return
     const { findings, page, ellipsis } = inspect()
     const occurrences = new Map()
     const clean = findings.map(({ kind, el, text, at, px, left, lost, of, ratio, by, over, overText }) => {
@@ -82,11 +88,11 @@ function probe(inspect) {
         if (v !== undefined) item[k] = typeof v === 'string' ? v.slice(0, 100) : v
       return item
     })
-    return { findings: clean, page, ellipsis, ...(details && reading()) }
+    return { findings: clean, page, ellipsis, ...reading() }
   }
 }
 
-export async function setup(browser, url, width, scope, theme) {
+export async function setup(browser, url, width, scope, theme, waitMs = 0) {
   const height = width <= 500 ? 844 : 900
   const page = await browser.newPage({ viewport: { width, height }, acceptDownloads: false, deviceScaleFactor: 1, colorScheme: theme })
   try {
@@ -117,6 +123,7 @@ export async function setup(browser, url, width, scope, theme) {
       !document.fonts.size && document.fonts.status === 'loaded' &&
       !document.getAnimations().length && !performance.getEntriesByType('resource').length)
   }
+  if (waitMs) await page.waitForTimeout(waitMs)
   const ready = await staticFile() || await page.evaluate(pageReady, height)
   await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100))
   let matches

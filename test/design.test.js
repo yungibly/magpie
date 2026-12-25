@@ -28,7 +28,12 @@ document.querySelector('button').onclick=()=>{localStorage.setItem('reserved','1
 async function setup(t) {
   const {store,close}=await workbench()
   const server=createServer((req,res)=>{
-    res.writeHead(200,{'content-type':'text/html; charset=utf-8'})
+    res.writeHead(req.url==='/gone'?404:200,{'content-type':'text/html; charset=utf-8'})
+    if(req.url==='/story')return res.end(html+`<div style="height:1600px"></div>
+      <h2 style="font-size:94px">Finish</h2>
+      <a href="/gone">Broken link</a>
+      <button id="last" onclick="setTimeout(()=>localStorage.setItem('reserved','1'),100)">Save</button>
+    `)
     if(req.url==='/intro')return res.end(html+'<aside style="position:fixed;inset:0;background:black"></aside><script>setTimeout(()=>document.querySelector("aside").remove(),950)</script>')
     res.end(html)
   })
@@ -117,4 +122,55 @@ test('a multi-route tour shares state within each width, never between widths or
   assert.equal(outcome.preferred,null)
   writeFileSync(join(match.packets[0],'A','390-1.png'),'changed')
   await assert.rejects(run('decide',match.id,'--votes',votes),/changed/)
+})
+
+test('named chapters, cache invalidation, hover position, asynchronous writes and errors between steps',async t=>{
+  const {url,run,file}=await setup(t)
+  const study=await run('reference',url+'/story','--as','story','--widths','640','--stops','50,100','--board')
+  assert.ok(existsSync(study.board))
+  assert.equal(study.sources.length,3)
+  const end=study.sources[2].views[0]
+  assert.equal(end.type.px,94)
+  assert.ok(end.offset>1000)
+  assert.equal(end.offset,end.requestedY)
+  const cut=await run('direction','--take','palette=story@100','--crop','story@100=25,10,50,50')
+  assert.deepEqual(cut.sources[0].views[0].patch,[160,90,320,450])
+  assert.ok(existsSync(cut.sources[0].views[0].image))
+  await assert.rejects(run('direction','story','--crop','story=25,10,91,80'),/percentages/)
+  const paint=()=>run('direction','--take','palette=story@100')
+  assert.deepEqual((await paint()).sources[0].views[0].palette,end.palette)
+  writeFileSync(end.image,await sharp({create:{width:640,height:900,channels:3,background:'#900'}}).webp().toBuffer())
+  assert.equal((await paint()).sources[0].views[0].palette[0].percent,100)
+  await assert.rejects(run('direction','story@0'),/name/)
+  await assert.rejects(run('reference',url,'--as','bad','--stops','90,30'),/percentages/)
+  const flow=file('story.json',[{route:'/story',capture:false},{hover:'#last'},{click:'#last',capture:false},{route:'/'}])
+  const journey=await run('tour',url,'--flow',flow,'--wait','250','--widths','640')
+  assert.ok(journey.sources[0].views[0].offset>1000)
+  assert.equal(journey.sources[1].views[0].title,'Reserved')
+  const broken=file('bad.json',[{route:'/story',capture:false},{click:'a'}])
+  await assert.rejects(run('tour',url,'--widths','640','--flow',broken),/404/)
+})
+
+test('a second direction travels through the whole tour and live sampling catches transient overflow',async t=>{
+  const {url,run,file}=await setup(t)
+  const override=file('variant.css',`
+    .letter{font-size:36px}
+    @media (max-width:500px){.letter{font-size:84px}}
+    @media (prefers-reduced-motion:no-preference){
+      body::before{content:"";display:block;height:2px;width:100%;animation:wide .5s infinite alternate}
+      @keyframes wide{to{width:calc(100% + 40px)}}
+    }`)
+  await run('reference',url,'--as','art','--widths','640,390')
+  const t2=await run('tour',url,'--route','/','--route','/details','--widths','640,390','--live','720','--css',override)
+  for(const s of t2.sources){
+    assert.deepEqual(s.views.map(v=>v.type.px),[36,84])
+    assert.ok(s.views.every(v=>v.motion.peak>=10&&v.warnings.some(w=>w.includes('peak overflow'))))
+  }
+  const aim=await run('direction','--take','type=art','--against',t2.id+':2','--board')
+  assert.ok(aim.comparisons.some(c=>c.opposed))
+  assert.ok(existsSync(aim.board))
+  const phone=await run('tour',url,'--mobile','--widths','390')
+  assert.equal(phone.sources[0].views[0].phone,true)
+  assert.ok(phone.sources[0].views[0].warnings.some(w=>w.includes('viewport meta')))
+  await assert.rejects(run('review','--ref','art','--wait','1'),/saved frame/)
 })

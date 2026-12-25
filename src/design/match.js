@@ -78,7 +78,8 @@ export async function match(lib,[one,two],{goal,panel=1}) {
     }
     for(const [width,names] of filesByWidth) {
       const tiles=names.flatMap(file=>order.map((side,k)=>({buf:cache.get(file)[side],label:'AB'[k]+'   '+parseName(file)[2]})))
-      const board=await sheet(tiles,{cols:2,width:Math.min(width,740)*2+36,maxCell:950,bg:'#777'})
+      const maxCell=Math.min(950,Math.floor(16000/names.length)-40)
+      const board=await sheet(tiles,{cols:2,width:Math.min(width,740)*2+36,maxCell,bg:'#777'})
       await write(width+'.webp',await sharp(board).webp({quality:91}).toBuffer())
     }
     const sample=cache.get(files[randomInt(files.length)])[randomInt(2)]

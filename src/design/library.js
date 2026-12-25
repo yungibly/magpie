@@ -1,6 +1,7 @@
 import {join} from 'node:path'
 import {readFile, lstat, mkdtemp, mkdir, rename, writeFile, rm} from 'node:fs/promises'
 export const safeId=s=>typeof s==='string'&&/^[\w][\w-]{0,63}$/.test(s)
+export const studyId=s=>typeof s==='string'&&/^[\w][\w-]{0,63}(?:@(?:[1-9]\d?|100))?$/.test(s)
 export function parseWidths(value) {
   const widths = String(value ?? '1440,390').split(',').map(Number)
   if (widths.length>6 || new Set(widths).size!==widths.length || widths.some(n=>!Number.isInteger(n)||n<320||n>2560)) throw Error('Choose one to six distinct widths from 320 to 2560 px.')
@@ -28,19 +29,21 @@ export async function workspace(store) {
   const root = await directory(join(store.dir('refs'), '.design'))
   const sources = await directory(join(root, 'sources'))
   async function get(name) {
-    const match = /^([\w][\w-]{0,63})(?::(\d{3,4}))?$/.exec(name)
-    if (!match) throw Error('Use a reference name or name:width.')
+    const match = /^([^:]+)(?::(\d{3,4}))?$/.exec(name)
+    if (!match || !studyId(match[1])) throw Error('Use a reference name or name:width.')
     const [,id,width] = match
-    const dir = join(sources,id)
+    const [base,stop]=id.split('@')
+    const dir = join(sources,base)
+    const prefix=stop?'stop-'+stop+'-':''
     if (!await lstat(dir).then(s=>s.isDirectory(),()=>false))
       throw Error('No study named '+id+'. Use magpie reference URL --as '+id+'.')
-    const file = join(dir, width ? width+'.json' : 'sample.json')
+    const file = join(dir, prefix+(width ? width+'.json' : 'sample.json'))
     const info = await lstat(file).catch(()=>null)
     if (!info?.isFile() || info.size>16000000) throw Error('Missing or oversized reference frame '+name+'.')
     const sample = JSON.parse(await readFile(file,'utf8'))
     if (!Number.isInteger(sample.width) || (width && sample.width!==Number(width)) || !Array.isArray(sample.boxes))
       throw Error('Invalid frame '+name+'.')
-    return { ...sample, imagePath:join(dir,sample.width+'.webp') }
+    return { ...sample, imagePath:join(dir,prefix+sample.width+'.webp') }
   }
   async function put(id, frames) {
     if (!safeId(id)) throw Error('Give the study a short name.')
@@ -48,13 +51,19 @@ export async function workspace(store) {
     const dir = await mkdtemp(join(sources,'.capture-'))
     try {
       const save = (name,data) => writeFile(join(dir,name),data,{mode:0o600,flag:'wx'})
-      const samples=[]
-      for (const {image,...sample} of frames) {
-        await save(sample.width+'.webp',image)
-        await save(sample.width+'.json',JSON.stringify(sample))
-        samples.push(sample)
+      const stops=frames[0].sections?.map(s=>s.stop)||[]
+      for(const [i,stop] of [0,...stops].entries()){
+        const prefix=stop?'stop-'+stop+'-':''
+        const samples=[]
+        for (const frame of frames) {
+          const {image,sections,...sample}=stop?frame.sections[i-1]:frame
+          await save(prefix+sample.width+'.webp',image)
+          await save(prefix+sample.width+'.json',JSON.stringify(sample))
+          samples.push(sample)
+        }
+        await save(prefix+'sample.json',JSON.stringify({...samples[0],stops:stop?[]:stops,
+          responsive:samples.slice(1).map(({width})=>({width}))}))
       }
-      await save('sample.json',JSON.stringify({...samples[0],responsive:samples.slice(1).map(({width})=>({width}))}))
       await rename(dir,target)
     } catch(e) {
       await rm(dir,{recursive:true,force:true})

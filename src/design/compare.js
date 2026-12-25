@@ -1,9 +1,11 @@
 import {randomInt,createHash} from 'node:crypto'
 import {join} from 'node:path'
-import {lstat} from 'node:fs/promises'
+import {lstat,readFile} from 'node:fs/promises'
 import {safeId} from './library.js'
 import {save,persist,folder,newRun,validate,board,captureWidth,across,readRecord,drift} from './frames.js'
 import {reveal} from './model/ballot.js'
+
+const digest=data=>createHash('sha256').update(data).digest('hex')
 
 function shuffle(items) {
   const ordered=[...items]
@@ -38,7 +40,7 @@ export async function compare(lib,options,{browser}) {
       const {warnings,checks:probes,image,pins,height}=await read(css,shown)
       const problems=probes.flatMap(c=>c.regressions.map(f=>({case:c.name,...f})))
       checks.push({width,name,warnings,problems,pins,probes})
-      if(shown) frames.push({width,height,image,name,hash:createHash('sha256').update(image).digest('hex')})
+      if(shown) frames.push({width,height,image,name,hash:digest(image)})
     }
     if(shown){
       // Detect baseline drift despite a paused clock, e.g. asynchronous
@@ -64,11 +66,13 @@ export async function compare(lib,options,{browser}) {
     tiles.push(items)
   }
   const paths=await board(browser,tiles,blind)
-  const task=join(blind,'task.txt')
-  await save(task,handoff(goal,rounds))
+  const task=join(blind,'task.txt'),instructions=handoff(goal,rounds)
+  await save(task,instructions)
+  const fingerprint={'task.txt':digest(instructions),'board.webp':digest(await readFile(paths.board)),
+    'glance.webp':digest(await readFile(paths.glance))}
   const checks=rows.flatMap(r=>r.checks)
-  const css=Object.fromEntries(candidates.map(c=>[c.name,createHash('sha256').update(c.css).digest('hex')]))
-  await persist(join(dir,'record.json'),{format:'magpie/compare@1',id,goal,rounds,checks,css})
+  const css=Object.fromEntries(candidates.map(c=>[c.name,digest(c.css)]))
+  await persist(join(dir,'record.json'),{format:'magpie/compare@1',id,goal,rounds,checks,css,fingerprint})
   // No answer key, source paths, CSS or per-candidate hints on stdout,
   // even with --raw. For independent reviews send only the blind directory.
   const screens=rounds.map(r=>({width:r.width,images:Object.fromEntries(r.frames.map(f=>[f.letter,join(blind,f.filename)]))}))
@@ -90,12 +94,31 @@ export async function recall(lib,name) {
   if(data?.format!=='magpie/lesson@1'||data.topic!==name) throw Error('Expected a saved project lesson.')
   return data
 }
+
+// Validate the material the reviewer saw before revealing a key or saving
+// a lesson. Older runs recorded only the hashes of the individual frames.
+async function verifyBlind(dir,record) {
+  const blind=join(dir,'blind')
+  const changed=Error('The blind comparison changed or is missing. Run magpie compare again.')
+  if(!await lstat(blind).then(s=>s.isDirectory(),()=>false)) throw changed
+  async function check(file,hash) {
+    const path=join(blind,file)
+    const info=await lstat(path).catch(()=>null)
+    if(!info?.isFile()||info.size>32000000||digest(await readFile(path))!==hash) throw changed
+  }
+  if(record.fingerprint) for(const file of ['task.txt','board.webp','glance.webp']) await check(file,record.fingerprint[file])
+  for(const {width,frames} of record.rounds) for(const {filename,letter,hash} of frames) {
+    if(!/^\d{3,4}-[A-D]\.png$/.test(filename)||filename!==width+'-'+letter+'.png') throw changed
+    await check(filename,hash)
+  }
+}
 export async function decide(lib,id,votes,remember) {
   if(!/^c-[a-zA-Z0-9]{6}$/.test(id||'')) throw Error('Choose the run ID returned by magpie compare.')
   const dir=join(lib.root,'reviews',id)
   for(const path of [join(lib.root,'reviews'),dir]) if(!(await lstat(path)).isDirectory()) throw Error('Missing comparison folder.')
   const record=await readRecord(join(dir,'record.json'),32000000)
   if(record.format!=='magpie/compare@1'||record.id!==id) throw Error('Expected a comparison.')
+  await verifyBlind(dir,record)
   const d=reveal(record,votes)
   d.record=join(dir,'record.json')
   d.path=join(dir,'decision-'+randomInt(1e9)+'.json')

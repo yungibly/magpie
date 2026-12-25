@@ -1,8 +1,8 @@
 import {join} from 'node:path'
 import {createHash} from 'node:crypto'
 import {readdir, lstat} from 'node:fs/promises'
-import {parseWidths,safeId,screenshot} from './library.js'
-import {across,folder,readRecord,persist} from './frames.js'
+import {parseWidths,safeId,studyId,screenshot} from './library.js'
+import {across,folder,readRecord,persist,newRun,save} from './frames.js'
 
 const facets=['type','layout','media','palette']
 const time = value => {
@@ -39,16 +39,20 @@ export async function reference(lib,ctx,connect) {
   }
   if(f.as===undefined){
     if(/[./:]/.test(url))throw Error('Use magpie reference URL --as NAME.')
-    return direction(lib,ctx)
+    const study=await lib.get(url)
+    return direction(lib,{...ctx,args:[url,...(study.stops||[]).map(s=>url+'@'+s)]})
   }
   if(!safeId(f.as))throw Error('Use --as with 1–64 letters, digits, underscores or dashes.')
   if(await lstat(join(lib.sources,f.as)).catch(()=>null))throw Error('This reference exists. Choose a new name.')
   const widths=parseWidths(f.widths),waitMs=time(f.wait)
+  const stops=f.stops===undefined?[]:f.stops.split(',').map(Number)
+  if(stops.length>4||stops.some((n,i)=>!Number.isInteger(n)||n<1||n>100||i&&n<=stops[i-1])||widths.length*(stops.length+1)>16)
+    throw Error('Use up to four increasing scroll percentages between 1 and 100, up to 16 frames overall.')
   const {observePage}=await import('./capture.js')
   const shared=await connect()
-  const samples=await across(widths,width=>observePage({url,width,height:heightAt(width),theme:f.theme,waitMs},null,shared),2)
+  const samples=await across(widths,width=>observePage({url,width,height:heightAt(width),theme:f.theme,waitMs,stops},null,shared),2)
   await lib.put(f.as,samples)
-  return direction(lib,{args:[f.as],flags:f})
+  return direction(lib,{args:[f.as,...stops.map(s=>f.as+'@'+s)],flags:f})
 }
 
 export async function direction(lib,{args,flags:f}) {
@@ -56,24 +60,38 @@ export async function direction(lib,{args,flags:f}) {
   for(const id of args) choices.set(id,facets)
   for(const pair of f.take||[]) {
     const [key,id,...extra]=pair.split('=')
-    if(!facets.includes(key)||!safeId(id)||extra.length)throw Error('Use --take '+facets.join('|')+'=NAME.')
+    if(!facets.includes(key)||!studyId(id)||extra.length)throw Error('Use --take '+facets.join('|')+'=NAME.')
     choices.set(id,[...new Set([...(choices.get(id)||[]),key])])
   }
   if(!choices.size||choices.size>8)throw Error('Choose 1–8 references. Run magpie reference to list studies.')
+  if(f.crop&&f.against)throw Error('Compare whole frames with --against, or omit it to inspect a cropped region.')
+  const cutting=f.crop?await import('./region.js'):null
+  const regions=cutting?.crops(f.crop,choices)
+  const output=(regions||f.board)?await newRun(lib,'d'):null
   const sources=[]
   for(const [id,take] of choices) {
-    if(!safeId(id))throw Error('Expected a saved reference name.')
+    if(!studyId(id))throw Error('Expected a saved reference name.')
     const main=await lib.get(id)
     const widths=parseWidths(f.widths??[main.width,...(main.responsive||[]).map(r=>r.width)].join(','))
     const views=await across(widths,async w=>{
       const ref=id+':'+w
       const sample=await lib.get(ref)
-      const frame=await measured(lib,sample,ref)
-      return {width:w,height:frame.height,image:sample.imagePath,...Object.fromEntries(take.map(k=>[k,frame[k]])),warnings:useful(sample.warnings||[])}
+      const piece=regions?.has(id)?await cutting.region(lib,sample,ref,regions.get(id),output.dir):null
+      const frame=piece?.frame||await measured(lib,sample,ref)
+      return {width:w,height:sample.height,image:piece?.image||sample.imagePath,patch:piece?.patch,offset:sample.offset,requestedY:sample.requestedY,
+        ...Object.fromEntries(take.map(k=>[k,frame[k]])),warnings:useful(sample.warnings||[])}
     },2)
     sources.push({id,take,views})
   }
-  return {format:'magpie/direction@1',goal:f.goal,sources,
+  let board
+  const challenge=f.against?await (await import('./transfer.js')).compareDirection(lib,sources,f.against):{}
+  if(f.board) {
+    const {contact}=await import('./board.js')
+    const {dir}=output
+    const rows=challenge.target?[...sources,challenge.target]:sources
+    await save(board=join(dir,'board.png'),await contact(rows))
+  }
+  return {format:'magpie/direction@1',goal:f.goal,sources,board,...challenge,
     limit:'Estimated contrast and flat regions describe a frame. Overlays, offscreen crops and animation can change which elements actually show.'}
 }
 
@@ -84,7 +102,8 @@ export async function tour(lib,{args:[url],flags:f},connect) {
 
 function describeFrame(v) {
   const {type:t,layout:l,media,palette}=v
-  const lines=[v.width+'×'+v.height+'   '+v.image]
+  const lines=[v.width+'×'+v.height+(v.patch?' patch ['+v.patch+']':'')+(v.offset!==undefined?' at '+v.offset+'px':'')+
+    (v.requestedY!==undefined?' (requested '+v.requestedY+'px)':'')+'   '+v.image]
   if (t) {
     lines.push('  Type   '+t.px+'px '+t.face+' '+t.weight+' · '+t.leading+' line · '+t.tracking+'em · '+t.id+' at '+t.rect+
       (t.pieces>1?' · '+t.pieces+' boxes at this size':'')+(t.ratio?' · '+t.ratio+'× smaller-text median':''))
@@ -94,6 +113,7 @@ function describeFrame(v) {
     (l.layers.length?' · '+l.layers.map(b=>b.role+' '+b.id+' '+b.percent+'%'+(b.uncertain?'?':'')).join(', '):''))
   if(media) lines.push('  Media  '+(media.map(b=>b.role+' '+b.id+' ['+b.rect+'] '+b.percent+'%'+(b.bounds?' cropped from ['+b.bounds+']':'')).join(' · ')||'No large media element. Check the background.'))
   if(palette)lines.push('  Paint  '+palette.map(c=>c.hex+' '+c.percent+'%').join(' · '))
+  if(v.coverage)lines.push(...v.coverage.map(s=>'  Track  '+s))
   if(v.findings?.length)lines.push('  Check  '+v.findings.map(i=>i.kind+' '+(i.el||'')).join(' · '))
   return [...lines,...v.warnings.map(s=>'  ! '+s)].join('\n')
 }

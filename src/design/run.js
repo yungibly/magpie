@@ -55,9 +55,11 @@ export async function execute(cmd,ctx) {
   }
   if(cmd==='reference'||cmd==='direction'||cmd==='tour') {
     const mod=await import('./direction.js')
-    const result=await mod[cmd](lib,ctx,connect)
+    const context=cmd==='tour'&&f.css!==undefined?{...ctx,flags:{...f,css:await input(f.css)}}:ctx
+    const result=await mod[cmd](lib,context,connect)
     return print(result,mod.describe(result))
   }
+  if(cmd==='review'&&f.ref&&f.wait!==undefined)throw Error('Use --wait while capturing a reference. A saved frame cannot change.')
   if(!arg&&!f.ref) throw Error('Choose a target. See magpie '+cmd+' --help.')
   if(cmd==='peel'||cmd==='sequence') {
     const spec={url:arg,selector:f.selector,at:f.at,near:f.near,depth:number(f.depth),width:number(f.width),
@@ -83,7 +85,7 @@ export async function execute(cmd,ctx) {
   }
   const {targets}=await import('./frames.js')
   const files=f.css!==undefined?['trial='+f.css]:f.try
-  const opts={url:arg,ref:f.ref,goal:f.goal,scope:f.scope,theme:f.theme,recall:f.recall,map:f.map,full:f.full,pairs:f.pair,
+  const opts={url:arg,ref:f.ref,goal:f.goal,scope:f.scope,theme:f.theme,recall:f.recall,map:f.map,full:f.full,pairs:f.pair,waitMs:number(f.wait),
     widths:f.widths,guard:f.guard,bindings:targets(f.bind),cases:f.stress?await input(f.stress,true):[],candidates:await styles(files)}
   if(cmd==='compare'){
     const {compare,describeComparison}=await import('./compare.js')

@@ -36,10 +36,11 @@ export function targets(values=[]) {
 }
 
 export function validate(options) {
-  const {url,goal='',theme='light',scope='body',cases=[],candidates=[],bindings={}}=options
+  const {url,goal='',theme='light',scope='body',cases=[],candidates=[],bindings={},waitMs=0}=options
   const target=localURL(url)
   if(typeof goal!=='string'||goal.length>2000) throw Error('Use a goal up to 2000 characters.')
   if(!['light','dark'].includes(theme)) throw Error('Use a light or dark theme.')
+  if(!Number.isInteger(waitMs)||waitMs<0||waitMs>10000) throw Error('Use --wait with 0–10000 milliseconds.')
   if(!scope?.trim()||scope.length>512) throw Error('Use a non-empty scope up to 512 characters.')
   targets(Object.entries(bindings).map(([k,v])=>k+'='+v))
   validateCases(cases)
@@ -52,7 +53,7 @@ export function validate(options) {
       throw Error('Each trial needs a unique name and 1–100000 characters of self-contained CSS without @import.')
     names.add(name)
   }
-  return {target,scope,theme,bindings,cases,widths,extra,candidates,goal:goal.trim()}
+  return {target,scope,theme,bindings,cases,widths,extra,candidates,waitMs,goal:goal.trim()}
 }
 
 async function prepare(job,scope,css) {
@@ -79,8 +80,8 @@ async function prepare(job,scope,css) {
 // Each width owns its page. Keep a stable identity for checking disappeared
 // text in a trial, including offscreen and stressed content.
 export async function captureWidth(browser,config,width,consume) {
-  const {target,scope,theme,bindings,cases}=config
-  const job=await setup(browser,target,width,scope,theme)
+  const {target,scope,theme,bindings,cases,waitMs}=config
+  const job=await setup(browser,target,width,scope,theme,waitMs)
   try {
     const take=await instrumentJob(job,{scope,bindings,cases,viewport:true})
     let base
@@ -97,16 +98,9 @@ export async function captureWidth(browser,config,width,consume) {
       if(!job.ready||!settled) warnings.push('Page, fonts or visible images were not ready. Check the original.')
       if(data.probes[0].probe.reading.omitted) warnings.push('Line checks sampled the first 300 text elements.')
       const {sample,pins,offset,pageHeight}=data
-      for(const [name,pin] of Object.entries(pins)){
-        const from=base.pins[name].state,to=pin.state
-        if(from!=='hidden'&&to==='hidden') checks[0].regressions.push({kind:'target-hidden',el:name})
-        // Text can remain in the document after a bound action leaves the
-        // viewport. Guard widths have no ballot image to reveal this loss.
-        else if((from==='in frame'||from==='partial')&&['above','below','unmeasured'].includes(to)){
-          const kind=to==='unmeasured'?'target-unmeasured':'target-out-of-frame'
-          checks[0].regressions.push({kind,el:name,from,to})
-        }
-      }
+      // Unchanged loading indicators are still a reason to withhold a decision.
+      if(checks[0].findings.some(({kind,at:[x,y,w,h]})=>kind==='loading'&&x<width&&x+w>0&&y<offset+job.height&&y+h>offset))
+        warnings.push('A loading indicator is still visible. Retry with --wait MS before judging this frame.')
       return {width,height:job.height,checks,warnings,pins,sample,offset,pageHeight,
         ...(shot?{image:await job.page.screenshot({type:'png',timeout:8000})}:{})}
     }
