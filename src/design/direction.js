@@ -49,6 +49,8 @@ async function cachedSheet(lib,rows,hashes) {
 
 export async function reference(lib,ctx,connect) {
   const {args:[url],flags:f}=ctx
+  if(f.wheel!==undefined&&(!f.as||!f.stops||f.early||!/^\d{2,5}$/.test(f.wheel)||+f.wheel<100||+f.wheel>16000))
+    throw Error('Use --wheel 100–16000 with --as and --stops, without --early.')
   if(f.early&&(!f.as||!f.stops||f.stops.includes(',')))throw Error('Use --early on a fresh reference with one --stops percentage.')
   if(!url) {
     if(f.as)throw Error('Provide a URL to save a reference.')
@@ -68,7 +70,8 @@ export async function reference(lib,ctx,connect) {
     throw Error('Use up to four increasing scroll percentages between 1 and 100, up to 16 frames overall.')
   const {observePage}=await import('./capture.js')
   const shared=await connect()
-  const samples=await across(widths,width=>observePage({url,width,height:heightAt(width),theme:f.theme,waitMs,stops,early:f.early,crops:f.crops},null,shared),2)
+  const samples=await across(widths,width=>observePage({url,width,height:heightAt(width),theme:f.theme,waitMs,stops,early:f.early,crops:f.crops,
+    wheel:f.wheel===undefined?undefined:+f.wheel},null,shared),2)
   await lib.put(f.as,samples)
   return direction(lib,{args:[f.as,...stops.map(s=>f.as+'@'+s)],flags:f})
 }
@@ -129,8 +132,11 @@ export async function tour(lib,{args:[url],flags:f},connect) {
 
 function describeFrame(v,short) {
   const {type:t,layout:l,media,palette}=v
+  const travel=v.capture?.travel
+  const motion=travel?.kind==='wheel'?' · wheel input '+travel.sent+'px':
+    travel?.kind==='panel'?' · panel '+travel.actual+'px':''
   if(short) {
-    const row=[v.width+'px'+(v.offset?' +'+v.offset:''),
+    const row=[v.width+'px'+(v.offset?' +'+v.offset:'')+motion,
       t?t.px+'px '+t.face+(t.ratio?' '+t.ratio+'×':''):t===null?'no measured type':null,
       l&&l.quiet+'% quiet',media?.[0]&&media[0].role+' '+media[0].percent+'%',
       palette?.slice(0,3).map(p=>p.hex).join(' '),v.patch&&'patch '+v.patch,
@@ -141,7 +147,7 @@ function describeFrame(v,short) {
       ...v.warnings.map(s=>'  ! '+s)].filter(Boolean).join('\n')
   }
   const lines=[v.width+'×'+v.height+(v.patch?' patch ['+v.patch+']':'')+(v.offset!==undefined?' at '+v.offset+'px':'')+
-    (v.requestedY!==undefined?' (requested '+v.requestedY+'px)':'')+'   '+v.image]
+    (v.requestedY!==undefined?' (requested '+v.requestedY+'px)':'')+motion+'   '+v.image]
   if (t) {
     lines.push('  Type   '+t.px+'px '+t.face+' '+t.weight+' · '+t.leading+' line · '+t.tracking+'em · '+t.id+' at '+t.rect+
       (t.pieces>1?' · '+t.pieces+' boxes at this size':'')+(t.ratio?' · '+t.ratio+'× smaller-text median':''))

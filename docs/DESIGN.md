@@ -15,7 +15,16 @@ magpie direction print@40 studio@40 --board
 
 The browser visits each width in a fresh context. Default widths are 1440 and 390 CSS pixels. Pass `--widths 1440,768,390` for another breakpoint. Check the images before using the numbers. A carousel, loader, permission prompt or late font can change everything. The waits here allowed two particular intros to play. Revisit with a new name if needed.
 
-A stop is a percentage of available document scroll, sampled in order during the same visit. `print@40` identifies that stop in both widths, wherever the document landed. Inspect `requestedY` and `offset`. Lazy loading, scroll snapping and virtualization can put different content in the two pictures. If a site is a single canvas or scrolls within a panel, use `sequence` or study the open tab with `act` and `peek`.
+A stop normally means a percentage of available document scroll, sampled in order during the same visit. `print@40` identifies that stop in both widths, wherever the document landed. Inspect `requestedY` and `offset`. When there is no meaningful page range, Magpie looks for a large scrollable pane at the centre. It records the pane’s requested and actual positions under `capture.travel`. Lazy loading, snapping and virtualization can put different content in the two pictures.
+
+Some sites use a wheel gesture to turn an object or advance an animated scene. The document can stay at zero the entire time.
+
+```sh
+magpie reference https://www.agrumeafarm.it/en --as orchard --wheel 2800 --stops 35,100 --board
+magpie direction orchard orchard@35 orchard@100 --board
+```
+
+This sends 980 CSS pixels of wheel input at the viewport centre, then another 1,820. `capture.travel.sent` records cumulative input. It cannot tell you how far an object moved, whether time drove the transition, or what fraction of the site you saw. Check the images. Magpie flags exact duplicates. For arbitrary pointer placement or a recording over time, use `sequence --wheel`.
 
 If a document collapses on scroll, a percentage can land on a plausible but wrong section. Try a direct sample on a fresh visit with `magpie reference https://stripe.com --as stripe40 --stops 40 --early`. That records one stop immediately after moving. Treat it as provisional. Check for missing media, script failures and changes in geometry. `direction --against` skips no bad frames silently. It will ask you to choose another view if a shared width shows severe shrinkage, motion during capture or a large reflow.
 
