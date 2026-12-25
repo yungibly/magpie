@@ -4,6 +4,8 @@ import {readFileSync,writeFileSync,existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {workbench} from './fixtures/explore/workbench.js'
 import {invoke} from '../src/commands/batch.js'
+import {connect} from '../src/core/browser.js'
+import {pauseClock} from '../src/design/prove.js'
 
 let bench
 before(async()=>{bench=await workbench()})
@@ -17,6 +19,27 @@ function file(name,data) {
 function ballot(pick) {
   return file('vote.json',{390:{pick,first:'Title',because:'Clear order button',cost:'Less space for details'}})
 }
+
+test('a delayed clock response is retried with a fresh browser timestamp',async()=>{
+  const link=await connect(bench.store)
+  const page=await link.context.browser().newPage()
+  try {
+    await page.clock.install()
+    let calls=0
+    await pauseClock({
+      clock:page.clock,
+      async evaluate(fn){
+        const now=await page.evaluate(fn)
+        return ++calls===1 ? now-1000 : now
+      }
+    })
+    assert.ok(calls>=2)
+    const stopped=await page.evaluate(()=>Date.now())
+    await new Promise(resolve=>setTimeout(resolve,80))
+    assert.equal(await page.evaluate(()=>Date.now()),stopped)
+    await assert.rejects(pauseClock({evaluate:()=>0,clock:{pauseAt(){throw Error('disconnected')}}}),/disconnected/)
+  } finally {await page.close();await link.disconnect()}
+})
 
 test('review and compare wait for a delayed action before pausing the app',async()=>{
   const page=file('delayed.html',`<!doctype html><meta charset="utf-8">

@@ -93,6 +93,18 @@ function probe(inspect) {
   }
 }
 
+// Playwright pauses at an absolute timestamp. On busy workers a round trip
+// can consume the whole lead time. Read the browser time afresh in that case.
+export async function pauseClock(page) {
+  for(const lead of [100,400,1200]){
+    const at=new Date(await page.evaluate(()=>Date.now()) + lead)
+    try {return await page.clock.pauseAt(at)}
+    catch(e) {
+      if(lead===1200||!/Cannot fast-forward to the past/i.test(e.message))throw e
+    }
+  }
+}
+
 export async function setup(browser, url, width, scope, theme, waitMs = 0) {
   const height = width <= 500 ? 844 : 900
   const page = await browser.newPage({ viewport: { width, height }, acceptDownloads: false, deviceScaleFactor: 1, colorScheme: theme })
@@ -126,7 +138,7 @@ export async function setup(browser, url, width, scope, theme, waitMs = 0) {
   }
   if (waitMs) await page.waitForTimeout(waitMs)
   const ready = await staticFile() || await page.evaluate(pageReady, height)
-  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100))
+  await pauseClock(page)
   let matches
   if (scope) {
     matches = await page.evaluate(s => document.querySelectorAll(s).length, scope)
