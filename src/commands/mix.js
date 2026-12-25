@@ -84,11 +84,28 @@ export function mergeCss(parts) {
     const i = css.search(/(^|\n)\s*:root\s*\{/); if (i >= 0) { const a = css.indexOf('{', i), b = css.indexOf('}', a); body = css.slice(0, i) + css.slice(b + 1); const own = css.slice(a + 1, b).replace(/\/\*[\s\S]*?\*\//g, ''); for (const m of own.matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)) knobs.push({ name: m[1], value: m[2].trim(), note: move.knobs.find(k => `--${k.name}` === m[1])?.note || '' }) }
     return { move, knobs, body: body.trim() }
   })
-  for (const p of split) for (const k of p.knobs) { const o = seen.get(k.name); seen.set(k.name, o === undefined ? k.value : o === k.value ? o : null) }
-  const taken = new Set()
+  const separate = new Set(), dependents = new Map()
+  for (const p of split) for (const { name, value } of p.knobs) {
+    if (!seen.has(name)) { seen.set(name, value); continue }
+    if (seen.get(name) !== value) { separate.add(name); continue }
+    // Identical formulas can resolve differently once their inputs are renamed.
+    for (const [, input] of value.matchAll(/\bvar\(\s*(--[\w-]+)/gi)) {
+      if (!dependents.has(input)) dependents.set(input, new Set())
+      dependents.get(input).add(name)
+    }
+  }
+  // Set iteration visits newly added names once, including chains and cycles.
+  for (const name of separate) for (const child of dependents.get(name) || []) separate.add(child)
+  const taken = new Set(parts.flatMap(({ css }) => css.match(/--[\w-]+/g) || []))
   for (const p of split) {
     const map = new Map()
-    for (const k of p.knobs) if (seen.get(k.name) === null) { let n = `${k.name}-${p.move.facet}`; if (taken.has(n)) n = `--${p.move.id}-${k.name.slice(2)}`; taken.add(n); map.set(k.name, n); renamed.push(`${k.name} (${p.move.id}) is now ${n}`) }
+    for (const { name } of p.knobs) if (separate.has(name) && !map.has(name)) {
+      const fallback = `--${p.move.id}-${name.slice(2)}`
+      let n = `${name}-${p.move.facet}`
+      if (taken.has(n)) n = fallback
+      for (let i = 2; taken.has(n); i++) n = `${fallback}-${i}`
+      taken.add(n); map.set(name, n); renamed.push(`${name} (${p.move.id}) is now ${n}`)
+    }
     const fix = s => s.replace(/--[\w-]+/g, n => map.get(n) || n)
     p.body = fix(p.body); for (const k of p.knobs) { k.name = fix(k.name); k.value = fix(k.value) }
   }
