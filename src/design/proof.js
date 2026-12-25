@@ -83,6 +83,12 @@ async function capture(browser,draft,width,plan,options) {
     for (const item of [draft,...variants]) {
       const first=item===draft
       const effect=first?{}:await probe.evaluate((p,v)=>p.prepare(v),item)
+      if(item.kind==='edit'&&!effect.hidden&&!effect.simplified) {
+        // Keep this column aligned if the edit has targets at another width.
+        const [base]=frames, {echoes,...view}=base.view
+        frames.push({...base,...item,view:{...view,...effect,unchanged:true,heightChange:0,gained:0}})
+        continue
+      }
       const settled=await ready(page)
       if (new URL(page.url()).origin!==origin) throw Error('The target left the local site.')
       const {boxes,...view}=await probe.evaluate((p,b)=>p.read(b),first)
@@ -159,14 +165,21 @@ export async function proof(lib,args,options,connect) {
   const {id,dir}=await newRun(lib,'p')
   const board=join(dir,'proof.webp'), path=join(dir,'proof.json')
   const result={format:'magpie/proof@1',id,board,path,visits:drafts.length*sizes.length,rows:[]}
+  const empty=rows.findIndex(row=>row[0].kind==='edit'&&row.every(v=>v.view.unchanged))
+  if(empty>=0) {
+    rows.splice(empty,1)
+    result.note='Skipped --edit. No visible frames or introductory labels qualified at any width.'
+  }
   if(options.trace)Object.assign(result,await traceSheet(rows,dir))
   await save(board,await contact(rows.map(views=>({id:views[0].label,take:[],views})),true))
+  const images=new Map()
   for (const [index,row] of rows.entries()) {
     const views=await across(row,async v=>{
-      let image=v.path
+      let image=v.path||images.get(v.image)
       if(!image) {
         image=join(dir,v.width+'-'+(index+1)+(options.png?'.png':'.jpg'))
         await save(image,v.image)
+        images.set(v.image,image)
       }
       return {width:v.width,height:v.height,...numbers(v.boxes),...v.view,image,warnings:v.warnings}
     })
@@ -180,11 +193,13 @@ export async function proof(lib,args,options,connect) {
 export function describe(r) {
   const lines=[r.id+'   '+r.board]
   if(r.map)lines.push(r.map,r.key)
+  if(r.note)lines.push(r.note)
   for(const row of r.rows) {
     lines.push(row.label)
     for(const v of row.views) {
       const info=[v.width+'px',...(v.display?[v.display+'px display',v.chars+' chars',v.sizes+' sizes']:[]),v.rules+' borders/shadows']
       if(v.controls!=null)info.push(v.controls+' controls')
+      if(v.unchanged)info.push('unchanged')
       if(v.hidden)info.push('hide '+v.hidden+' ('+v.removed.join(', ')+')')
       if(v.simplified)info.push('simplify '+v.simplified+' ('+v.frames.join(', ')+')')
       if(v.echoes?.length)info.push('repeated '+v.echoes.join(', '))
