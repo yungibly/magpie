@@ -26,7 +26,9 @@ magpie direction orchard orchard@35 orchard@100 --board
 
 This sends 980 CSS pixels of wheel input at the viewport centre, then another 1,820. `capture.travel.sent` records cumulative input. It cannot tell you how far an object moved, whether time drove the transition, or what fraction of the site you saw. Check the images. Magpie flags exact duplicates. For arbitrary pointer placement or a recording over time, use `sequence --wheel`.
 
-If a document collapses on scroll, a percentage can land on a plausible but wrong section. Try a direct sample on a fresh visit with `magpie reference https://stripe.com --as stripe40 --stops 40 --early`. That records one stop immediately after moving. Treat it as provisional. Check for missing media, script failures and changes in geometry. `direction --against` skips no bad frames silently. It will ask you to choose another view if a shared width shows severe shrinkage, motion during capture or a large reflow.
+If a lazy block moves the scroll anchor, Magpie retargets the stop once and records the original position in `capture.retarget`. A final miss over 24 CSS pixels, severe shrinkage, motion during capture or a large reflow blocks `direction --against` at that width.
+
+When a public page collapses with a script error or unstable position, Magpie tries one fresh visit per affected width. It takes an early frame at the first failed stop. A replacement is marked provisional in warnings and retains the original geometry and error count in `capture.recovery`. Local pages and wheel studies never trigger this second visit. You can also take a single early frame explicitly with `magpie reference https://stripe.com --as stripe40 --stops 40 --early`. Check for missing media, typography and effects before relying on it.
 
 ```sh
 magpie direction --take type=print --take layout=print@40 --take media=studio@40 \

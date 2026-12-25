@@ -142,15 +142,29 @@ async function measure(cdp, options, focused = false) {
           if(['auto','scroll'].includes(getComputedStyle(el).overflowY)){panel=el;break}
         }
       }
-      const y = Math.round((panel?panel.scrollHeight-panel.clientHeight:range)*options.stop/100)
+      let y = Math.round((panel?panel.scrollHeight-panel.clientHeight:range)*options.stop/100)
       if(!options.wheel)(panel||window).scrollTo({top:y,behavior:'instant'})
       if(options.early)await new Promise(requestAnimationFrame)
       else await sleep(options.wheel?700:350)
-      const settled=options.early||await settle()
+      let settled=options.early||await settle()
+      // A lazy block above us may push the document and its scroll anchor
+      // together. Retarget once, without chasing an infinite feed.
+      let retarget
+      if(!panel&&!options.early&&!options.wheel&&y>=4&&Math.abs(scrollY-y)>24){
+        const grown=document.scrollingElement.scrollHeight-innerHeight
+        if(grown>range+24){
+          retarget={requested:y,actual:scrollY}
+          y=Math.round(grown*options.stop/100)
+          scrollTo({top:y,behavior:'instant'})
+          await new Promise(requestAnimationFrame)
+          settled=await settle()
+        }
+      }
       const offset=scrollY
       options.minY=offset
       options.maxHeight=innerHeight+offset
       const sample=take()
+      if(retarget)sample.retarget=retarget
       ${framing}
       for(const b of sample.boxes){
         b.y-=offset
@@ -351,17 +365,20 @@ async function visit(browser, req, observe, focused) {
         const after=cssContentSize.height, initial=top.pageHeight
         const minimum=Math.min(next.pageHeight,after)
         const range=Math.max(0,initial-height)
-        const collapsed=range>24 && minimum-height<range/2
         const travel=next.travel
         const missed=req.wheel?previous.equals(shot):travel?
           !travel.connected||Math.abs(travel.requested-travel.actual)>24:
-          next.requestedY<4 || (next.requestedY>24 && next.offset<4)
+          next.requestedY<4 || Math.abs(next.requestedY-next.offset)>24
         if(req.wheel&&missed)next.warnings.push('No pixel change since the previous wheel stop. Inspect the scene.')
         previous=shot
         const reflow=Math.abs(after-next.pageHeight)>height
         const moved=Math.abs(cssLayoutViewport.pageY-next.offset)>24
+        const collapsed=range>24 && (minimum-height<range/2 || ((moved||scriptErrors>0) && next.pageHeight-after>height && after<initial) ||
+          ((scriptErrors||missed||moved||reflow) && initial-minimum>height && minimum-height<range*.75))
         next.capture={early:req.early,initialHeight:initial,measuredHeight:next.pageHeight,
-          afterHeight:after,scriptErrors,collapsed,moved,reflow,missed,...(travel&&{travel})}
+          afterHeight:after,scriptErrors,collapsed,moved,reflow,missed,...(travel&&{travel}),
+          ...(next.retarget&&{retarget:next.retarget})}
+        delete next.retarget
         delete next.travel
         if(req.early)next.warnings.push('Early frame after scrolling. Images, type and effects may still be loading.')
         if(collapsed)next.warnings.push('Document shrank from '+initial+'px to '+minimum+'px.'+
@@ -391,10 +408,31 @@ export async function observePage(input, observe, {browser: shared, focused = fa
   const req = normalize(input)
   // Optional observers can share one process across independent fresh visits.
   // Every visit still creates and closes its own signed-out context.
-  if (shared) return visit(shared, req, observe, focused)
-  const browser = await launch()
-  try { return await visit(browser, req, observe, focused) }
-  finally { await browser.close() }
+  const browser = shared || await launch()
+  try {
+    const top=await visit(browser,req,observe,focused)
+    if(req.guarded && !observe && req.stops.length && !req.early && !req.wheel)
+      await recoverSection(top,stop=>visit(browser,{...req,stops:[stop],early:true}))
+    return top
+  } finally { if(!shared)await browser.close() }
+}
+
+// A script can remove half the page on scroll. Give one failed chapter
+// per public viewport one fresh, guarded visit. Never replay local actions.
+export async function recoverSection(top, retry) {
+  const index=top.sections.findIndex(({capture:c})=>c.collapsed&&!c.travel&&(c.scriptErrors||c.missed||c.moved||c.reflow))
+  if(index<0)return
+  const lost=top.sections[index]
+  const early=await retry(lost.stop).catch(()=>null)
+  const frame=early?.sections?.[0], c=frame?.capture
+  if(!c || !c.early || c.collapsed || c.missed || c.moved || c.reflow || c.scriptErrors ||
+    frame.url!==lost.url || Math.abs(c.initialHeight-top.pageHeight)>top.height ||
+    await nearlyFlat(frame.image))return
+  c.recovery={requested:lost.requestedY,actual:lost.offset,afterHeight:lost.capture.afterHeight,
+    ...(lost.capture.moved&&{moved:true}),...(lost.capture.reflow&&{reflow:true}),
+    scriptErrors:lost.capture.scriptErrors}
+  frame.warnings.unshift('The page shrank during capture. Replaced this stop with a provisional frame from a fresh visit.')
+  top.sections[index]=frame
 }
 
 export { launch as launchBrowser, ready as pageReady }
