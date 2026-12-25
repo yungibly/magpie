@@ -1,0 +1,42 @@
+{
+  "before": [
+    {"ms":2740,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["2.2s settled","2.3s overlays","2.3s scroller","2.3s warm","2.3s sections","2.3s arrived","2.6s photographed"]},
+    {"ms":1399,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["0.9s settled","0.9s overlays","0.9s scroller","0.9s warm","1.0s sections","1.0s arrived","1.3s photographed"]},
+    {"ms":836,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["0.4s settled","0.4s overlays","0.4s scroller","0.4s warm","0.5s sections","0.5s arrived","0.7s photographed"]},
+    {"ms":1226,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["0.8s settled","0.8s overlays","0.8s scroller","0.8s warm","0.8s sections","0.8s arrived","1.1s photographed"]},
+    {"ms":991,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["0.5s settled","0.6s overlays","0.6s scroller","0.6s warm","0.6s sections","0.6s arrived","0.9s photographed"]},
+    {"ms":1193,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["0.8s settled","0.8s overlays","0.8s scroller","0.8s warm","0.8s sections","0.8s arrived","1.1s photographed"]}
+  ],
+  "before-batch": [
+    {"ms":2186,"run":2143,"handles":["s1","s2","s3"],"positions":[0,66,708],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53"},
+    {"ms":364,"run":364,"handles":["s1","s2","s3"],"positions":[0,66,708],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53"},
+    {"ms":346,"run":346,"handles":["s1","s2","s3"],"positions":[0,66,708],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53"},
+    {"ms":401,"run":401,"handles":["s1","s2","s3"],"positions":[0,66,708],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53"},
+    {"ms":524,"run":522,"handles":["s1","s2","s3"],"positions":[0,66,708],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53"},
+    {"ms":384,"run":383,"handles":["s1","s2","s3"],"positions":[0,66,708],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53"}
+  ],
+  "original": [
+    {"ms":5541,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["2.0s settled","2.0s overlays","4.3s scroller","4.7s warm","4.7s sections","4.7s arrived","4.9s photographed"]},
+    {"ms":4860,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["1.1s settled","1.1s overlays","3.6s scroller","4.0s warm","4.0s sections","4.0s arrived","4.3s photographed"]},
+    {"ms":4571,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["1.0s settled","1.0s overlays","3.3s scroller","3.7s warm","3.7s sections","3.7s arrived","4.0s photographed"]},
+    {"ms":5206,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["1.4s settled","1.4s overlays","3.8s scroller","4.2s warm","4.3s sections","4.3s arrived","4.5s photographed"]},
+    {"ms":4930,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["1.1s settled","1.1s overlays","3.5s scroller","4.0s warm","4.0s sections","4.0s arrived","4.3s photographed"]},
+    {"ms":4897,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["1.1s settled","1.1s overlays","3.5s scroller","3.9s warm","3.9s sections","3.9s arrived","4.2s photographed"]}
+  ],
+  "after": [
+    {"ms":2459,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["2.0s settled","2.0s overlays","2.0s scroller","2.0s warm","2.0s sections","2.0s arrived","2.3s photographed"]},
+    {"ms":1309,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["0.9s settled","0.9s overlays","0.9s scroller","0.9s warm","0.9s sections","0.9s arrived","1.2s photographed"]},
+    {"ms":849,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["0.4s settled","0.5s overlays","0.5s scroller","0.5s warm","0.5s sections","0.5s arrived","0.7s photographed"]},
+    {"ms":1293,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["0.8s settled","0.8s overlays","0.8s scroller","0.8s warm","0.8s sections","0.8s arrived","1.1s photographed"]},
+    {"ms":944,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["0.4s settled","0.4s overlays","0.4s scroller","0.4s warm","0.5s sections","0.5s arrived","0.8s photographed"]},
+    {"ms":1088,"sections":[["s1",0,66],["s2",66,596],["s3",708,66]],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53","log":["0.7s settled","0.7s overlays","0.7s scroller","0.7s warm","0.7s sections","0.7s arrived","1.0s photographed"]}
+  ],
+  "after-batch": [
+    {"ms":1835,"run":1792,"handles":["s1","s2","s3"],"positions":[0,66,708],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53"},
+    {"ms":370,"run":368,"handles":["s1","s2","s3"],"positions":[0,66,708],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53"},
+    {"ms":364,"run":364,"handles":["s1","s2","s3"],"positions":[0,66,708],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53"},
+    {"ms":295,"run":295,"handles":["s1","s2","s3"],"positions":[0,66,708],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53"},
+    {"ms":342,"run":341,"handles":["s1","s2","s3"],"positions":[0,66,708],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53"},
+    {"ms":367,"run":366,"handles":["s1","s2","s3"],"positions":[0,66,708],"image":"e98732cc5f76f43a31c8705c15e5ef2ee9c7c43feb58c29125d09f3320b2da53"}
+  ]
+}

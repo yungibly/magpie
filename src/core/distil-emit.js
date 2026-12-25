@@ -205,7 +205,7 @@ export function emit({ doc, res, sp, ft, rename, tags }, { name, m, dir, putAsse
   const out = [`<!doctype html>`, `<html lang="${attr(m.lang || 'en')}">`, `<meta charset="utf-8">`, `<meta name="viewport" content="width=device-width, initial-scale=1">`, `<title>${esc(name)}: study draft</title>`, `<!-- Made from ${from} on ${m.url.split(/[?#]/)[0].replace(/^\w+:\/\/|--+>|\/$/g, '')}. The class names below are the draft's own. -->`,
     `<style>`, css.join('\n'), '', '/* baseline */', base, '', rules.join('\n\n'), frames.length ? '\n' + frames.join('\n') : null, `</style>`,
     ft.css.length ? `<!-- The source's fonts, for comparing only. Swap for your own; the stacks above already name fallbacks. -->\n<style data-ref-fonts>\n${ft.css.join('\n')}\n</style>` : null,
-    '', ...(bodyStyle ? ['<body>'] : ['<body>']), ...body, syms.length ? `\n<!-- shapes -->\n<svg style="position: absolute; width: 0; height: 0" aria-hidden="true">\n${syms.map(s => s.text).join('\n')}\n</svg>` : null, '</body>', '</html>', ''].filter(x => x !== null).join('\n')
+    '', res.tree.root ? '<body data-ref-root>' : '<body>', ...body, syms.length ? `\n<!-- shapes -->\n<svg style="position: absolute; width: 0; height: 0" aria-hidden="true">\n${syms.map(s => s.text).join('\n')}\n</svg>` : null, '</body>', '</html>', ''].filter(x => x !== null).join('\n')
   return { html: out, classes: sheet.length, elements: nodes.filter(n => !n.pseudo && n.tag !== 'BODY').length, tokens: defs.size }
 }
 

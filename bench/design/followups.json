@@ -1,0 +1,471 @@
+{
+  "id": "03",
+  "postHoc": true,
+  "labels": [
+    {
+      "sites": 12,
+      "routes": 36,
+      "flaggedRoutes": 5,
+      "groups": 8
+    },
+    {
+      "sites": 12,
+      "routes": 36,
+      "flaggedRoutes": 2,
+      "groups": 5
+    }
+  ],
+  "links": {
+    "original": {
+      "sites": 12,
+      "routePairs": 36,
+      "views": 72,
+      "links": 157,
+      "repeated": 76,
+      "noTitle": 64,
+      "conflicting": 0,
+      "source": 6,
+      "present": 4,
+      "flagged": 2,
+      "signals": 2
+    },
+    "recheck": {
+      "sites": 1,
+      "routePairs": 3,
+      "views": 6,
+      "links": 18,
+      "repeated": 6,
+      "noTitle": 2,
+      "conflicting": 0,
+      "source": 2,
+      "present": 0,
+      "flagged": 2,
+      "signals": 2
+    }
+  },
+  "steps": [
+    {
+      "step": 1,
+      "checks": {
+        "flowsPassed": 2,
+        "routesPassed": 15,
+        "captures": 8,
+        "layoutChecks": 17,
+        "overflows": 0,
+        "maxOverflow": 0,
+        "viewportMismatches": 0,
+        "pageErrors": 0,
+        "consoleErrors": 0,
+        "requestIssues": 0,
+        "favicon404s": 0,
+        "unresolvedImages": 0
+      },
+      "previous": [
+        {
+          "revision": "B",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            3,
+            3,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "revision": "B",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            3,
+            3,
+            3,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "revision": "A",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            3,
+            3,
+            3,
+            4
+          ],
+          "check": "tie"
+        }
+      ],
+      "control": [
+        {
+          "revision": "A",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            3,
+            4,
+            3,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "revision": "B",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            3,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "revision": "A",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            3,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "checks": {
+        "flowsPassed": 2,
+        "routesPassed": 15,
+        "captures": 8,
+        "layoutChecks": 17,
+        "overflows": 0,
+        "maxOverflow": 0,
+        "viewportMismatches": 0,
+        "pageErrors": 0,
+        "consoleErrors": 0,
+        "requestIssues": 0,
+        "favicon404s": 0,
+        "unresolvedImages": 0
+      },
+      "previous": [
+        {
+          "revision": "B",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            3,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "revision": "A",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            3,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "revision": "B",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            3,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        }
+      ],
+      "control": [
+        {
+          "revision": "B",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            3,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "revision": "A",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            3,
+            4,
+            4,
+            4,
+            3
+          ],
+          "B": [
+            4,
+            3,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "revision": "B",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            3,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            3,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "checks": {
+        "flowsPassed": 2,
+        "routesPassed": 15,
+        "captures": 8,
+        "layoutChecks": 17,
+        "overflows": 0,
+        "maxOverflow": 0,
+        "viewportMismatches": 0,
+        "pageErrors": 0,
+        "consoleErrors": 0,
+        "requestIssues": 0,
+        "favicon404s": 0,
+        "unresolvedImages": 0
+      },
+      "previous": [
+        {
+          "revision": "A",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            3,
+            3,
+            3,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "revision": "B",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            3,
+            3,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "revision": "B",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            3,
+            3,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        }
+      ],
+      "control": [
+        {
+          "revision": "B",
+          "pick": "B",
+          "valid": true,
+          "A": [
+            4,
+            3,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "revision": "A",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            3,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        },
+        {
+          "revision": "A",
+          "pick": "A",
+          "valid": true,
+          "A": [
+            3,
+            4,
+            4,
+            4,
+            4
+          ],
+          "B": [
+            4,
+            3,
+            4,
+            4,
+            4
+          ],
+          "check": "tie"
+        }
+      ]
+    }
+  ]
+}

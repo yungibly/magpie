@@ -4,7 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import * as csstree from 'css-tree'
-import { UserError } from './util.js'
+import { UserError, slug } from './util.js'
 import { sameShape, shapesIn } from './drawing.js'
 
 export const FACETS = ['type', 'colour', 'space', 'composition', 'surface', 'motion', 'detail']
@@ -17,6 +17,15 @@ export function facetName(s) {
 
 // ---------- storage: moves/<id>.json with demo.html and images beside it in moves/<id>/
 
+const hash = s => createHash('sha1').update(s).digest('hex').slice(0, 16)
+// Preserve existing IDs. Names written entirely in other scripts can have an empty ASCII slug.
+export const moveId = name => slug(name) || `move-${hash(String(name).trim().normalize('NFC'))}`
+function moveDir(store, id) {
+  // Saving and removing both replace a directory tree. Require a single named child.
+  if (typeof id !== 'string' || !/^\w[\w-]*$/.test(id)) throw new UserError('Invalid move ID. Choose an ID from magpie move list.')
+  return path.join(store.home, 'moves', id)
+}
+
 export const listMoves = store => store.list('moves').filter(f => f.endsWith('.json')).map(f => store.read('moves', f)).sort((a, b) => FACETS.indexOf(a.facet) - FACETS.indexOf(b.facet) || a.id.localeCompare(b.id))
 export function getMove(store, id) {
   const m = id && store.read('moves', `${id}.json`)
@@ -24,17 +33,18 @@ export function getMove(store, id) {
   const known = listMoves(store).map(x => x.id)
   throw new UserError(known.length ? `No move "${id ?? ''}". Known: ${known.join(', ')}` : `No moves yet. ${STARTER_HINT}`)
 }
-export const moveFile = (store, id, f) => path.join(store.home, 'moves', id, f)
+export const moveFile = (store, id, f) => path.join(moveDir(store, id), f)
 export function saveMove(store, move, files) {
-  const dir = path.join(store.home, 'moves', move.id)
+  const dir = moveDir(store, move.id)
   store.init(); rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true })
   for (const [name, data] of Object.entries(files)) writeFileSync(path.join(dir, name), data)
   store.write(move, 'moves', `${move.id}.json`)
   return move
 }
 export function removeMove(store, id) {
+  const dir = moveDir(store, id)
   getMove(store, id)
-  rmSync(path.join(store.home, 'moves', `${id}.json`)); rmSync(path.join(store.home, 'moves', id), { recursive: true, force: true })
+  rmSync(path.join(store.home, 'moves', `${id}.json`)); rmSync(dir, { recursive: true, force: true })
 }
 export const EXAMPLES = fileURLToPath(new URL('../../examples/moves', import.meta.url))
 export const STARTER_HINT = `Starter moves ship with magpie: magpie move add ${EXAMPLES}/*.json`
@@ -93,7 +103,6 @@ export function distinctiveName(name) {
 
 export const words = s => String(s).toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu) || []
 const decode = s => s.replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&(quot|#34);/g, '"').replace(/&(apos|#39|rsquo);/g, "'")
-const hash = s => createHash('sha1').update(s).digest('hex').slice(0, 16)
 /** Static facts, read from HTML text without a browser. */
 export function facts(html) {
   const css = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1]).join('\n')

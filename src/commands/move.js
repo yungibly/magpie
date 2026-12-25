@@ -1,12 +1,12 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
-import { UserError, slug, clip, table, round } from '../core/util.js'
+import { UserError, clip, table, round } from '../core/util.js'
 import { privateBrowser } from '../core/browser.js'
 import { proveDemo, splitDemo } from '../core/demo.js'
 import { NOOP } from '../core/ablate.js'
 import { scaffold } from '../core/scaffolds.js'
 import { named, runAt, widthOf, widthsOf } from '../core/widths.js'
-import { FACETS, STARTER_HINT, facetName, facts, getMove, leaks, listMoves, moveFile, normValue, removeMove, saveMove, sourceOf, whole, words } from '../core/library.js'
+import { FACETS, STARTER_HINT, facetName, facts, getMove, leaks, listMoves, moveFile, moveId, normValue, removeMove, saveMove, sourceOf, whole, words } from '../core/library.js'
 
 const usage = `magpie move new <file> [--from <ref>[:decision]] [--facet type]
     Writes <file>.html (a demo to edit, laid out for that facet or decision) and <file>.json (the claim to fill in).
@@ -63,7 +63,7 @@ async function addOne(item, store, browser) {
   const { name, claim, effect, fails } = item, missing = ['name', 'facet', 'claim', 'effect', 'fails'].filter(k => !String(item[k] ?? '').trim())
   if (missing.length) throw new UserError(`Refused${name ? ` "${name}"` : ''}: ${missing.join(', ')} ${missing.length > 1 ? 'are' : 'is'} missing.${missing.includes('fails') ? ' Every move fails somewhere; say where.' : ''}`)
   if (!item.demo || !existsSync(item.demo)) throw new UserError(`Refused "${name}": no demo at ${item.demo}. Start one with: magpie move new <file>`)
-  const facet = facetName(item.facet), id = slug(name), html = readFileSync(item.demo, 'utf8'), problems = [], warnings = lint({ claim, effect, fails })
+  const facet = facetName(item.facet), id = moveId(name), html = readFileSync(item.demo, 'utf8'), problems = [], warnings = lint({ claim, effect, fails })
   if (/^\W*(none|never|n\/?a|nothing|no)\W*$/i.test(fails) || words(fails).length < 4) problems.push('"fails" has to name a real situation where this move is the wrong choice.')
 
   const proof = [], source = await readSource(item, store, html, problems, warnings, proof)

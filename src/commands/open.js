@@ -10,7 +10,7 @@ import { servedFile } from '../core/selector.js'
 import { arrive, canvases, unfinished } from '../core/arrive.js'
 import { overview } from '../core/overview.js'
 import { size } from '../core/image.js'
-import { UserError, clip, slug, table } from '../core/util.js'
+import { UserError, clip, slug, table, expandPort } from '../core/util.js'
 
 export default {
   name: 'open', group: 'explore', summary: 'Open a page, find its sections, and photograph the whole of it on one sheet',
@@ -35,6 +35,7 @@ Opening the same address or name again reloads it in place.`,
 }
 
 function address(t) {
+  t = expandPort(t)
   const u = /^(https?|file|data|about):/i.test(t) ? t : /^(localhost|127\.|\[::1\])/.test(t) ? 'http://' + t : existsSync(t) && statSync(t).isFile() ? 'file://' + path.resolve(t) : 'https://' + t
   try { return new URL(u).href } catch { throw new UserError(`"${t}" is not an address I can open. Try: magpie open https://example.com`) }
 }
@@ -64,8 +65,19 @@ async function visitUrl(ctx, url, name, view = {}) {
     const m = e.message, host = new URL(url).hostname
     await fail(/ERR_NAME_NOT_RESOLVED/.test(m) ? `No site answers at ${host}. Check the address.` : /Timeout/.test(m) ? `${host} did not answer within 30 seconds.` : /ERR_ABORTED/.test(m) ? `${url} is a download, not a page.` : `${host} could not be opened: ${m.split('\n')[0].replace(/^page\.goto: /, '')}`)
   }
-  const html = await res?.text().catch(() => null) // look and why name selectors that also hold in the page as it was sent
-  const staticPage = !res?.headers().refresh && await passive(page, html)
+  // A timed Refresh can replace the document in the middle of measuring
+  // its scrollports. Wait for the browser's own short redirect. Never fetch
+  // the header's target separately. Save the HTML of the page we measured.
+  const refresh = res?.headers().refresh
+  const seconds = refresh && Number(/^\s*(\d+(?:\.\d+)?)/.exec(refresh)?.[1])
+  if (refresh && seconds <= 5 && page.url().split('#')[0] === res.url().split('#')[0]) {
+    const redirected = await page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: seconds*1000+3000 })
+      .catch(e => { if (e.name !== 'TimeoutError') throw e })
+    if (redirected) res = redirected
+  }
+  const stale = refresh && page.url().split('#')[0] !== res.url().split('#')[0]
+  const html = stale ? null : await res?.text().catch(() => null)
+  const staticPage = !refresh && !res?.headers().refresh && await passive(page, html)
   if (!staticPage) await settle(page, { quiet: 500, limit: 7000 })
   tick('settled')
   const status = res?.status() || 200, title = clip(await page.title(), 90)

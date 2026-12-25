@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 /** An expected failure: printed as one plain line, without a stack. Say what to do next. */
 export class UserError extends Error {}
+/** Expand the :port/path spelling consistently across local and public commands. */
+export const expandPort = s => /^:\d+(?:[/?#]|$)/.test(s) ? 'localhost' + s : s
 export const sleep = ms => new Promise(r => setTimeout(r, ms))
 export const slug = s => String(s).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48)
 export const round = (n, d = 2) => { const p = 10 ** d; return Math.round(n * p) / p }

@@ -1,0 +1,7 @@
+import './fixtures/design/peel.js'
+import './fixtures/design/sequence.js'
+import './fixtures/design/effect.js'
+import './fixtures/design/clearance.js'
+import './fixtures/design/attention.js'
+import './fixtures/design/pairs.js'
+import './fixtures/design/rhythm.js'

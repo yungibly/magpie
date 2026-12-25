@@ -9,17 +9,27 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 export const labelSvg = (text, width, { height = 26, bg = '#111', fg = '#fff', px = 13 } = {}) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="${bg}"/><text x="8" y="${height / 2 + px * 0.36}" font-family="Inter, Arial, sans-serif" font-size="${px}" font-weight="500" fill="${fg}">${esc(text)}</text></svg>`)
 
 /** items: [{buf, label}]. Lays them out in a labelled grid. */
-export async function sheet(items, { cols = 2, gap = 12, width = MAX, bg = '#d4d4d8', maxCell = 1400 } = {}) {
+export async function sheet(items, { cols = 2, gap = 12, width = MAX, bg = '#d4d4d8', maxCell = 1400, webp } = {}) {
   cols = Math.min(cols, items.length)
   const cw = Math.floor((width - gap * (cols + 1)) / cols), cells = []
-  for (const it of items) { const b = await sharp(it.buf).resize({ width: cw, height: maxCell, fit: 'inside', withoutEnlargement: true }).png().toBuffer(); cells.push({ b, label: it.label, ...(await size(b)) }) }
+  for (const it of items) {
+    // The blind review pipeline already made PNG thumbnails at cell size.
+    // Only resize again when an especially tall sheet needs smaller cells.
+    if (it.thumb?.width <= cw && it.thumb?.height <= maxCell) {
+      cells.push({ b: it.buf, label: it.label, width: it.thumb.width, height: it.thumb.height })
+    } else {
+      const { data, info } = await sharp(it.buf).resize({ width: cw, height: maxCell, fit: 'inside', withoutEnlargement: true }).png().toBuffer({ resolveWithObject: true })
+      cells.push({ b: data, label: it.label, width: info.width, height: info.height })
+    }
+  }
   const comp = []; let y = gap
   for (let i = 0; i < cells.length; i += cols) {
     const row = cells.slice(i, i + cols), lh = row.some(c => c.label) ? 26 : 0
     row.forEach((c, k) => { const x = gap + k * (cw + gap); if (c.label) comp.push({ input: labelSvg(c.label, cw), left: x, top: y }); comp.push({ input: c.b, left: x, top: y + lh }) })
     y += lh + Math.max(...row.map(c => c.height)) + gap
   }
-  return sharp({ create: { width, height: y, channels: 3, background: bg } }).composite(comp).png().toBuffer()
+  const image = sharp({ create: { width, height: y, channels: 3, background: bg } }).composite(comp)
+  return (webp ? image.webp(webp) : image.png()).toBuffer()
 }
 
 const lin = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })

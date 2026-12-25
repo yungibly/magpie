@@ -67,6 +67,8 @@ test('batch preserves inner and scripted scrolling when switching live sessions'
 test('a server refresh is ineligible even for entirely static markup', async () => {
   const s = await open('refresh')
   assert.match(s.url, /\/destination$/)
+  assert.equal(s.title, 'Day')
+  assert.match(readFileSync(store.file('sessions','refresh','served.html'),'utf8'), /Garden in bloom/)
   assert.match(s.sections[0].label, /Garden in bloom/)
   assert.ok(await onPage('refresh', () => window.__mp.frozen))
 })

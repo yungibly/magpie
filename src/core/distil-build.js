@@ -340,7 +340,7 @@ export function build(m) {
   const bg = sec.W.map((_, wi) => {
     for (const u of [sec.root, ...sec.up].slice(frame[wi] ? frame[wi].at + 2 : 0)) { const c = sec.computed(u, wi, 'background-color'); if (u === sec.root) { if (!clear(c)) return undefined; continue }
       if (c && !clear(c)) { const w = sec.winners(u, wi).get('background-color'), r = w && sec.rewrite(w.text, u, wi, keepToken); return { text: r?.text && !GLOBAL.has(r.text) ? tidyValue(r.text) : c, conds: r ? [...w.conds, ...r.conds] : [], unit: 'bg' } } } })
-  body.decls = body.decls.filter(d => !/^(background|min-height|height|overflow|position|display|margin|padding)/.test(d.prop) || (body.kids.length && /^(display|padding|margin)/.test(d.prop)))
+  if (!body.root) body.decls = body.decls.filter(d => !/^(background|min-height|height|overflow|position|display|margin|padding)/.test(d.prop) || (body.kids.length && /^(display|padding|margin)/.test(d.prop)))
   for (const w of nodes.values()) if (w.outer) w.decls = w.decls.filter(d => !/^(background|border.*color|box-shadow|min-height|opacity|transform|visibility|animation|filter|mask|clip-path)/.test(d.prop))
   // Something around the section may stretch or turn it. The section does that itself then, from its own corner, so that it stays where a reader finds it.
   const turn = turned(sec.m.snaps); if (turn) {

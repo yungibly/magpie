@@ -93,6 +93,14 @@ test('a live peek reads the present layout, preserving scroll, handles, freeze a
   assert.deepEqual(store.list('sessions'), ['live'])
 })
 
+test('the local port shortcut works for previews and full sessions', async () => {
+  const path = ':' + server.address().port + '/notes?item=3'
+  const preview = await request(path, '--no-shot')
+  assert.equal(preview.title, 'Growing')
+  const session = await invoke(['open', path, '--as', 'local-port'], store)
+  assert.equal(session.url, 'http://localhost' + path)
+})
+
 test('invalid options and refusal pages give useful errors', async () => {
   await assert.rejects(request('file:///x'), /HTTP or HTTPS/)
   await assert.rejects(request(url, '--width', '241.5'), /--width/)

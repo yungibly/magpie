@@ -1,0 +1,253 @@
+import {join} from 'node:path'
+import {readRecord,newRun,persist,save,board,across,targets} from './frames.js'
+import {parseWidths} from './library.js'
+import {localURL} from './prove.js'
+import {pageReady,prepareViewport} from './capture.js'
+import {extract} from './model/extract.js'
+import {structure} from './model/structure.js'
+import {inspect} from './fastshot.js'
+import {labels,omissions,unnamedLinks} from './content.js'
+
+function plan(url,steps) {
+  if(!Array.isArray(steps)||!steps.length||steps.length>24)throw Error('Choose 1–24 steps.')
+  const names=['route','click','hover','fill','select']
+  const prepared=steps.map((s,i)=>{
+    const keys=names.filter(k=>typeof s?.[k]==='string' && s[k].trim())
+    if(keys.length!==1 || Object.keys(s).some(k=>![...keys,'label','value','capture','expect'].includes(k)) ||
+       (s.capture!==undefined&&typeof s.capture!=='boolean'))throw Error('Use one action per step, with optional label and capture.')
+    const [action]=keys, arg=s[action]
+    if(['fill','select'].includes(action)&&typeof s.value!=='string') throw Error('Give '+action+' a string value.')
+    if(action==='route') {
+      const dest=new URL(arg,url)
+      if(dest.origin!==url.origin||dest.username||dest.password)throw Error('Keep each route on the local origin.')
+    }
+    if(s.expect!==undefined&&(typeof s.expect!=='string'||!s.expect.startsWith('/')||new URL(s.expect,url).origin!==url.origin))
+      throw Error('Use a local path such as /receipt for expect.')
+    return {action,arg,value:s.value,expect:s.expect,label:String(s.label||((i+1)+' · '+(action==='route'?arg:action))).slice(0,90),show:s.capture!==false}
+  })
+  const n=prepared.filter(s=>s.show).length
+  if(!n||n>8)throw Error('Record one to eight stops. Use "capture":false to skip intermediate steps.')
+  return prepared
+}
+
+// A rotating mark can push the document wider for only a few frames. Inspect
+// the actual scroll extent, including overflow caused by pseudo-elements.
+async function observeMotion(ms) {
+  const start=performance.now(),root=document.documentElement
+  const result={frames:0,overflowFrames:0,peak:0,at:0}
+  do {
+    const beyond=root.scrollWidth-root.clientWidth
+    result.frames++
+    if(beyond>0)result.overflowFrames++
+    if(beyond>result.peak){
+      result.peak=beyond
+      result.at=Math.round(performance.now()-start)
+    }
+    await new Promise(requestAnimationFrame)
+  } while (performance.now()-start<ms)
+  return result
+}
+
+// Actions can replace the document even after Playwright reports success.
+// Only repeat read-only observations. A second click could place a second
+// order. Never write an image until the observation stays on one document.
+async function observeStep(page,read) {
+  let version=0
+  const commit=frame=>{if(frame===page.mainFrame())version++}
+  page.on('framenavigated',commit)
+  try {
+    for(let n=0;n<3;n++) {
+      const current=version
+      let doc
+      try {
+        doc=await page.evaluateHandle(()=>document)
+        const result=await read()
+        // A history or hash update can change the URL without replacing the page.
+        if(current===version||await doc.evaluate(d=>d===document).catch(()=>false))return result
+      } catch(e) {
+        if(page.isClosed()||!(/Execution context was destroyed|Cannot find context with specified id/i.test(e.message)))throw e
+        // A destroyed world may precede the commit event. Waiting for the
+        // old document's load state would immediately burn all retries.
+        if(current===version)await page.waitForEvent('framenavigated',{
+          predicate:frame=>frame===page.mainFrame(),timeout:5000
+        })
+      } finally {await doc?.dispose().catch(()=>{})}
+    }
+    throw Error('The page kept navigating. Allow the next route to finish with --wait.')
+  } finally {page.off('framenavigated',commit)}
+}
+
+async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings,checkLabels,crops},dir) {
+  const height=width<=500?844:900
+  const phone=!!mobile&&width<768
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:theme,
+    isMobile:phone,hasTouch:phone,serviceWorkers:'block',acceptDownloads:false,reducedMotion:live?'no-preference':'reduce'})
+  try {
+    await prepareViewport(page)
+    page.setDefaultTimeout(7000)
+    if(css)await page.addInitScript(({origin,css})=>{
+      if(window!==top||location.origin!==origin)return
+      const sheet=new CSSStyleSheet()
+      sheet.replaceSync(css)
+      if(!sheet.cssRules.length)throw Error('No valid rules in the trial CSS.')
+      document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet]
+    },{origin:url.origin,css})
+    const problems=new Set()
+    page.on('pageerror',()=>problems.add('The page raised a script error.'))
+    let failure
+    page.on('response',r=>{
+      if(r.request().isNavigationRequest() && r.frame()===page.mainFrame() && r.status()>=400)failure=r.status()
+    })
+    await page.context().route('**/*',route=>{
+      const req=route.request()
+      if(req.isNavigationRequest() && new URL(req.url()).origin!==url.origin)return route.abort()
+      return route.continue()
+    })
+    page.context().on('page',tab=>{if(tab!==page)tab.close().catch(()=>{})})
+    const load=async address=>{
+      const res=await page.goto(address,{waitUntil:'domcontentloaded',timeout:15000})
+      if(res&&!res.ok())throw Error('Local route returned HTTP '+res.status()+'.')
+    }
+    if(steps[0].action!=='route')await load(url.href)
+    const frames=[]
+    for(const [i,{action,arg,show,value,expect,label}] of steps.entries()) {
+      try {
+        if(action==='route')await load(new URL(arg,url).href)
+        else {
+          const item=page.locator(arg)
+          if(action==='click')await (phone?item.tap():item.click())
+          if(action==='hover')await item.hover()
+          if(action==='fill')await item.fill(value)
+          if(action==='select')await item.selectOption(value)
+        }
+        if(expect){
+          const dest=new URL(expect,url)
+          await page.waitForURL(u=>u.origin===dest.origin&&u.pathname===dest.pathname&&
+            (!dest.search||u.search===dest.search)&&(!dest.hash||u.hash===dest.hash),
+            {waitUntil:'domcontentloaded',timeout:7000})
+        }
+        const captured=await observeStep(page,async()=>{
+          await page.waitForLoadState('domcontentloaded')
+          if(waitMs)await page.waitForTimeout(waitMs)
+          if(failure)throw Error('Navigation returned HTTP '+failure+'.')
+          if(new URL(page.url()).origin!==url.origin)throw Error('Page left the local app.')
+          // Chromium can deliver a tap before its default navigation has
+          // committed. A skipped stop still has to let the handler run.
+          if(!show) {
+            if(action==='click'&&!expect&&!waitMs)await page.evaluate(()=>new Promise(done=>setTimeout(done,135)))
+            return
+          }
+          const [ready,motion]=await Promise.all([page.evaluate(`(${pageReady})(innerHeight,true)`),
+            live?page.evaluate(observeMotion,Number(live)):undefined])
+          // Hover and click may have scrolled. Keep the interaction intact.
+          const sample=await page.evaluate(`(()=>{
+            const y=scrollY
+            const frame=(${extract})({minY:y,maxHeight:y+innerHeight})
+            for(const box of frame.boxes)box.y-=y
+            return {...frame,height:innerHeight,offset:y}
+          })()`)
+          const {findings}=await page.evaluate(inspect)
+          const copy=checkLabels?await page.evaluate(labels):null
+          let tracks,coverage
+          if(bindings) {
+            const {track,describeTracks}=await import('./track.js')
+            tracks=await track(page,bindings)
+            coverage=describeTracks(tracks)
+          }
+          const extra=await page.evaluate(()=>({
+            overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
+            broken:[...document.images].filter(im=>im.complete&&!im.naturalWidth&&im.getBoundingClientRect().width>1).length,
+            title:document.title,
+            route:location.pathname
+          }))
+          const scan=crops?(await import('./crops.js')).cropScript:null
+          const before=scan?await page.evaluate(scan()):null
+          const image=await page.screenshot({type:'png',timeout:8000})
+          const framing=scan?await page.evaluate(scan(true)):null
+          if(framing)framing.changed=JSON.stringify(before.crops)!==
+            JSON.stringify(framing.crops.map(({preview,...geometry})=>geometry))
+          return {ready,motion,sample,findings,tracks,coverage,extra,image,copy,framing}
+        })
+        if(!show)continue
+        const {ready,motion,sample,findings,tracks,coverage,extra,image,copy}=captured
+        const file=join(dir,width+'-'+(i+1)+'.png')
+        await save(file,image)
+        if(captured.framing) {
+          const {crops,diagram,changed}=captured.framing
+          extra.crops=crops
+          if(changed)problems.add('Image framing changed during capture. Crops may differ from the screenshot.')
+          if(diagram) {
+            extra.cropSheet=join(dir,width+'-'+(i+1)+'-crops.webp')
+            await save(extra.cropSheet,Buffer.from(diagram,'base64'))
+          }else if(crops.length)problems.add('Could not draw the crop sheet. See the image measurements instead.')
+        }
+        const warnings=[...problems,...sample.warnings.filter(s=>!s.startsWith('Background images, gradients'))]
+        problems.clear()
+        if(!ready)warnings.push('Page or media still changing. Check this frame.')
+        if(motion?.peak)warnings.push(motion.peak+'px peak overflow at '+motion.at+'ms ('+motion.overflowFrames+'/'+motion.frames+' samples).')
+        if(extra.overflow>0)warnings.push(extra.overflow+'px of horizontal document overflow.')
+        if(sample.width!==width||sample.height!==height){
+          warnings.push('Layout viewport '+sample.width+'×'+sample.height+' differs from device. Check the viewport meta tag. Element attribution skipped.')
+          Object.assign(sample,{width,height,boxes:[]})
+        }
+        if(extra.broken)warnings.push(extra.broken+' image(s) failed to load.')
+        const view={...await structure(sample,image),...extra,phone,motion,tracks,coverage,pageHeight:sample.pageHeight,offset:sample.offset,image:file,warnings,
+          findings:findings.slice(0,10).map(({kind,el,at,ratio})=>({kind,el,at,ratio}))}
+        frames.push({view,label,copy,tile:{width,height,image,label:(i+1)+' / '+width}})
+      } catch(e) {throw Error(width+'px, step '+(i+1)+' ('+action+') · '+e.message.split('\n')[0])}
+    }
+    return frames
+  }finally{await page.close().catch(()=>{})}
+}
+
+export async function journey(lib,options,{browser}) {
+  const {route,flow,goal}=options
+  const url=localURL(options.url)
+  if(url.protocol==='file:')throw Error('Use a running local app for a tour.')
+  if(route&&flow)throw Error('Choose either --route or --flow.')
+  if(options.css!==undefined&&(!options.css.trim()||options.css.length>100000||/@import\b/i.test(options.css)))
+    throw Error('Choose self-contained CSS up to 100000 characters without @import.')
+  if(options.live!==undefined&&(!/^\d+$/.test(options.live)||+options.live<100||+options.live>5000))
+    throw Error('Use --live with 100–5000 milliseconds.')
+  const steps=plan(url,flow?await readRecord(flow,100000):(route||[url.href]).map(route=>({route})))
+  const widths=parseWidths(options.widths)
+  options.checkLabels=widths.length>1||steps.filter(s=>s.show).length>1
+  if(options.track)options.bindings=targets(options.track)
+  if(widths.length*steps.filter(s=>s.show).length>24)throw Error('Use at most 24 frames per tour.')
+  const {dir,id}=await newRun(lib,'t')
+  const rows=await across(widths,w=>run(browser,url,steps,w,options,dir),2)
+  const sources=rows[0].map(({label},i)=>({id:label,views:rows.map(row=>row[i].view)}))
+  const pictures=await board(browser,rows[0].map((_,i)=>rows.map(row=>row[i].tile)),dir)
+  const observations=[]
+  const widest=rows[widths.indexOf(Math.max(...widths))]
+  for(const row of rows) for(const [i,entry] of row.entries()){
+    const base=widest[i],v=entry.view
+    if(entry===base||v.route!==base.view.route)continue
+    if(entry.copy.incomplete||base.copy.incomplete){
+      v.warnings.push('Label comparison skipped. A document exceeded the text node limit.')
+      continue
+    }
+    v.omissions=omissions(base.copy,entry.copy).map(o=>({...o,fromWidth:base.view.width}))
+    for(const o of v.omissions.slice(0,5))
+      observations.push(v.width+'px · '+v.route+' · '+o.count+'/'+o.total+' labels at '+o.selector+' visible at '+o.fromWidth+'px are missing here. Check what visitors need to decide.')
+  }
+  for(const row of rows) {
+    if(row.length<2)continue
+    const links=unnamedLinks(row)
+    for(const [i,{view}] of row.entries()){
+      view.unnamedLinks=links[i]
+      for(const {selector,sourceStep} of links[i].slice(0,3))
+        observations.push(view.width+'px · '+view.route+' · '+selector+' goes to an item named by a heading at stop '+sourceStep+'. Its title is absent here. Can visitors tell which item they will open?')
+    }
+    const views=row.map(s=>s.view), w=views[0].width
+    const sizes=views.map(v=>v.type?.px??'–')
+    const air=views.map(v=>v.layout.quiet)
+    observations.push(w+'px · largest type '+sizes.join(' → ')+' · low-detail area (%) '+air.join(' → '))
+    if(new Set(views.map(v=>v.route)).size>1 && new Set(views.map(v=>v.title)).size===1)
+      observations.push(w+'px · different routes share one document title. Check how a visitor tells them apart.')
+  }
+  const result={format:'magpie/tour@1',id,goal,sources,observations,...pictures,path:join(dir,'tour.json'),
+    limit:'One fresh tab per width with '+(options.live?'live':'reduced')+' motion. Each frame keeps the scroll position after its action.'}
+  await persist(result.path,result)
+  return result
+}

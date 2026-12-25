@@ -1,0 +1,337 @@
+import { existsSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+import { createHash } from 'node:crypto'
+import { extract } from './model/extract.js'
+import { inspect } from './fastshot.js'
+import { guardedContext, publicWeb, webHost } from './public-web.js'
+import { openFile, fixtureOrigin } from './local-file.js'
+import { privateBrowser as launch } from '../core/browser.js'
+import { expandPort } from '../core/util.js'
+
+function normalize({ url, width = 1440, height = 900, theme = 'light', css, waitMs = 0, stops = [], early = false, crops }) {
+  if (typeof url !== 'string' || !url.trim() || url.length > 2048) throw Error('Enter a web address.')
+  if (!Number.isInteger(width) || width < 320 || width > 2560 ||
+      !Number.isInteger(height) || height < 300 || height > 1800) throw Error('Use a viewport 320–2560 px wide and 300–1800 px high.')
+  if (!['light', 'dark'].includes(theme)) throw Error('Invalid theme.')
+  if (!Number.isInteger(waitMs) || waitMs < 0 || waitMs > 10000) throw Error('Wait must be an integer from 0 to 10000 ms.')
+  if (css != null && (typeof css !== 'string' || css.length > 100000)) throw Error('Custom CSS requires trusted local mode.')
+  let raw = url.trim()
+  if (existsSync(raw)) raw = pathToFileURL(raw).href
+  raw = expandPort(raw)
+  if (/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])([:/]|$)/i.test(raw)) raw = 'http://' + raw
+  if (!/^[a-z][a-z\d+.-]*:/i.test(raw)) raw = 'https://' + raw
+  let target
+  try { target = new URL(raw) } catch { throw Error('Enter a valid web address.') }
+  if (target.username || target.password) throw Error('Remove credentials from the address.')
+  if (!['https:', 'http:', 'file:'].includes(target.protocol)) throw Error('Use an HTTP, HTTPS or file address.')
+  const guarded = target.protocol !== 'file:' && !/^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i.test(target.hostname)
+  if (guarded) webHost(target)
+  if (guarded && css) throw Error('Custom CSS requires a local page.')
+  return { url: target.href, guarded, width, height, theme, waitMs, stops, css, early, crops }
+}
+
+// Run in the page. Give short transitions a chance to finish. A live ticker
+// or an endlessly animated canvas must never monopolize a capture slot.
+async function ready(maxHeight,keepPosition=false) {
+  if (!keepPosition) scrollTo({ top: 0, left: 0, behavior: 'instant' })
+  const inView = img => {
+    const r = img.getBoundingClientRect()
+    const visible = r.bottom > 0 && r.top < maxHeight && r.right > 0 && r.left < innerWidth
+    if (visible && maxHeight > innerHeight && img.loading === 'lazy') img.loading = 'eager'
+    return visible
+  }
+  let images = [], seen = -1
+  const start = performance.now()
+  let since = start
+  const observer = new MutationObserver(() => { since = performance.now() })
+  observer.observe(document, { childList: true, subtree: true, characterData: true })
+  try {
+    for (;;) {
+      const now = performance.now()
+      if (document.images.length !== seen) {
+        seen = document.images.length
+        images = [...document.images].filter(inView)
+      }
+      let pending = document.fonts.status === 'loading' || images.some(i => !i.complete)
+      pending ||= document.getAnimations().some(a =>
+        a.playState === 'running' && a.effect?.getComputedTiming().endTime < 1400)
+      if (!pending && now - since > 90) break
+      if (now - start > 1600) return false
+      await new Promise(requestAnimationFrame)
+    }
+    return true
+  } finally { observer.disconnect() }
+}
+
+// A full-screen loader often covers an already measured page. Sparse shells
+// can paint navigation well before a gallery hydrates in the middle.
+function screenState(sample) {
+  const w = innerWidth, h = innerHeight
+  const busy = '[role="progressbar"],[aria-busy="true"],[id*="load" i],[class*="loader" i],[class*="loading" i]'
+  for (const node of document.querySelectorAll(busy)) {
+    const r = node.getBoundingClientRect()
+    if (r.width < w * .65 || r.height < h * .55 || r.top > h * .35 || r.bottom < h * .65) continue
+    if (!node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+    const explicit = node.matches('[role="progressbar"],[aria-busy="true"]')
+    if (explicit || /(?:^|[\W_])(?:pre-?)?load(?:er|ing)(?:$|[\W_])/i.test(node.id + ' ' + node.className)) return 'loader'
+  }
+  if (!sample) return
+  // A centered SVG intro may have no progress label or loader class. Don't
+  // mistake its bounds for a finished image on a much longer text page.
+  if (sample.pageHeight > h * 2 && !sample.boxes.some(b => b.style.chars) &&
+      document.body?.innerText?.trim().length > 80) return 'intro'
+  let any = false
+  for (const b of sample.boxes) {
+    if (b.y >= h) continue
+    if (b.style.chars < 2 && !(['image', 'canvas', 'frame', 'video'].includes(b.role) && b.w * b.h > 1600)) continue
+    any = true
+    if (b.y < h * .88 && b.y + b.h > h * .12) return
+  }
+  return any ? 'edges' : 'empty'
+}
+
+// Invoke the measurements in an isolated world. Page scripts cannot replace
+// the DOM APIs that produce design data or inject values into the report.
+async function measure(cdp, options, focused = false) {
+  const framing=options.crops?'sample.crops=('+ (await import('./crops.js')).cropScript() +').crops':''
+  const { frameTree } = await cdp.send('Page.getFrameTree')
+  const { executionContextId } = await cdp.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id })
+  const expression = `(async () => {
+    const options = ${JSON.stringify(options)}
+    const settle = () => (${ready})(options.maxHeight,!!options.stop)
+    const elements = options.saveFrame ? new Map() : null
+    if (elements) options.onBox = (node, id) => elements.set(id, node)
+    const take = () => (${extract})(options)
+    const state = ${screenState}
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+    if(options.stop){
+      const y = Math.round((document.scrollingElement.scrollHeight-innerHeight)*options.stop/100)
+      scrollTo({top:y,behavior:'instant'})
+      if(options.early)await new Promise(requestAnimationFrame)
+      else await sleep(350)
+      const settled=options.early||await settle()
+      const offset=scrollY
+      options.minY=offset
+      options.maxHeight=innerHeight+offset
+      const sample=take()
+      ${framing}
+      for(const b of sample.boxes){
+        b.y-=offset
+        const r=elements.get(b.id).getBoundingClientRect()
+        b.frameRect=[r.x,r.y,r.width,r.height]
+      }
+      if(!settled)sample.warnings.push('The page was still changing at this stop.')
+      if(y<4)sample.warnings.push('No meaningful document scroll range. Try sequence for an inner scroller or virtual scene.')
+      else if(Math.abs(offset-y)>24)sample.warnings.push('The page settled away from the requested position.')
+      return {...sample,height:innerHeight,offset,requestedY:y,stop:options.stop}
+    }
+    let settled = await settle()
+    if (${focused} && !document.scripts.length) {
+      if (options.waitMs) await sleep(options.waitMs)
+      return {boxes: [], warnings: settled ? [] : ['Some content was still loading or moving.']}
+    }
+    let sample = take()
+    let why = state(sample)
+    const retry = why && document.scripts.length > 0
+    if (retry) {
+      const end = performance.now() + (why === 'loader' || why === 'intro' ? 5800 : 3500)
+      while (why && performance.now() < end) {
+        await sleep(180)
+        if (why === 'loader' && state(null)) continue
+        sample = take()
+        why = state(sample)
+      }
+      // Intro transitions and the first batch of gallery images may follow.
+      if (!why) await sleep(500)
+    }
+    if (options.waitMs) await sleep(options.waitMs)
+    if (retry || options.waitMs) {
+      settled = await settle()
+      sample = null
+    }
+    sample ||= take()
+    // A transform reveal can move glyphs inside a clipped parent without a
+    // single mutation. Sample large clipped text until its bounds settle.
+    if (options.saveFrame && document.scripts.length) {
+      const revealing = s => s.boxes.some(b=>b.style.chars>=3 && b.style.size>=30 &&
+        b.h < .7*b.style.size && b.y+b.h<options.maxHeight-1)
+      const end = performance.now()+1700
+      let moved=false
+      while(revealing(sample) && performance.now()<end) {
+        const before = sample
+        await sleep(140)
+        sample = take()
+        if (sample.boxes.length===before.boxes.length && sample.boxes.every((b,i)=>
+          Math.abs(b.h-before.boxes[i].h)<.5 && Math.abs(b.y-before.boxes[i].y)<.5)) break
+        moved=true
+      }
+      if(moved){await sleep(380);sample=take()}
+    }
+    why = state(sample)
+    if (why === 'loader') sample.warnings.push('A loading screen was active during measurement. Check the screenshot for unfinished content.')
+    if (why === 'intro') sample.warnings.push('No visible text yet on a long page. Check for an intro or retry with --wait.')
+    if (why === 'empty') sample.warnings.push('Very little content was visible. This capture may be blank.')
+    if (why === 'edges' && retry) sample.warnings.push('Only the edges of the page showed content. The center may still be loading.')
+    if (!settled) sample.warnings.push('Some content was still loading or moving.')
+    if (${focused}) return sample
+    ${framing}
+    // Keep visible boxes for pixel attribution. At the image edges, also
+    // save the original bounds so a later review can distinguish a crop.
+    if (elements) for (const b of sample.boxes) {
+      if (b.role === 'page' || (b.x > 0 && b.y > 0 && b.x + b.w < sample.width - .01 && b.y + b.h < sample.height - .01)) continue
+      const r = elements.get(b.id).getBoundingClientRect()
+      b.frameRect = [r.x + scrollX, r.y + scrollY, r.width, r.height].map(n => Math.round(n * 100) / 100)
+    }
+    try {
+      if (document.getElementsByTagName('*').length > 6000) throw Error()
+      const { findings } = (${focused ? 'null' : inspect})()
+      sample.findings = findings.slice(0, 50).map(({kind, at, el, ratio, px, lost, of}) =>
+        ({kind, at, el: el.slice(0, 100), ratio, px, lost, of}))
+    } catch {
+      sample.findings = []
+      sample.warnings.push('Layout checks were unavailable for this document.')
+    }
+    return sample
+  })()`
+  const { result, exceptionDetails } = await cdp.send('Runtime.evaluate', {
+    contextId: executionContextId, expression, awaitPromise: true, returnByValue: true,
+  })
+  if (exceptionDetails) throw Error(exceptionDetails.exception?.description?.split('\n')[0].replace(/^Error: /, '') || 'Cannot measure this page.')
+  return result.value
+}
+
+// Initialize layout on about:blank before navigating. Chromium headless shell
+// 153 can otherwise send a pointer move at (0,0) to the first real document.
+// A hover handler may replace its own target before we can record it.
+export async function prepareViewport(page) {
+  await page.evaluate(() => document.documentElement.clientWidth)
+}
+
+async function visit(browser, req, observe, focused) {
+  const { url, width, height, theme, css, waitMs, guarded, stops } = req
+  const target = new URL(url), viewport = { width, height }
+  const context = await browser.newContext({
+    viewport, colorScheme: theme, deviceScaleFactor: 1, acceptDownloads: false,
+    ...(guarded ? guardedContext : {}),
+  })
+  const stop = new AbortController()
+  const timeout = setTimeout(() => { stop.abort(); context.close().catch(() => {}) }, 33000 + 2500 * stops.length + waitMs + (observe ? 10000 : 0))
+  let status = 0
+  try {
+    const page = await context.newPage()
+    await prepareViewport(page)
+    let scriptErrors = 0
+    if(stops.length) page.on('pageerror',()=>scriptErrors++)
+    // Chromium can reject goto() on a response with an empty error body.
+    page.on('response', response => {
+      if (response.request().isNavigationRequest() && response.frame() === page.mainFrame()) status = response.status()
+    })
+    context.on('page', tab => { if (tab !== page) tab.close().catch(() => {}) })
+    const cdp = await context.newCDPSession(page)
+    if (guarded) await publicWeb(cdp, target, stop.signal)
+    const local = target.protocol === 'file:'
+    const options = { waitUntil: 'domcontentloaded', timeout: 15000 }
+    const response = local ? await openFile(page, url, options) : await page.goto(url, options)
+    if (response && response.status() >= 400) throw Error('The site returned HTTP ' + response.status() + '.')
+    if (guarded && /^(just a moment|attention required|access denied|verify you are human)/i.test(await page.title())) {
+      throw Error('This site requires verification. Try another reference.')
+    }
+    if (css) await page.addStyleTag({ content: css })
+    const opts = { maxHeight:height, maxWidth:width, waitMs, saveFrame:!observe,crops:req.crops }
+    let sample = await measure(cdp, opts, focused)
+    // An opaque compositor layer can cover a fully populated DOM. For
+    // scripted reference studies only, check the actual rendered frame.
+    const shoot = async () => Buffer.from((await cdp.send('Page.captureScreenshot',
+      {format:'webp',quality:86,optimizeForSpeed:true})).data,'base64')
+    let viewportImage
+    if (!observe && await page.evaluate(()=>document.scripts.length>0)) {
+      viewportImage = await shoot()
+      if (await nearlyFlat(viewportImage)) {
+        // Sparse text on paper is legitimate. Give timed actions a chance
+        // without imposing the full animation budget on a small local app.
+        const sparse = sample.boxes.some(b=>b.style.chars>2) && !sample.boxes.some(b=>
+          ['video','canvas','image'].includes(b.role) && b.w*b.h>width*height*.08)
+        const end = performance.now()+(sparse?400:6000)
+        do {
+          await new Promise(done=>setTimeout(done,400))
+          viewportImage = await shoot()
+        } while (await nearlyFlat(viewportImage) && performance.now()<end)
+        sample = await measure(cdp, {...opts,waitMs:sparse?300:900}, focused)
+        viewportImage = await shoot()
+        if(!sparse && await nearlyFlat(viewportImage))
+          sample.warnings.push('Almost uniform image after waiting. Check for an intro, blank canvas or blocked media.')
+      }
+    }
+    if (observe) return await observe({ page, cdp, viewport, sample })
+    function snapshot(frame,image) {
+      if(local){
+        frame.url=url
+        for(const box of frame.boxes)if(box.href?.startsWith(fixtureOrigin+'/'))delete box.href
+      }
+      const id=createHash('sha256').update(JSON.stringify(req)).update(image).digest('hex').slice(0,20)
+      return {...frame,id,viewport,theme,waitMs,image,mime:'image/webp'}
+    }
+    const top=snapshot(sample,viewportImage || await shoot())
+    if(stops.length){
+      top.sections=[]
+      for(const stop of stops){
+        const next=await measure(cdp,{...opts,stop,waitMs:0,early:req.early})
+        const shot=await shoot()
+        // Compare with the opening height too. A failed component can leave
+        // a short footer where even a later "successful" 85% lookup is wrong.
+        const {cssContentSize,cssLayoutViewport}=await cdp.send('Page.getLayoutMetrics')
+        const after=cssContentSize.height, initial=top.pageHeight
+        const minimum=Math.min(next.pageHeight,after)
+        const range=Math.max(0,initial-height)
+        const collapsed=range>24 && minimum-height<range/2
+        const missed=next.requestedY<4 || (next.requestedY>24 && next.offset<4)
+        const reflow=Math.abs(after-next.pageHeight)>height
+        const moved=Math.abs(cssLayoutViewport.pageY-next.offset)>24
+        next.capture={early:req.early,initialHeight:initial,measuredHeight:next.pageHeight,
+          afterHeight:after,scriptErrors,collapsed,moved,reflow,missed}
+        if(req.early)next.warnings.push('Early frame after scrolling. Images, type and effects may still be loading.')
+        if(collapsed)next.warnings.push('Document shrank from '+initial+'px to '+minimum+'px.'+
+          (scriptErrors?' A page script failed.':'')+' The intended section may be gone.'+
+          (req.early?'':' Retry with a new name and --stops '+stop+' --early.'))
+        else if(scriptErrors)next.warnings.push('A page script failed. Check this section for missing content.')
+        if(moved||reflow)next.warnings.push('The page moved during capture. Element positions may disagree with the image.')
+        top.sections.push(snapshot(next,shot))
+      }
+    }
+    return top
+  } catch (error) {
+    if (status >= 400) throw Error('The site returned HTTP ' + status + '.')
+    if (stop.signal.aborted || error.name === 'TimeoutError') throw Error('The site took too long to respond.')
+    if (/^page\.goto:|^getaddrinfo/.test(error.message)) throw Error('Could not load this site. Check the address or try another page.')
+    throw error
+  } finally {
+    clearTimeout(timeout)
+    stop.abort()
+    await context.close().catch(() => {})
+  }
+}
+
+// Trusted, local command entry point for observations on one settled page.
+// Public URLs retain all of the capture relay's restrictions.
+export async function observePage(input, observe, {browser: shared, focused = false} = {}) {
+  const req = normalize(input)
+  // Optional observers can share one process across independent fresh visits.
+  // Every visit still creates and closes its own signed-out context.
+  if (shared) return visit(shared, req, observe, focused)
+  const browser = await launch()
+  try { return await visit(browser, req, observe, focused) }
+  finally { await browser.close() }
+}
+
+export { launch as launchBrowser, ready as pageReady }
+
+export async function nearlyFlat(image) {
+  const {default:sharp} = await import('sharp')
+  const pixels = await sharp(image).resize(80,60,{fit:'fill',kernel:'nearest'}).removeAlpha().toColourspace('srgb').raw().toBuffer()
+  const counts = new Uint16Array(4096)
+  for(let p=0;p<pixels.length;p+=3) {
+    const k = (pixels[p]>>4)*256 + (pixels[p+1]>>4)*16 + (pixels[p+2]>>4)
+    if(++counts[k] > 80*60*.965) return true
+  }
+  return false
+}
