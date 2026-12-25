@@ -121,6 +121,6 @@ function describeFrame(v) {
 
 export function describe(result) {
   if(result.studies)return result.studies.join('\n')||'No studies. Use magpie reference URL --as NAME.'
-  return [result.goal,result.board,result.glance,...result.sources.flatMap(s=>['\n'+s.id,...s.views.map(describeFrame)]),
+  return [result.id,result.goal,result.board,result.glance,...result.sources.flatMap(s=>['\n'+s.id,...s.views.map(describeFrame)]),
     ...(result.observations||[]),result.limit,result.path].filter(Boolean).join('\n')
 }

@@ -6,13 +6,14 @@ import {pageReady} from './capture.js'
 import {extract} from './model/extract.js'
 import {structure} from './model/structure.js'
 import {inspect} from './fastshot.js'
+import {labels,omissions} from './content.js'
 
 function plan(url,steps) {
   if(!Array.isArray(steps)||!steps.length||steps.length>24)throw Error('Choose 1–24 steps.')
   const names=['route','click','hover','fill','select']
   const prepared=steps.map((s,i)=>{
     const keys=names.filter(k=>typeof s?.[k]==='string' && s[k].trim())
-    if(keys.length!==1 || Object.keys(s).some(k=>![...keys,'label','value','capture'].includes(k)) ||
+    if(keys.length!==1 || Object.keys(s).some(k=>![...keys,'label','value','capture','expect'].includes(k)) ||
        (s.capture!==undefined&&typeof s.capture!=='boolean'))throw Error('Use one action per step, with optional label and capture.')
     const [action]=keys, arg=s[action]
     if(['fill','select'].includes(action)&&typeof s.value!=='string') throw Error('Give '+action+' a string value.')
@@ -20,7 +21,9 @@ function plan(url,steps) {
       const dest=new URL(arg,url)
       if(dest.origin!==url.origin||dest.username||dest.password)throw Error('Keep each route on the local origin.')
     }
-    return {action,arg,value:s.value,label:String(s.label||((i+1)+' · '+(action==='route'?arg:action))).slice(0,90),show:s.capture!==false}
+    if(s.expect!==undefined&&(typeof s.expect!=='string'||!s.expect.startsWith('/')||new URL(s.expect,url).origin!==url.origin))
+      throw Error('Use a local path such as /receipt for expect.')
+    return {action,arg,value:s.value,expect:s.expect,label:String(s.label||((i+1)+' · '+(action==='route'?arg:action))).slice(0,90),show:s.capture!==false}
   })
   const n=prepared.filter(s=>s.show).length
   if(!n||n>8)throw Error('Record one to eight stops. Use "capture":false to skip intermediate steps.')
@@ -55,9 +58,12 @@ async function observeStep(page,read) {
   try {
     for(let n=0;n<3;n++) {
       const current=version
+      let doc
       try {
+        doc=await page.evaluateHandle(()=>document)
         const result=await read()
-        if(current===version)return result
+        // A history or hash update can change the URL without replacing the page.
+        if(current===version||await doc.evaluate(d=>d===document).catch(()=>false))return result
       } catch(e) {
         if(page.isClosed()||!(/Execution context was destroyed|Cannot find context with specified id/i.test(e.message)))throw e
         // A destroyed world may precede the commit event. Waiting for the
@@ -65,13 +71,13 @@ async function observeStep(page,read) {
         if(current===version)await page.waitForEvent('framenavigated',{
           predicate:frame=>frame===page.mainFrame(),timeout:5000
         })
-      }
+      } finally {await doc?.dispose().catch(()=>{})}
     }
     throw Error('The page kept navigating. Allow the next route to finish with --wait.')
   } finally {page.off('framenavigated',commit)}
 }
 
-async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings},dir) {
+async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings,checkLabels},dir) {
   const height=width<=500?844:900
   const phone=!!mobile&&width<768
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:theme,
@@ -103,7 +109,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
     }
     if(steps[0].action!=='route')await load(url.href)
     const frames=[]
-    for(const [i,{action,arg,show,value,label}] of steps.entries()) {
+    for(const [i,{action,arg,show,value,expect,label}] of steps.entries()) {
       try {
         if(action==='route')await load(new URL(arg,url).href)
         else {
@@ -113,6 +119,12 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           if(action==='fill')await item.fill(value)
           if(action==='select')await item.selectOption(value)
         }
+        if(expect){
+          const dest=new URL(expect,url)
+          await page.waitForURL(u=>u.origin===dest.origin&&u.pathname===dest.pathname&&
+            (!dest.search||u.search===dest.search)&&(!dest.hash||u.hash===dest.hash),
+            {waitUntil:'domcontentloaded',timeout:7000})
+        }
         const captured=await observeStep(page,async()=>{
           await page.waitForLoadState('domcontentloaded')
           if(waitMs)await page.waitForTimeout(waitMs)
@@ -121,8 +133,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           // Chromium can deliver a tap before its default navigation has
           // committed. A skipped stop still has to let the handler run.
           if(!show) {
-            if(phone&&action==='click')await page.evaluate(()=>new Promise(done=>
-              requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))
+            if(action==='click'&&!expect&&!waitMs)await page.evaluate(()=>new Promise(done=>setTimeout(done,135)))
             return
           }
           const [ready,motion]=await Promise.all([page.evaluate(`(${pageReady})(innerHeight,true)`),
@@ -135,6 +146,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
             return {...frame,height:innerHeight,offset:y}
           })()`)
           const {findings}=await page.evaluate(inspect)
+          const copy=checkLabels?await page.evaluate(labels):null
           let tracks,coverage
           if(bindings) {
             const {track,describeTracks}=await import('./track.js')
@@ -148,10 +160,10 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
             route:location.pathname
           }))
           const image=await page.screenshot({type:'png',timeout:8000})
-          return {ready,motion,sample,findings,tracks,coverage,extra,image}
+          return {ready,motion,sample,findings,tracks,coverage,extra,image,copy}
         })
         if(!show)continue
-        const {ready,motion,sample,findings,tracks,coverage,extra,image}=captured
+        const {ready,motion,sample,findings,tracks,coverage,extra,image,copy}=captured
         const file=join(dir,width+'-'+(i+1)+'.png')
         await save(file,image)
         const warnings=[...problems,...sample.warnings.filter(s=>!s.startsWith('Background images, gradients'))]
@@ -166,7 +178,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
         if(extra.broken)warnings.push(extra.broken+' image(s) failed to load.')
         const view={...await structure(sample,image),...extra,phone,motion,tracks,coverage,pageHeight:sample.pageHeight,offset:sample.offset,image:file,warnings,
           findings:findings.slice(0,10).map(({kind,el,at,ratio})=>({kind,el,at,ratio}))}
-        frames.push({view,label,tile:{width,height,image,label:(i+1)+' / '+width}})
+        frames.push({view,label,copy,tile:{width,height,image,label:(i+1)+' / '+width}})
       } catch(e) {throw Error(width+'px, step '+(i+1)+' ('+action+') · '+e.message.split('\n')[0])}
     }
     return frames
@@ -184,6 +196,7 @@ export async function journey(lib,options,{browser}) {
     throw Error('Use --live with 100–5000 milliseconds.')
   const steps=plan(url,flow?await readRecord(flow,100000):(route||[url.href]).map(route=>({route})))
   const widths=parseWidths(options.widths)
+  options.checkLabels=widths.length>1
   if(options.track)options.bindings=targets(options.track)
   if(widths.length*steps.filter(s=>s.show).length>24)throw Error('Use at most 24 frames per tour.')
   const {dir,id}=await newRun(lib,'t')
@@ -191,6 +204,18 @@ export async function journey(lib,options,{browser}) {
   const sources=rows[0].map(({label},i)=>({id:label,views:rows.map(row=>row[i].view)}))
   const pictures=await board(browser,rows[0].map((_,i)=>rows.map(row=>row[i].tile)),dir)
   const observations=[]
+  const widest=rows[widths.indexOf(Math.max(...widths))]
+  for(const row of rows) for(const [i,entry] of row.entries()){
+    const base=widest[i],v=entry.view
+    if(entry===base||v.route!==base.view.route)continue
+    if(entry.copy.incomplete||base.copy.incomplete){
+      v.warnings.push('Label comparison skipped. A document exceeded the text node limit.')
+      continue
+    }
+    v.omissions=omissions(base.copy,entry.copy).map(o=>({...o,fromWidth:base.view.width}))
+    for(const o of v.omissions.slice(0,5))
+      observations.push(v.width+'px · '+v.route+' · '+o.count+'/'+o.total+' labels at '+o.selector+' visible at '+o.fromWidth+'px are missing here. Check what visitors need to decide.')
+  }
   for(const row of rows) {
     if(row.length<2)continue
     const views=row.map(s=>s.view), w=views[0].width

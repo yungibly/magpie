@@ -271,11 +271,13 @@ async function visit(browser, req, observe, focused) {
         const {cssContentSize,cssLayoutViewport}=await cdp.send('Page.getLayoutMetrics')
         const after=cssContentSize.height, initial=top.pageHeight
         const minimum=Math.min(next.pageHeight,after)
-        const collapsed=minimum<initial*.65 && initial-minimum>height
+        const range=Math.max(0,initial-height)
+        const collapsed=range>24 && minimum-height<range/2
+        const missed=next.requestedY<4 || (next.requestedY>24 && next.offset<4)
         const reflow=Math.abs(after-next.pageHeight)>height
         const moved=Math.abs(cssLayoutViewport.pageY-next.offset)>24
         next.capture={early:req.early,initialHeight:initial,measuredHeight:next.pageHeight,
-          afterHeight:after,scriptErrors,collapsed,moved,reflow}
+          afterHeight:after,scriptErrors,collapsed,moved,reflow,missed}
         if(req.early)next.warnings.push('Early frame after scrolling. Images, type and effects may still be loading.')
         if(collapsed)next.warnings.push('Document shrank from '+initial+'px to '+minimum+'px.'+
           (scriptErrors?' A page script failed.':'')+' The intended section may be gone.'+

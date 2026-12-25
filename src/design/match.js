@@ -102,6 +102,7 @@ export async function decideMatch(lib,id,votes) {
   const dir=join(lib.root,'reviews',id)
   const record=await readRecord(join(dir,'record.json'))
   if(record.format!=='magpie/match@1'||record.id!==id)throw Error('Expected a whole-site match.')
+  if(record.key.length===1&&!Array.isArray(votes))votes=[votes]
   if(!Array.isArray(votes)||votes.length!==record.key.length)throw Error('Supply a JSON array of votes in reviewer order.')
   const identical=Object.values(record.hashes).every(([a,b])=>a===b)
   const results=[]

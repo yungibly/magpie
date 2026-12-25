@@ -42,22 +42,17 @@ function install({mode,at,selector,scroll,forceWheel}) {
     const position=getComputedStyle(n).position
     if(['fixed','sticky'].includes(position)) {anchor.pin=position; break}
   }
-  let point=at,entered=null
-  if(mode==='hover') {
-    if(!point) {
-      // A long section can fill the screen while its centre lies thousands
-      // of pixels below it. Keep the full box for tracking, clip only the hit test.
-      const r=target.getBoundingClientRect()
-      const x=Math.max(0,r.left),y=Math.max(0,r.top)
-      const w=Math.min(innerWidth,r.right)-x,h=Math.min(innerHeight,r.bottom)-y
-      if(w<=0||h<=0) return {error:'Choose an uncovered hover target in the first viewport.'}
-      for(const [u,v] of [[.5,.5],[.2,.5],[.8,.5],[.5,.2],[.5,.8]]) {
-        const p=[x+w*u,y+h*v]
-        if(target.contains(document.elementFromPoint(...p))) {point=p; break}
-      }
+  function targetPoint() {
+    // A long section can fill the screen while its centre lies thousands
+    // of pixels below it. Keep the full box for tracking, clip only the hit test.
+    const r=target.getBoundingClientRect()
+    const x=Math.max(0,r.left),y=Math.max(0,r.top)
+    const w=Math.min(innerWidth,r.right)-x,h=Math.min(innerHeight,r.bottom)-y
+    if(w<=0||h<=0) return
+    for(const [u,v] of [[.5,.5],[.2,.5],[.8,.5],[.5,.2],[.5,.8]]) {
+      const p=[x+w*u,y+h*v]
+      if(target.contains(document.elementFromPoint(...p))) return p
     }
-    if(!point||!visible(target)) return {error:'Choose an uncovered hover target in the first viewport.'}
-    target.addEventListener('pointerenter',e=>{entered=performance.timeOrigin+e.timeStamp},{once:true})
   }
   // A docs site may give its middle column the entire scroll range. Track
   // the native wheel recipient separately from a script-driven virtual scene.
@@ -66,7 +61,14 @@ function install({mode,at,selector,scroll,forceWheel}) {
   // native range should not consume a long gesture meant for the scene.
   const remaining=extent-scrollY
   const wheel=mode==='scroll'&&(forceWheel||remaining<=0||(remaining<=8&&scroll>remaining+8))
-  let panel
+  let point=at,entered=null,panel
+  if(mode==='hover'||(wheel&&selector)) {
+    point??=targetPoint()
+    if(!point||!visible(target)) return {error:'Choose an uncovered '+(wheel?'wheel':'hover')+' target in the first viewport.'}
+  }
+  if(mode==='hover') {
+    target.addEventListener('pointerenter',e=>{entered=performance.timeOrigin+e.timeStamp},{once:true})
+  }
   if(wheel) {
     point??=[innerWidth/2,innerHeight/2]
     for(let n=document.elementFromPoint(...point);n&&n!==document.scrollingElement;n=n.parentElement) {

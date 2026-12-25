@@ -37,6 +37,8 @@ The optional path file can contain these steps.
 
 Replace TOUR with the recorded ID. Open the grayscale glance first. Say which shape wins and what disappears. Then open the board, full pages and real phone-size frames. Which page could belong to a different product? Which became a generic template? Look at how many complete decisions fit together. Could someone compare the first group without scrolling? Did a price separate from its action? Check the end of the page, line endings, clipping and live tap targets. Contrast estimates cannot tell you what is beautiful or which sentence a person read.
 
+Inspect any missing labels in a narrow view. Could someone still identify each choice, including two with similar names? Keep the distinguishing detail with the choice. An alternate label or a disclosure can work too. Check the actual screen before changing it.
+
 Use your first revision for the most consequential problem. Try changes large enough to distinguish at thumbnail scale. A different scale relationship, silhouette or image crop is often more instructive than a new accent color. Preserve what already worked.
 
     magpie compare :5173 --goal "Find checkout after changing quantity" --try open.css --try tight.css --guard 320,768

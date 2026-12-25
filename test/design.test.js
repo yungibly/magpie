@@ -35,6 +35,11 @@ async function setup(t) {
       <script>
         document.title = 'Sent ' + (localStorage.clicks || 0)
         document.querySelector('button').onclick=()=>{
+          if(location.pathname==='/receipt'){
+            document.title='Confirmed '+localStorage.clicks
+            setInterval(()=>history.replaceState(null,'','#'+Date.now()),40)
+            return
+          }
           localStorage.clicks=1+Number(localStorage.clicks||0)
           setTimeout(()=>location.assign('/receipt'),75)
         }
@@ -140,6 +145,8 @@ test('a multi-route tour shares state within each width, never between widths or
   assert.equal(outcome.excluded,2)
   assert.equal(outcome.ties,1)
   assert.equal(outcome.preferred,null)
+  const one=await run('match',trip.id,trip.id,'--goal','Same screens')
+  assert.equal((await run('decide',one.id,'--votes',file('one.json',pick))).ties,1)
   writeFileSync(join(match.packets[0],'A','390-1.png'),'changed')
   assert.ok(readFileSync(join(match.packets[1],'A','390-1.png')).length>100)
   await assert.rejects(run('decide',match.id,'--votes',votes),/changed/)
@@ -158,8 +165,18 @@ test('a navigation during live measurement recovers without tapping twice',async
   }
 })
 
+test('a skipped submit waits for its redirect, and changing hashes do not repeat the next action',async t=>{
+  const {url,run,file}=await setup(t)
+  const flow=expect=>file('submit.json',[{route:'/submit',capture:false},{click:'button',capture:false,expect},{click:'button'}])
+  for(const expected of [undefined,'/receipt']){
+    const tour=await run('tour',url,'--flow',flow(expected),'--widths','390','--mobile','--live','320')
+    assert.equal(tour.sources[0].views[0].title,'Confirmed 1')
+  }
+  await assert.rejects(run('tour',url,'--flow',flow('//example.org')),/local path/)
+})
+
 test('a failed component can leave a convincing footer at the wrong position',async t=>{
-  const {url,run}=await setup(t)
+  const {url,run,file}=await setup(t)
   const capture=(as,...args)=>run('reference',url+'/shrinks','--as',as,'--widths','640',...args)
   const broken=await capture('late','--stops','40,85')
   for(const s of broken.sources.slice(1)){
@@ -179,6 +196,11 @@ test('a failed component can leave a convincing footer at the wrong position',as
   assert.equal(v.offset,v.requestedY)
   assert.ok(v.offset>1500)
   assert.deepEqual((await run('direction','fast@40')).sources[0].views[0].capture,v.capture)
+  const short=file('short.html',`<!doctype html><style>body{margin:0;height:1700px}</style>
+    <h1>Welcome</h1><script>addEventListener('scroll',()=>document.body.style.height='500px')</script>`)
+  const gone=await run('reference',short,'--as','short','--widths','640','--stops','85')
+  assert.equal(gone.sources[1].views[0].capture.collapsed,true)
+  await assert.rejects(run('direction','short@85','--against',tour.id),/missed the requested section/)
 })
 
 test('named chapters, cache invalidation, hover position, asynchronous writes and errors between steps',async t=>{

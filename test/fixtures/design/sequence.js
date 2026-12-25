@@ -123,6 +123,7 @@ describe('sequence',()=>{
         addEventListener('wheel',e=>{n+=e.deltaY;document.querySelector('main').style.transform='translateY('+(-n*.25)+'px)'})
       </script>`,{selector:'main',scroll:400})
     assert.equal(r.action.kind,'wheel')
+    assert.deepEqual(r.action.point,[50,350])
     assert.equal(r.motion.scrollY,0)
     assert.deepEqual(r.motion.displacement,{x:0,y:-100})
     assert.deepEqual(r.motion.pinned,[])
@@ -145,6 +146,20 @@ describe('sequence',()=>{
       assert.deepEqual(r.action.point,[65,150])
       assert.deepEqual(r.motion.displacement,{x:0,y:-40})
     }
+  })
+
+  test('wheel over a selected side panel scrolls the panel on a long document',async t=>{
+    const r=await fixture(t,`
+      <main style="height:2400px">
+        <aside id="private-target" style="width:140px;height:220px;overflow:auto">
+          <div style="height:1800px"></div>
+        </aside>
+      </main>`,{selector:'#private-target',scroll:360,wheel:true,steps:3,interval:160})
+    assert.equal(r.action.kind,'wheel')
+    assert.deepEqual(r.action.point,[70,110])
+    assert.equal(r.motion.panelY,360)
+    assert.equal(r.motion.scrollY,0)
+    assert.ok(r.frames.every(f=>!('hover' in f.anchor)))
   })
 
   test('a nested scroller aligns only the pixels inside its own viewport',async t=>{
@@ -190,6 +205,7 @@ describe('sequence',()=>{
       await assert.rejects(sequence({},args,{browser}),/steps|interval|distance|selector|point/)
     await assert.rejects(fixture(t,'<button>sentinel</button>',{selector:']'}),/Invalid CSS/)
     await assert.rejects(fixture(t,'<button>sentinel</button>',{selector:'aside'}),/No element/)
+    await assert.rejects(fixture(t,'<aside hidden></aside>',{selector:'aside',scroll:100,wheel:true}),/uncovered wheel target/)
     await assert.rejects(sequence({},{url:'http://192.168.0.1'},{browser}),/public web address/)
   })
 })
