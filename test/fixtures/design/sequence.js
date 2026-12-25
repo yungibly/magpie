@@ -78,6 +78,8 @@ describe('sequence',()=>{
         Element.prototype.getBoundingClientRect=()=>({x:99999})
       </script>`,{selector:'#private-target',steps:5})
     assert.equal(r.mode,'hover')
+    assert.ok(r.frames.slice(0,2).every(f=>f.anchor?.hover===false))
+    assert.deepEqual(r.action.point,[85,45])
     assert.equal(r.action.received,true)
     assert.ok(r.frames[1].ms<=r.action.ms&&r.action.ms<=r.frames[2].ms)
     assert.deepEqual(r.motion.displacement,{x:18,y:0})

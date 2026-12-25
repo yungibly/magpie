@@ -2,7 +2,7 @@ import {join} from 'node:path'
 import {readRecord,newRun,persist,save,board,across,targets} from './frames.js'
 import {parseWidths} from './library.js'
 import {localURL} from './prove.js'
-import {pageReady} from './capture.js'
+import {pageReady,prepareViewport} from './capture.js'
 import {extract} from './model/extract.js'
 import {structure} from './model/structure.js'
 import {inspect} from './fastshot.js'
@@ -83,6 +83,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:theme,
     isMobile:phone,hasTouch:phone,serviceWorkers:'block',acceptDownloads:false,reducedMotion:live?'no-preference':'reduce'})
   try {
+    await prepareViewport(page)
     page.setDefaultTimeout(7000)
     if(css)await page.addInitScript(({origin,css})=>{
       if(window!==top||location.origin!==origin)return

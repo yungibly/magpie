@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { pageReady } from './capture.js'
+import { pageReady, prepareViewport } from './capture.js'
 import { inspect } from './fastshot.js'
 import { fixtureOrigin, openFile } from './local-file.js'
 import { expandPort } from '../core/util.js'
@@ -109,6 +109,7 @@ export async function setup(browser, url, width, scope, theme, waitMs = 0) {
   const height = width <= 500 ? 844 : 900
   const page = await browser.newPage({ viewport: { width, height }, acceptDownloads: false, deviceScaleFactor: 1, colorScheme: theme })
   try {
+  await prepareViewport(page)
   await page.clock.install()
   const options = { waitUntil: 'domcontentloaded', timeout: 15000 }
   const response = url.protocol === 'file:' ? await openFile(page, url.href, options) : await page.goto(url.href, options)

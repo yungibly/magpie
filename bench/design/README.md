@@ -27,7 +27,7 @@ Output hashes matched across all 396 calls. Versus the fast visits revision, the
 
 ## Full visits after installation
 
-We repeated the [static page test](../README.md) with the installed tarball and the original checkout at `8f800d9`, using the same Node, Playwright and Chromium versions for both. [All 30 observations](install-open.json) produced the same overview PNG digest and section positions as the original benchmark. Each row below starts with a fresh project and browser. The medians exclude the first visit. The scripts visit the page again each time.
+We repeated the [static page test](../README.md) with the installed tarball at `6b3507c` and the original checkout at `8f800d9`, using the same Node, Playwright and Chromium versions for both. [All 30 observations](install-open.json) produced the same overview PNG digest and section positions as the original benchmark. Each row below starts with a fresh project and browser. The medians exclude the first visit. The scripts visit the page again each time.
 
 | Run order | First visit, ms | Median of five repeats, ms |
 | --- | ---: | ---: |
@@ -48,9 +48,9 @@ These measurements use `npm pack --json` with npm 11.19.1 on Linux. They exclude
 | Original Magpie | 775,591 | 2,118,172 |
 | Fast visits | 591,421 | 1,683,761 |
 | Motif CLI 0.3.0 | 223,760 | 652,560 |
-| Integrated Magpie | 720,222 | 2,025,958 |
+| Integrated Magpie | 720,459 | 2,026,519 |
 
-Adding these commands costs 128,801 packed bytes over the fast visits package. The result is 7.1% smaller than the original Magpie package. It uses the existing dependencies, shared Chromium process and optional Playwright installation. The study reports and test data live in the repository and stay out of the package.
+Adding these commands costs 129,038 packed bytes over the fast visits package. The result is 7.1% smaller than the original Magpie package. It uses the existing dependencies, shared Chromium process and optional Playwright installation. The study reports and test data live in the repository and stay out of the package.
 
 ## Preparing a blind comparison
 

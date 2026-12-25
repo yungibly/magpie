@@ -65,7 +65,7 @@ Write one trusted argument array or request object per line and read one reply p
 
 ## Install
 
-Use Node 20.9 or newer. Start in a checkout of this repository.
+Use Node 20.9 or newer. For public references behind an HTTP or HTTPS environment proxy, use Node 22.21+ or 24.5+. Start in a checkout of this repository.
 
 ```sh
 npm install

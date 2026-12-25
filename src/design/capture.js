@@ -200,6 +200,13 @@ async function measure(cdp, options, focused = false) {
   return result.value
 }
 
+// Initialize layout on about:blank before navigating. Chromium headless shell
+// 153 can otherwise send a pointer move at (0,0) to the first real document.
+// A hover handler may replace its own target before we can record it.
+export async function prepareViewport(page) {
+  await page.evaluate(() => document.documentElement.clientWidth)
+}
+
 async function visit(browser, req, observe, focused) {
   const { url, width, height, theme, css, waitMs, guarded, stops } = req
   const target = new URL(url), viewport = { width, height }
@@ -212,6 +219,7 @@ async function visit(browser, req, observe, focused) {
   let status = 0
   try {
     const page = await context.newPage()
+    await prepareViewport(page)
     let scriptErrors = 0
     if(stops.length) page.on('pageerror',()=>scriptErrors++)
     // Chromium can reject goto() on a response with an empty error body.
