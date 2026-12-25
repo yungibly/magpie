@@ -1,7 +1,9 @@
 export const typeOptions={
-  usage:`magpie direction --type "Headline" [--type "Other copy" ...] --font [NAME=]file.woff2 [--font ...]
+  usage:`magpie direction [NAME] --type "Headline" [--type "Other copy" ...] --font [NAME=]file.woff2 [--font ...]
   [--weights 400,700] [--tracks=-0.035,0] [--widths 960,342] [--heights 260,180]
   [--lines 2,3] [--max 240] [--clamp] [--theme light|dark]
+With a study, --widths selects captured viewports. Estimate the display block from the ink in
+each picture. Without a study, --widths and --heights specify your own text boxes.
 Compare 1–3 phrases in up to 6 local WOFF2, TTF or OTF files, up to 16 combinations.
 Breaks are balanced at spaces. Insert a newline or \\n to keep a deliberate break.
 Defaults are weight 400, 0 em tracking, 2 lines and 240 px maximum size. Set height and

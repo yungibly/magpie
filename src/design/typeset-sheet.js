@@ -15,7 +15,8 @@ export function sheet({rows,boxes,dark}) {
     return col
   })
   canvas.width=Math.max(440,x-gap+margin)
-  canvas.height=120+sum(heights.map(h=>Math.ceil(h*scale)+92))
+  const reference=boxes[0].stencil?Math.ceil(Math.max(...boxes.map(b=>b.height))*scale)+62:0
+  canvas.height=120+reference+sum(heights.map(h=>Math.ceil(h*scale)+92))
   c.imageSmoothingQuality='high'
   const right=canvas.width-margin
   const [paper,ink,mute,line,accent]=dark?['#171818','#f6f5ef','#aeaead','#444443','#93b7ff']:
@@ -49,6 +50,13 @@ export function sheet({rows,boxes,dark}) {
     if(w>n+100)label('≤ '+limit+' line'+(limit===1?'':'s'),x+n+16,86,mono,mute)
   }
   let y=105
+  if(reference){
+    rule(margin,y,right-margin,1)
+    label('ESTIMATED SOURCE INK',margin,y+24,mono,mute)
+    for(const col of cols)for(const [l,t,w,h] of col.stencil)
+      rule(col.x+l*scale,y+38+t*scale,w*scale,Math.max(1,h*scale-1),mute)
+    y+=reference
+  }
   for(const [index,row] of rows.entries()){
     const h=Math.ceil(heights[index]*scale)
     rule(margin,y,right-margin,1)

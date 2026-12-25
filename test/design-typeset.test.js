@@ -9,6 +9,7 @@ import {workspace} from '../src/design/library.js'
 import {typeOptions} from '../src/design/type-options.js'
 import {typeset} from '../src/design/typeset.js'
 import {parseArgs} from '../src/cli.js'
+import {invoke} from '../src/commands/batch.js'
 import {workbench} from './fixtures/explore/workbench.js'
 
 function context(...args){
@@ -38,6 +39,24 @@ const file=[
   '/System/Library/Fonts/Supplemental/Times New Roman Italic.ttf',
   'C:/Windows/Fonts/timesi.ttf'
 ].find(existsSync)
+
+test('direction fits original type in the ink of a saved study',{skip:!file},async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const {writeFile}=await import('node:fs/promises')
+  const draft=join(store.home,'reference.html')
+  await writeFile(draft,'<!doctype html><h1 style="font: bold 58px/1 sans-serif">Open late</h1>')
+  const saved=await invoke(['reference',draft,'--as','late','--widths','390','--board','--fields','board'],store)
+  assert.ok(existsSync(saved.board))
+  const result=await invoke(['direction','late','--type','Evenings','--font',file],store)
+  assert.equal(result.source[0].viewport,390)
+  assert.equal(result.source[0].lines.length,1)
+  const [box]=result.boxes
+  assert.ok(box.width>180&&box.width<355)
+  assert.equal(result.specimens[0].views[0].width,box.width)
+  assert.ok(result.specimens[0].views[0].size>0)
+  assert.doesNotMatch(JSON.stringify(result),/Open late/)
+})
 
 test('local type proofs preserve hard breaks, private artifacts and CSS ink margins',{skip:!file},async t=>{
   const {store,close}=await workbench()

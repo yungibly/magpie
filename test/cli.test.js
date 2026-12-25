@@ -16,6 +16,18 @@ test('every command loads and has a summary and a usage line', async () => {
 test('options: values, repeats, --no- and =', () => {
   assert.deepEqual(parseArgs(['a', '--n', '3', '--on', '--no-off', '--k=v', '--t', '1', '--t', '2'], { bool: ['on', 'off'], multi: ['t'] }), { args: ['a'], flags: { n: '3', on: true, off: false, k: 'v', t: ['1', '2'] } })
 })
+
+test('focused help, full discovery and compact projections work without a browser',async()=>{
+  const [start,all,help,short,bad]=await Promise.all([run('--json','help'),run('help','all','--json'),
+    run('help','review','--json'),run('reference','--fields','studies,absent'),run('reference','--fields','foo..bar')])
+  assert.deepEqual(JSON.parse(start.out).steps.map(s=>s.name),['reference','direction','review'])
+  const names=JSON.parse(all.out).map(c=>c.name)
+  for(const name of ['batch','open','peek','tour','match','why','close'])assert.ok(names.includes(name))
+  assert.match(JSON.parse(help.out).usage,/--edit/)
+  assert.equal(short.out,'{"studies":[],"absent":null}\n')
+  assert.equal(bad.code,1)
+  assert.match(bad.err,/dot paths/)
+})
 test('an option that is not in the help is refused, with a suggestion', () => {
   const cmd = { name: 'x', usage: 'magpie x [--facet type]' }
   assert.equal(unknownFlag({ facet: 'type', json: true }, cmd), null)

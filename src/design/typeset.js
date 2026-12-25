@@ -13,7 +13,7 @@ function settings({args,flags:f}) {
     return values.map(Number)
   }
   const widths=numbers('widths','960,342',96,2560,3)
-  if(new Set(widths).size!==widths.length||f.clamp&&widths.length!==2)
+  if((!f.fromSource||f.clamp)&&new Set(widths).size!==widths.length||f.clamp&&widths.length!==2)
     throw Error('Use distinct text box widths. --clamp needs two.')
   function perWidth(flag,initial,min,max) {
     const values=numbers(flag,initial,min,max,widths.length)
@@ -105,18 +105,23 @@ async function load(page,faces,{copy,weights},warnings) {
   })
 }
 
-function describe({board,specimens,warnings}) {
+function describe({board,specimens,warnings,source}) {
   const rows=specimens.map(s=>{
     const lines=s.views.map(v=>v.lines?.join(' / '))
     const shared=new Set(lines).size===1&&lines[0]
     const values=s.views.map((v,i)=>v.width+' → '+(v.size?v.size+'/'+v.leading+' px'+(shared?'':'  '+lines[i]):'no fit'))
     return [s.id+'  '+s.font+'  '+(s.fixed?'fixed':s.weight)+'  '+s.track+'em',...values,shared,s.fluid?.size].filter(Boolean).join('   ·   ')
   })
-  return [board,...rows,...warnings,'Size/leading in px. Use --json for the exact CSS, insets and breaks.'].join('\n')
+  const blocks=(source||[]).map(s=>s.viewport+'px · estimated display ink ['+s.rect+'] · '+s.lines.length+' lines · '+s.image)
+  return [board,...blocks,...rows,...warnings,'Size/leading in px. Use --json for the exact CSS, insets and breaks.'].join('\n')
 }
 
 export async function typeset(lib,ctx,connect) {
-  const opts=settings(ctx),files=await readFaces(opts.fonts),warnings=[]
+  const input=ctx.study?await (await import('./type-source.js')).fromStudy(lib,ctx.study,ctx.flags):ctx
+  const {source}=input
+  const opts=settings({args:ctx.args,flags:input.flags}),files=await readFaces(opts.fonts)
+  const warnings=source?.flatMap(s=>s.warnings.map(w=>s.viewport+'px · '+w))||[]
+  if(source)opts.boxes.forEach((b,i)=>b.stencil=source[i].lines)
   const {browser}=await connect()
   const page=await browser.newPage({offline:true,serviceWorkers:'block',acceptDownloads:false})
   try{
@@ -133,7 +138,7 @@ export async function typeset(lib,ctx,connect) {
     const board=join(dir,'specimen.png')
     await save(board,bytes)
     const fonts=faces.map(({name,range})=>({name,weight:range?.join(' ')}))
-    const data={board,boxes:opts.boxes,fonts,specimens,warnings,
+    const data={board,source,boxes:opts.boxes.map(({stencil,...box})=>box),fonts,specimens,warnings,
       use:'Register each file under its name and weight with @font-face. Join lines with newlines in a block. '+
         (opts.clamp?'Use container-type: inline-size on its parent. ':'')+
         'Ink is x, y, width, height in CSS px. Recheck these Chromium samples in your layout.'}

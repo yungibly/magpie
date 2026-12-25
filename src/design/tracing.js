@@ -10,7 +10,7 @@ const fill={fit:'fill'}
 
 // One bounded decode for the geometry, colour sketch and contrast study.
 // Restrict the input formats before letting sharp inspect a saved capture.
-async function read({width,height,image}) {
+export async function read({width,height,image}) {
   if (!Buffer.isBuffer(image) || image.length>64*1024*1024 ||
       !(image.toString('hex',0,3)==='ffd8ff' || image.toString('hex',0,8)==='89504e470d0a1a0a' ||
         image.toString('latin1',0,4)==='RIFF' && image.toString('latin1',8,12)==='WEBP'))

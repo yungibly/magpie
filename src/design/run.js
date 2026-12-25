@@ -24,16 +24,53 @@ async function styles(files=[]) {
   }))
 }
 
-export async function execute(cmd,ctx) {
+// Disjoint modes keep review unambiguous. Reject ignored switches before
+// opening a tab or running any steps against the local application.
+function route(cmd,{args,flags:f}) {
+  const any=keys=>keys.split(' ').some(k=>f[k]!==undefined)
+  const mode=(name,keys)=>{
+    const allowed=new Set(('json help session home fields widths '+keys).split(' '))
+    const bad=Object.keys(f).find(k=>!allowed.has(k))
+    if(bad)throw Error('Cannot use --'+bad+' here. See magpie help '+cmd+'.')
+    return name
+  }
+  if(cmd==='direction'&&any('type font tracks weights lines heights max clamp theme')){
+    if(args.length>1)throw Error('Use one study with --type.')
+    return mode('typeset','type font tracks weights lines heights max clamp theme')
+  }
+  if(cmd==='review') {
+    const shared='theme wait ref '
+    if (any('route track flow live mobile crops')) {
+      if(args.length!==1)throw Error('Use one local origin for a journey.')
+      return mode('tour',shared+'route track flow live mobile crops goal css trace')
+    }
+    if (f.edit||f.try||f.cut||f.sheet||f.trace||f.png||args.length>1 || (f.ref?.length||0)+args.length>1)
+      return mode('proof',shared+'scope edit try cut sheet trace png')
+  }
+  return cmd
+}
+
+export async function execute(name,ctx) {
+  const cmd=route(name,ctx)
   const {flags:f,args:[arg,...args]}=ctx
   const print=(data,summary)=>ctx.print(clean(summary),data)
   if(cmd==='guide') {
     const guide=await readFile(new URL('../../skill/design.md',import.meta.url),'utf8')
     return print({guide},guide)
   }
-  if(args.length&&cmd!=='direction'&&!(cmd==='match'&&args.length===1)) throw Error('Unexpected arguments. See magpie '+cmd+' --help.')
+  if(args.length&&!['direction','proof','typeset'].includes(cmd)&&!(cmd==='match'&&args.length===1)) throw Error('Unexpected arguments. See magpie '+cmd+' --help.')
   const lib=await workspace(ctx.store)
   const connect=async()=>({browser:(await ctx.browser()).context.browser()})
+  if(cmd==='typeset'){
+    const {typeset}=await import('./typeset.js')
+    const result=await typeset(lib,{...ctx,args:f.type||[],study:arg},connect)
+    return print(result,result.summary)
+  }
+  if(cmd==='proof'){
+    const {proof,describe}=await import('./proof.js')
+    const result=await proof(lib,ctx.args,{...f,waitMs:number(f.wait),styles:await styles(f.try)},connect)
+    return print(result,describe(result))
+  }
   if(cmd==='match') {
     const {match}=await import('./match.js')
     const result=await match(lib,ctx.args,f)
@@ -85,7 +122,7 @@ export async function execute(cmd,ctx) {
   }
   const {targets}=await import('./frames.js')
   const files=f.css!==undefined?['trial='+f.css]:f.try
-  const opts={url:arg,ref:f.ref,goal:f.goal,scope:f.scope,theme:f.theme,recall:f.recall,map:f.map,full:f.full,pairs:f.pair,waitMs:number(f.wait),
+  const opts={url:arg,ref:f.ref?.[0],goal:f.goal,scope:f.scope,theme:f.theme,recall:f.recall,map:f.map,full:f.full,pairs:f.pair,waitMs:number(f.wait),
     widths:f.widths,guard:f.guard,bindings:targets(f.bind),cases:f.stress?await input(f.stress,true):[],candidates:await styles(files)}
   if(cmd==='compare'){
     const {compare,describeComparison}=await import('./compare.js')

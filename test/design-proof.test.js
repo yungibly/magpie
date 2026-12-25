@@ -1,0 +1,124 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFile,writeFile,stat} from 'node:fs/promises'
+import {join} from 'node:path'
+import {once} from 'node:events'
+import {createServer} from 'node:http'
+import sharp from 'sharp'
+import {workbench} from './fixtures/explore/workbench.js'
+import {invoke} from '../src/commands/batch.js'
+import {displayBlock} from '../src/design/type-source.js'
+
+test('headline fitting groups tightly set words and keeps distant titles out',()=>{
+  const line=(l,t,w)=>({l,r:l+w,t,b:t+32,em:40})
+  const block=displayBlock([line(0,0,180),line(0,38,60),line(75,38,85),line(0,400,120)],2,2)
+  assert.deepEqual(block.rect,[0,0,360,140])
+  assert.deepEqual(block.lines,[[0,0,360,64],[0,76,320,64]])
+  assert.equal(displayBlock([]),null)
+})
+
+const doc=`<!doctype html><meta name=viewport content="width=device-width">
+<style>
+*{margin:0} body{font:14px sans-serif;background:white} h1{font-size:38px}
+.panel{box-shadow:0 2px 6px #333;border:2px solid blue;border-radius:12px;padding:8px}
+.ad{background:red;height:120px} main{padding-bottom:1000px}
+button{display:block;height:30px}a{display:inline-block;padding:8px}
+</style>
+<header><a href="/all?private-token">Shop</a></header>
+<main>
+<div class="ad" style="color:white">Notes</div>
+<article class="panel">
+<p class="intro">Our offer</p><h1>Distinctive copy</h1>
+<p class="date">Doors 9pm</p><h2>Late shifts</h2>
+<div aria-live="polite">Out of stock</div><h2>Stock</h2>
+<p class="quantity">Sold out</p><p class="quantity">Sold out</p>
+<a href="/all?private-token">Everything</a>
+<button class="buy">Buy</button></article></main>`
+
+async function site(t) {
+  const {store,close}=await workbench()
+  let visits=0
+  const server=createServer((req,res)=>{
+    if(req.url==='/favicon.ico')return res.writeHead(204).end()
+    visits++
+    res.writeHead(200,{'content-type':'text/html'}).end(doc)
+  }).listen(0,'127.0.0.1')
+  t.after(async()=>{server.close();await close()})
+  await once(server,'listening')
+  const url='http://127.0.0.1:'+server.address().port
+  return {url,store,visits:()=>visits,run:(...args)=>invoke(args,store)}
+}
+
+test('review isolates CSS and cut alternatives in a single visit and measures their cost',async t=>{
+  const {url,run,store,visits}=await site(t)
+  const style=join(store.home,'blue.css'),restore=join(store.home,'control.css')
+  await writeFile(style,'body{background:blue}.buy{display:none}')
+  await writeFile(restore,'body{background:white}')
+  const r=await run('review',url,'--widths','390','--edit','--cut','.ad','--try',style,'--try',restore,'--png')
+  assert.equal(visits(),1)
+  assert.equal(r.visits,1)
+  assert.deepEqual(r.rows.map(row=>row.label),['original','edit','cut 1','blue','control'])
+  const [base,edit,cut,blue,restored]=r.rows.map(row=>row.views[0])
+  assert.deepEqual(edit.removed,['p.intro'])
+  assert.deepEqual(edit.frames,['article.panel'])
+  assert.deepEqual(base.echoes,['p.quantity'])
+  assert.equal(base.destinations[0].count,2)
+  assert.equal(edit.lost,0)
+  assert.equal(cut.heightChange,-120)
+  assert.equal(cut.moved.from-cut.moved.to,120)
+  assert.equal(blue.heightChange,-30)
+  assert.equal(blue.lost,1)
+  assert.deepEqual(blue.missing,['button.buy'])
+  assert.equal(restored.heightChange,0)
+  const pixels=v=>sharp(v.image).raw().toBuffer()
+  assert.ok((await pixels(base)).equals(await pixels(restored)))
+  assert.ok(!(await pixels(base)).equals(await pixels(edit)))
+  assert.doesNotMatch(await readFile(r.path,'utf8'),/Distinctive copy|private-token|Out of stock|Sold out/)
+  assert.equal((await sharp(r.board).metadata()).format,'webp')
+  assert.equal((await stat(r.path)).mode&0o077,0)
+})
+
+test('a single reference works offline, beside a file, or across a local journey',async t=>{
+  const {url,run,store,visits}=await site(t)
+  const first=await run('reference',url,'--as','print','--widths','390','--board')
+  const again=await run('direction','print','--board')
+  assert.equal(again.board,first.board)
+  const picked=await run('direction','print','--board','--fields','board,sources.*.views.*.image')
+  assert.deepEqual(picked,{board:first.board,'sources.*.views.*.image':[[first.sources[0].views[0].image]]})
+  const different=await run('direction','--take','layout=print','--board')
+  assert.notEqual(different.board,first.board)
+  const before=visits()
+  const saved=await run('review','--ref','print','--sheet','--trace')
+  assert.equal(saved.visits,0)
+  assert.equal(visits(),before)
+  assert.deepEqual(saved.rows[0].views.map(v=>v.width),[390])
+  const file=join(store.home,'draft.html')
+  await writeFile(file,doc)
+  const drafts=await run('review',file,file,'--ref','print','--trace')
+  assert.equal(drafts.visits,2)
+  assert.equal(drafts.trace.length,3)
+  assert.equal((await sharp(drafts.map).metadata()).format,'webp')
+  assert.equal(await readFile(file,'utf8'),doc)
+  const tour=await run('review',url,'--widths','390','--route','/','--route','/cart','--ref','print','--trace')
+  assert.deepEqual(tour.references,['print'])
+  assert.equal(tour.sources.length,2)
+  assert.equal(tour.trace.length,3)
+  const transfer=await run('direction','print','--against',tour.id+':2')
+  assert.equal(transfer.target.views[0].route,'/cart')
+})
+
+test('mode mistakes and bad inputs fail before the agent runs the wrong experiment',async t=>{
+  const {run,visits,url}=await site(t)
+  await assert.rejects(run('review',url,'--route','/','--cut','aside'),/--cut/)
+  await assert.rejects(run('review',url,'--edit','--bind','buy=button'),/--bind/)
+  await assert.rejects(run('review',url,url,'--edit'),/one local target/)
+  await assert.rejects(run('review','https://example.org','--sheet'),/local HTML/)
+  await assert.rejects(run('review',url,'--cut',''),/cut selector/)
+  await assert.rejects(run('review',url,'--ref','../other'),/reference/)
+  await assert.rejects(run('review',url,'--sheet','--wait','10001'),/10000/)
+  await assert.rejects(run('direction','print','other','--type','copy'),/one study/)
+  assert.equal(visits(),0)
+  await assert.rejects(run('review',url,'--widths','390','--scope','main','--cut','header'),/outside the scope/)
+  await assert.rejects(run('review',url,'--widths','390','--cut','.absent'),/matched no element/)
+})
+

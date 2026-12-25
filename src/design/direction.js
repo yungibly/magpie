@@ -1,6 +1,6 @@
 import {join} from 'node:path'
-import {createHash} from 'node:crypto'
-import {readdir, lstat} from 'node:fs/promises'
+import {createHash,randomUUID} from 'node:crypto'
+import {readdir, lstat,rename} from 'node:fs/promises'
 import {parseWidths,safeId,studyId,screenshot} from './library.js'
 import {across,folder,readRecord,persist,newRun,save} from './frames.js'
 
@@ -16,8 +16,7 @@ const heightAt = w => w<=500?844:900
 
 // Immutable captures can be remixed hundreds of times. Hash both inputs so
 // replacing a frame on disk never silently reuses its old measurements.
-async function measured(lib,sample,ref) {
-  const pixels=await screenshot(lib,ref,sample)
+async function measured(lib,sample,pixels) {
   const id=createHash('sha256').update('structure-v1').update(pixels)
     .update(JSON.stringify([sample.width,sample.height,sample.boxes])).digest('hex')
   const path=join(await folder(lib.root,'analysis'),id+'.json')
@@ -28,6 +27,24 @@ async function measured(lib,sample,ref) {
   const result=await structure(sample,pixels)
   await persist(path,result).catch(e=>{if(e.code!=='EEXIST')throw e})
   return result
+}
+
+// Saved views are immutable. Key the sheet by the actual input bytes,
+// order, dimensions and labels so repeated consultations reuse one file.
+// Cropped regions and live builds get fresh output directories.
+async function cachedSheet(lib,rows,hashes) {
+  const key=rows.map(({id,take,views})=>[id,take,views.map(v=>[v.width,v.height,hashes.get(v.image)])])
+  const digest=createHash('sha256').update(JSON.stringify(['contact-v1',key])).digest('hex')
+  const dir=await folder(lib.root,'analysis')
+  const path=join(dir,digest+'.png')
+  const found=await lstat(path).catch(()=>null)
+  if(found?.isFile()&&found.size>0)return path
+  if(found)throw Error('Invalid cached sheet.')
+  const {contact}=await import('./board.js')
+  const tmp=join(dir,'.'+randomUUID())
+  await save(tmp,await contact(rows))
+  await rename(tmp,path)
+  return path
 }
 
 export async function reference(lib,ctx,connect) {
@@ -68,7 +85,12 @@ export async function direction(lib,{args,flags:f}) {
   if(f.crop&&f.against)throw Error('Compare whole frames with --against, or omit it to inspect a cropped region.')
   const cutting=f.crop?await import('./region.js'):null
   const regions=cutting?.crops(f.crop,choices)
-  const output=(regions||f.board)?await newRun(lib,'d'):null
+  const output=(regions||f.board&&f.against)?await newRun(lib,'d'):null
+  const hashes=new Map()
+  // A caller fetching images will not read the contrast map or palette.
+  // Keep every immutable capture so a later direction can measure it.
+  const imagesOnly=!f.against&&f.fields&&f.fields.split(',').every(k=>
+    /^(?:format|goal|board|limit|sources\.(?:\*|\d+)\.(?:id|take|views\.(?:\*|\d+)\.(?:width|height|image|warnings)))$/.test(k))
   const sources=[]
   for(const [id,take] of choices) {
     if(!studyId(id))throw Error('Expected a saved reference name.')
@@ -78,7 +100,9 @@ export async function direction(lib,{args,flags:f}) {
       const ref=id+':'+w
       const sample=await lib.get(ref)
       const piece=regions?.has(id)?await cutting.region(lib,sample,ref,regions.get(id),output.dir):null
-      const frame=piece?.frame||await measured(lib,sample,ref)
+      const pixels=piece?null:await screenshot(lib,ref,sample)
+      if(f.board&&!output)hashes.set(sample.imagePath,createHash('sha256').update(pixels).digest('hex'))
+      const frame=piece?.frame||(imagesOnly?{}:await measured(lib,sample,pixels))
       return {width:w,height:sample.height,image:piece?.image||sample.imagePath,patch:piece?.patch,offset:sample.offset,requestedY:sample.requestedY,capture:sample.capture,
         ...(!piece&&take.includes('media')&&sample.crops?{crops:sample.crops}:{}),
         ...Object.fromEntries(take.map(k=>[k,frame[k]])),warnings:useful(sample.warnings||[])}
@@ -87,7 +111,8 @@ export async function direction(lib,{args,flags:f}) {
   }
   let board
   const challenge=f.against?await (await import('./transfer.js')).compareDirection(lib,sources,f.against):{}
-  if(f.board) {
+  if(f.board&&!output) board=await cachedSheet(lib,sources,hashes)
+  else if(f.board) {
     const {contact}=await import('./board.js')
     const {dir}=output
     const rows=challenge.target?[...sources,challenge.target]:sources
@@ -102,8 +127,17 @@ export async function tour(lib,{args:[url],flags:f},connect) {
   return journey(lib,{url,...f,waitMs:time(f.wait)},await connect())
 }
 
-function describeFrame(v) {
+function describeFrame(v,short) {
   const {type:t,layout:l,media,palette}=v
+  if(short) {
+    const row=[v.width+'px'+(v.offset?' +'+v.offset:''),
+      t?t.px+'px '+t.face+(t.ratio?' '+t.ratio+'×':''):t===null?'no measured type':null,
+      l&&l.quiet+'% quiet',media?.[0]&&media[0].role+' '+media[0].percent+'%',
+      palette?.slice(0,3).map(p=>p.hex).join(' '),v.patch&&'patch '+v.patch,
+      v.findings?.length&&[...new Set(v.findings.map(i=>i.kind))].join(', ')]
+    return ['  '+row.filter(Boolean).join(' · '),...v.coverage||[],v.cropSheet,
+      ...v.warnings.map(s=>'  ! '+s)].filter(Boolean).join('\n')
+  }
   const lines=[v.width+'×'+v.height+(v.patch?' patch ['+v.patch+']':'')+(v.offset!==undefined?' at '+v.offset+'px':'')+
     (v.requestedY!==undefined?' (requested '+v.requestedY+'px)':'')+'   '+v.image]
   if (t) {
@@ -128,6 +162,7 @@ function describeFrame(v) {
 
 export function describe(result) {
   if(result.studies)return result.studies.join('\n')||'No studies. Use magpie reference URL --as NAME.'
-  return [result.id,result.goal,result.board,result.glance,...result.sources.flatMap(s=>['\n'+s.id,...s.views.map(describeFrame)]),
+  return [result.id,result.goal,result.board,result.glance,result.map,result.key,...result.sources.flatMap(s=>['\n'+s.id,...s.views.map(v=>describeFrame(v,!!result.board))]),
+    result.board&&'Use --json for full measurements and image paths.',
     ...(result.observations||[]),result.limit,result.path].filter(Boolean).join('\n')
 }

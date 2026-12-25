@@ -4,6 +4,18 @@
 
 [Install](#install) · [Agent guide](skill/design.md) · [Complete workflow](docs/DESIGN.md) · [Benchmarks](bench/README.md)
 
+## Start with three commands
+
+| Task | Command |
+| --- | --- |
+| Save a responsive study | `magpie reference https://example.org --as print --stops 40 --board` |
+| Try your own words in the measured space | `magpie direction print --type "Summer season" --font display.woff2` |
+| Put sketches beside the real page | `magpie review a.html b.html --ref print --trace` |
+| See what a cut costs | `magpie review :5173 --edit --cut .banner` |
+| Follow a complete local site | `magpie review :5173 --route / --route /work --ref print --mobile` |
+
+Substitute your URL, local files, selectors and routes. Open the image paths it prints. For a small machine reply, append `--fields board,map` to the sketch comparison. Use `magpie help review` for options, `magpie guide` for the design process or `magpie help all` for the full command list. Existing command names work in scripts.
+
 ## Build from two references
 
 Suppose you like the space around the type on a specimen page and the way a product site crops a photograph on phones. Bring those choices into the same view.
@@ -18,13 +30,13 @@ magpie direction --take type=print --take layout=print@40 --take media=studio@40
 Open the pictures. Name the relationship you want to try. Write your own markup, imagery and type. On a local app, see how the result holds together from the landing page to the decision.
 
 ```sh
-magpie tour :5173 --route / --route /work --route /estimate --track choices=.option --mobile --live 1200 --crops
+magpie review :5173 --route / --route /work --route /estimate --ref print --track choices=.option --mobile --live 1200 --crops
 magpie direction --take type=print --take media=studio@40 --against TOUR:2 --board
 ```
 
 Replace `TOUR` with the printed run ID. The second command compares the second recorded view with the sources at matching widths. Inspect any place where the design changes in opposite directions on a phone. Open the crop sheets to see which parts of your images still fit. Keep a difference if it helps your visitor.
 
-Use `tour --flow` to test a filled estimate or an edited order. Use `review` to inspect reading order and clipping. For independent criticism, `match` gives each reviewer an anonymous pair of whole sites and `decide` reveals the votes. [Walk through a complete example](docs/DESIGN.md).
+Use `review --flow` to test a filled estimate or an edited order. A single `review` without a journey or alternatives inspects reading order and clipping. For independent criticism, `match` gives each reviewer an anonymous pair of whole sites and `decide` reveals the votes. [Walk through a complete example](docs/DESIGN.md).
 
 ## Keep a reusable decision
 
