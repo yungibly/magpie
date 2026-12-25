@@ -9,7 +9,7 @@ import { connect } from './core/browser.js'
 import { UserError } from './core/util.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const GROUPS = ['explore', 'study', 'library', 'setup']
+const GROUPS = ['explore', 'study', 'design', 'library', 'setup']
 
 export async function loadCommands(wanted) {
   const dir = path.join(here, 'commands')

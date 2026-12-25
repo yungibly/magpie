@@ -1,0 +1,116 @@
+import {join} from 'node:path'
+import {readRecord,newRun,persist,save,board,across} from './frames.js'
+import {parseWidths} from './library.js'
+import {localURL} from './prove.js'
+import {pageReady} from './capture.js'
+import {extract} from './model/extract.js'
+import {structure} from './model/structure.js'
+import {inspect} from './fastshot.js'
+
+function plan(url,steps) {
+  if(!Array.isArray(steps)||!steps.length||steps.length>24)throw Error('Choose 1–24 steps.')
+  const names=['route','click','hover','fill','select']
+  const prepared=steps.map((s,i)=>{
+    const keys=names.filter(k=>typeof s?.[k]==='string' && s[k].trim())
+    if(keys.length!==1 || Object.keys(s).some(k=>![...keys,'label','value','capture'].includes(k)) ||
+       (s.capture!==undefined&&typeof s.capture!=='boolean'))throw Error('Use one action per step, with optional label and capture.')
+    const [action]=keys, arg=s[action]
+    if(['fill','select'].includes(action)&&typeof s.value!=='string') throw Error('Give '+action+' a string value.')
+    if(action==='route') {
+      const dest=new URL(arg,url)
+      if(dest.origin!==url.origin||dest.username||dest.password)throw Error('Keep each route on the local origin.')
+    }
+    return {action,arg,value:s.value,label:String(s.label||((i+1)+' · '+(action==='route'?arg:action))).slice(0,90),show:s.capture!==false}
+  })
+  const n=prepared.filter(s=>s.show).length
+  if(!n||n>8)throw Error('Record one to eight stops. Use "capture":false to skip intermediate steps.')
+  return prepared
+}
+
+async function run(browser,url,steps,width,{theme='light',waitMs},dir) {
+  const height=width<=500?844:900
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:theme,
+    serviceWorkers:'block',acceptDownloads:false,reducedMotion:'reduce'})
+  try {
+    page.setDefaultTimeout(7000)
+    const problems=new Set()
+    page.on('pageerror',()=>problems.add('The page raised a script error.'))
+    await page.context().route('**/*',route=>{
+      const req=route.request()
+      if(req.isNavigationRequest() && new URL(req.url()).origin!==url.origin)return route.abort()
+      return route.continue()
+    })
+    page.context().on('page',tab=>{if(tab!==page)tab.close().catch(()=>{})})
+    const load=async address=>{
+      const res=await page.goto(address,{waitUntil:'domcontentloaded',timeout:15000})
+      if(res&&!res.ok())throw Error('Local route returned HTTP '+res.status()+'.')
+    }
+    if(steps[0].action!=='route')await load(url.href)
+    const frames=[]
+    for(const [i,{action,arg,show,value,label}] of steps.entries()) {
+      try {
+        if(action==='route')await load(new URL(arg,url).href)
+        else {
+          const item=page.locator(arg)
+          if(action==='click')await item.click()
+          if(action==='hover')await item.hover()
+          if(action==='fill')await item.fill(value)
+          if(action==='select')await item.selectOption(value)
+        }
+        if(!show)continue
+        await page.waitForLoadState('domcontentloaded')
+        if(waitMs)await page.waitForTimeout(waitMs)
+        if(new URL(page.url()).origin!==url.origin)throw Error('Page left the local app.')
+        const ready=await page.evaluate(pageReady,height)
+        const sample=await page.evaluate(extract)
+        const {findings}=await page.evaluate(inspect)
+        const extra=await page.evaluate(()=>({
+          overflow:document.documentElement.scrollWidth-innerWidth,
+          broken:[...document.images].filter(im=>im.complete&&!im.naturalWidth&&im.getBoundingClientRect().width>1).length,
+          title:document.title,
+          route:location.pathname
+        }))
+        const image=await page.screenshot({type:'png',timeout:8000})
+        const file=join(dir,width+'-'+(i+1)+'.png')
+        await save(file,image)
+        const warnings=[...problems,...sample.warnings.filter(s=>!s.startsWith('Background images, gradients'))]
+        problems.clear()
+        if(!ready)warnings.push('Page or media still changing. Check this frame.')
+        if(extra.overflow>1)warnings.push(extra.overflow+'px of horizontal document overflow.')
+        if(extra.broken)warnings.push(extra.broken+' image(s) failed to load.')
+        const view={...await structure(sample,image),...extra,pageHeight:sample.pageHeight,image:file,warnings,
+          findings:findings.slice(0,10).map(({kind,el,at,ratio})=>({kind,el,at,ratio}))}
+        frames.push({view,label,tile:{width,height,image,label:(i+1)+' / '+width}})
+      } catch(e) {throw Error(width+'px, step '+(i+1)+' ('+action+') · '+e.message.split('\n')[0])}
+    }
+    return frames
+  }finally{await page.close().catch(()=>{})}
+}
+
+export async function journey(lib,options,{browser}) {
+  const {route,flow,goal}=options
+  const url=localURL(options.url)
+  if(url.protocol==='file:')throw Error('Use a running local app for a tour.')
+  if(route&&flow)throw Error('Choose either --route or --flow.')
+  const steps=plan(url,flow?await readRecord(flow,100000):(route||[url.href]).map(route=>({route})))
+  const widths=parseWidths(options.widths)
+  if(widths.length*steps.filter(s=>s.show).length>24)throw Error('Use at most 24 frames per tour.')
+  const {dir,id}=await newRun(lib,'t')
+  const rows=await across(widths,w=>run(browser,url,steps,w,options,dir),2)
+  const sources=rows[0].map(({label},i)=>({id:label,views:rows.map(row=>row[i].view)}))
+  const pictures=await board(browser,rows[0].map((_,i)=>rows.map(row=>row[i].tile)),dir)
+  const observations=[]
+  for(const row of rows) {
+    if(row.length<2)continue
+    const views=row.map(s=>s.view), w=views[0].width
+    const sizes=views.map(v=>v.type?.px??'–')
+    const air=views.map(v=>v.layout.quiet)
+    observations.push(w+'px · largest type '+sizes.join(' → ')+' · low-detail area (%) '+air.join(' → '))
+    if(new Set(views.map(v=>v.route)).size>1 && new Set(views.map(v=>v.title)).size===1)
+      observations.push(w+'px · different routes share one document title. Check how a visitor tells them apart.')
+  }
+  const result={format:'magpie/tour@1',id,goal,sources,observations,...pictures,path:join(dir,'tour.json'),
+    limit:'One fresh tab per width. Reduced motion. These frames show the top of each state. Check live behavior separately.'}
+  await persist(result.path,result)
+  return result
+}
