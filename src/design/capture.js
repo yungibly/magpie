@@ -7,7 +7,7 @@ import { guardedContext, publicWeb, webHost } from './public-web.js'
 import { openFile, fixtureOrigin } from './local-file.js'
 import { privateBrowser as launch } from '../core/browser.js'
 
-function normalize({ url, width = 1440, height = 900, theme = 'light', css, waitMs = 0, stops = [] }) {
+function normalize({ url, width = 1440, height = 900, theme = 'light', css, waitMs = 0, stops = [], early = false }) {
   if (typeof url !== 'string' || !url.trim() || url.length > 2048) throw Error('Enter a web address.')
   if (!Number.isInteger(width) || width < 320 || width > 2560 ||
       !Number.isInteger(height) || height < 300 || height > 1800) throw Error('Use a viewport 320–2560 px wide and 300–1800 px high.')
@@ -26,7 +26,7 @@ function normalize({ url, width = 1440, height = 900, theme = 'light', css, wait
   const guarded = target.protocol !== 'file:' && !/^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i.test(target.hostname)
   if (guarded) webHost(target)
   if (guarded && css) throw Error('Custom CSS requires a local page.')
-  return { url: target.href, guarded, width, height, theme, waitMs, stops, css }
+  return { url: target.href, guarded, width, height, theme, waitMs, stops, css, early }
 }
 
 // Run in the page. Give short transitions a chance to finish. A live ticker
@@ -105,8 +105,9 @@ async function measure(cdp, options, focused = false) {
     if(options.stop){
       const y = Math.round((document.scrollingElement.scrollHeight-innerHeight)*options.stop/100)
       scrollTo({top:y,behavior:'instant'})
-      await sleep(350)
-      const settled=await settle()
+      if(options.early)await new Promise(requestAnimationFrame)
+      else await sleep(350)
+      const settled=options.early||await settle()
       const offset=scrollY
       options.minY=offset
       options.maxHeight=innerHeight+offset
@@ -207,6 +208,8 @@ async function visit(browser, req, observe, focused) {
   let status = 0
   try {
     const page = await context.newPage()
+    let scriptErrors = 0
+    if(stops.length) page.on('pageerror',()=>scriptErrors++)
     // Chromium can reject goto() on a response with an empty error body.
     page.on('response', response => {
       if (response.request().isNavigationRequest() && response.frame() === page.mainFrame()) status = response.status()
@@ -260,8 +263,25 @@ async function visit(browser, req, observe, focused) {
     if(stops.length){
       top.sections=[]
       for(const stop of stops){
-        const next=await measure(cdp,{...opts,stop,waitMs:0})
-        top.sections.push(snapshot(next,await shoot()))
+        const next=await measure(cdp,{...opts,stop,waitMs:0,early:req.early})
+        const shot=await shoot()
+        // Compare with the opening height too. A failed component can leave
+        // a short footer where even a later "successful" 85% lookup is wrong.
+        const {cssContentSize,cssLayoutViewport}=await cdp.send('Page.getLayoutMetrics')
+        const after=cssContentSize.height, initial=top.pageHeight
+        const minimum=Math.min(next.pageHeight,after)
+        const collapsed=minimum<initial*.65 && initial-minimum>height
+        const reflow=Math.abs(after-next.pageHeight)>height
+        const moved=Math.abs(cssLayoutViewport.pageY-next.offset)>24
+        next.capture={early:req.early,initialHeight:initial,measuredHeight:next.pageHeight,
+          afterHeight:after,scriptErrors,collapsed,moved,reflow}
+        if(req.early)next.warnings.push('Early frame after scrolling. Images, type and effects may still be loading.')
+        if(collapsed)next.warnings.push('Document shrank from '+initial+'px to '+minimum+'px.'+
+          (scriptErrors?' A page script failed.':'')+' The intended section may be gone.'+
+          (req.early?'':' Retry with a new name and --stops '+stop+' --early.'))
+        else if(scriptErrors)next.warnings.push('A page script failed. Check this section for missing content.')
+        if(moved||reflow)next.warnings.push('The page moved during capture. Element positions may disagree with the image.')
+        top.sections.push(snapshot(next,shot))
       }
     }
     return top

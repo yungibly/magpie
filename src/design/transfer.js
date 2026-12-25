@@ -29,6 +29,8 @@ export function relate(sources,target) {
   for(const {id,take,views} of sources){
     const widths=views.map(v=>v.width).filter(w=>target.views.some(t=>t.width===w)).sort((a,b)=>b-a)
     if(!widths.length)throw Error(id+' has no widths in common with this tour. Measure at the same widths.')
+    if(views.some(v=>widths.includes(v.width)&&(v.capture?.collapsed||v.capture?.moved||v.capture?.reflow)))
+      throw Error(id+' changed during capture. Inspect it with direction before choosing a stable frame or another width.')
     for(const facet of take)for(const [name,unit,read] of fields[facet]){
       const values = data=>widths.map(w=>read(data.find(v=>v.width===w))??null)
       const ref=values(views),build=values(target.views)

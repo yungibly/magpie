@@ -32,6 +32,7 @@ async function measured(lib,sample,ref) {
 
 export async function reference(lib,ctx,connect) {
   const {args:[url],flags:f}=ctx
+  if(f.early&&(!f.as||!f.stops||f.stops.includes(',')))throw Error('Use --early on a fresh reference with one --stops percentage.')
   if(!url) {
     if(f.as)throw Error('Provide a URL to save a reference.')
     const studies=(await readdir(lib.sources,{withFileTypes:true})).filter(s=>s.isDirectory()&&safeId(s.name)).map(s=>s.name).sort()
@@ -50,7 +51,7 @@ export async function reference(lib,ctx,connect) {
     throw Error('Use up to four increasing scroll percentages between 1 and 100, up to 16 frames overall.')
   const {observePage}=await import('./capture.js')
   const shared=await connect()
-  const samples=await across(widths,width=>observePage({url,width,height:heightAt(width),theme:f.theme,waitMs,stops},null,shared),2)
+  const samples=await across(widths,width=>observePage({url,width,height:heightAt(width),theme:f.theme,waitMs,stops,early:f.early},null,shared),2)
   await lib.put(f.as,samples)
   return direction(lib,{args:[f.as,...stops.map(s=>f.as+'@'+s)],flags:f})
 }
@@ -78,7 +79,7 @@ export async function direction(lib,{args,flags:f}) {
       const sample=await lib.get(ref)
       const piece=regions?.has(id)?await cutting.region(lib,sample,ref,regions.get(id),output.dir):null
       const frame=piece?.frame||await measured(lib,sample,ref)
-      return {width:w,height:sample.height,image:piece?.image||sample.imagePath,patch:piece?.patch,offset:sample.offset,requestedY:sample.requestedY,
+      return {width:w,height:sample.height,image:piece?.image||sample.imagePath,patch:piece?.patch,offset:sample.offset,requestedY:sample.requestedY,capture:sample.capture,
         ...Object.fromEntries(take.map(k=>[k,frame[k]])),warnings:useful(sample.warnings||[])}
     },2)
     sources.push({id,take,views})

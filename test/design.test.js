@@ -35,6 +35,12 @@ async function setup(t) {
       <button id="last" onclick="setTimeout(()=>localStorage.setItem('reserved','1'),100)">Save</button>
     `)
     if(req.url==='/intro')return res.end(html+'<aside style="position:fixed;inset:0;background:black"></aside><script>setTimeout(()=>document.querySelector("aside").remove(),950)</script>')
+    if(req.url==='/shrinks')return res.end(html+`<article style="height:5000px">Feature</article>
+      <footer style="height:1000px">Page links</footer>
+      <script>addEventListener('scroll',()=>setTimeout(()=>{
+        document.querySelector('article').remove()
+        throw Error("component failed")
+      },210),{once:true})</script>`)
     res.end(html)
   })
   server.listen(0,'127.0.0.1')
@@ -122,6 +128,29 @@ test('a multi-route tour shares state within each width, never between widths or
   assert.equal(outcome.preferred,null)
   writeFileSync(join(match.packets[0],'A','390-1.png'),'changed')
   await assert.rejects(run('decide',match.id,'--votes',votes),/changed/)
+})
+
+test('a failed component can leave a convincing footer at the wrong position',async t=>{
+  const {url,run}=await setup(t)
+  const capture=(as,...args)=>run('reference',url+'/shrinks','--as',as,'--widths','640',...args)
+  const broken=await capture('late','--stops','40,85')
+  for(const s of broken.sources.slice(1)){
+    const view=s.views[0]
+    assert.equal(view.capture.collapsed,true)
+    assert.ok(view.capture.scriptErrors>0)
+    assert.match(view.warnings.join(' '),/shrank.*--early/)
+  }
+  const tour=await run('tour',url,'--widths','640')
+  await assert.rejects(run('direction','late@85','--against',tour.id),/changed during capture/)
+  await assert.rejects(capture('missing','--early'),/one --stops/)
+  await assert.rejects(capture('two','--stops','40,85','--early'),/one --stops/)
+  const quick=await capture('fast','--stops','40','--early')
+  const v=quick.sources[1].views[0]
+  assert.equal(v.capture.early,true)
+  assert.match(v.warnings.join(' '),/Early frame/)
+  assert.equal(v.offset,v.requestedY)
+  assert.ok(v.offset>1500)
+  assert.deepEqual((await run('direction','fast@40')).sources[0].views[0].capture,v.capture)
 })
 
 test('named chapters, cache invalidation, hover position, asynchronous writes and errors between steps',async t=>{
