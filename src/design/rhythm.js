@@ -4,7 +4,7 @@
 import { analyseRhythm, rhythmChanges } from './model/rhythm.js'
 export { analyseRhythm, rhythmChanges }
 
-export function readRhythm({ scope = 'body', bindings = {}, viewport = false } = {}) {
+export function readRhythm({ scope = 'body', bindings = {}, viewport = false, only } = {}) {
   const roots = document.querySelectorAll(scope)
   if (roots.length !== 1) throw Error('Rhythm requires one scope. Found ' + roots.length + '.')
   const root = roots[0], pins = new Map(), bound = new Map(), warnings = new Set()
@@ -94,7 +94,10 @@ export function readRhythm({ scope = 'body', bindings = {}, viewport = false } =
       }
     }
   }
-  visit(root, null, null, 0)
+  // A line-break trial needs only the paragraph it changed. Keep the
+  // original scope for structural paths, clipping and explicit bindings.
+  const start = only && only !== ':scope' ? root.querySelector(only) : root
+  if (start) visit(start, null, null, 0)
 
   // Include material above the fold and below it. Clip out hidden overflow
   // ancestors, including the small rectangles used by screen reader labels.
@@ -353,7 +356,7 @@ export function readRhythm({ scope = 'body', bindings = {}, viewport = false } =
     }
     read(g)
   }
-  for (const [el, role] of pins) if (!signals.some(s => s.bound && s.id === anchor(el).id))
+  for (const [el, role] of pins) if (!only && !signals.some(s => s.bound && s.id === anchor(el).id))
     warnings.add('No visible text measured for ' + role + '.')
   return { width, height, signals, peers, warnings: [...warnings] }
 }

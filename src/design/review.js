@@ -1,7 +1,7 @@
 import {join} from 'node:path'
 import {screenshot} from './library.js'
 import {parseWidths} from './library.js'
-import {rhythm} from './rhythm.js'
+import {readRhythm,analyseRhythm} from './rhythm.js'
 import {rebreak} from './rebreak.js'
 import {attentionBatch} from './attention.js'
 import {save,persist,newRun,validate,board,captureWidth,across} from './frames.js'
@@ -49,13 +49,14 @@ async function local(browser,options) {
     if(trial) await read('',false)
     const data=await read(trial?.css)
     const layout={scope:cfg.scope,bindings:cfg.bindings,viewport:!options.full}
-    const type=await rhythm(page,layout)
+    const measured=await page.evaluate(readRhythm,layout)
+    const type=analyseRhythm(measured)
     if(options.full&&data.pageHeight>data.height){
       const max=Math.min(12000,Math.floor(12000000/data.width))
       if(data.pageHeight>max)data.warnings.push('Full-page capture stopped at '+max+'px.')
       data.fullImage=await page.screenshot({type:'png',fullPage:true,clip:{x:0,y:0,width:data.width,height:Math.min(max,data.pageHeight)},timeout:10000})
     }
-    await rebreak(page,layout,type)
+    await rebreak(page,layout,type,measured.peers)
     if(chosen) data.pairs=await pairs.readPairs(page,cfg.scope,cfg.bindings,chosen)
     data.warnings.push(...type.warnings,...data.sample.warnings.filter(w=>!w.includes('excluded from colour')))
     return {...data,type}
