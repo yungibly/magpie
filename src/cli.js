@@ -106,7 +106,7 @@ export async function main(argv) {
       console.log(asJson ? JSON.stringify(Object.values(cmds).map(({name,group,summary}) => ({name,group,summary}))) : help(cmds))
       return
     }
-    argv = [topic, '--help', ...(asJson ? ['--json'] : [])]
+    argv = [topic, '--help', ...argv.slice(argv.indexOf(topic)+1), ...(asJson ? ['--json'] : [])]
   }
   const name = argv[0]
   // Never build an import path from user input. Keep the full registry for

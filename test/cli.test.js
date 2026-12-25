@@ -24,6 +24,7 @@ test('focused help, full discovery and compact projections work without a browse
   const names=JSON.parse(all.out).map(c=>c.name)
   for(const name of ['batch','open','peek','tour','match','why','close'])assert.ok(names.includes(name))
   assert.match(JSON.parse(help.out).usage,/--edit/)
+  assert.deepEqual(JSON.parse((await run('help','review','--fields','summary')).out),{summary:JSON.parse(help.out).summary})
   assert.equal(short.out,'{"studies":[],"absent":null}\n')
   assert.equal(bad.code,1)
   assert.match(bad.err,/dot paths/)

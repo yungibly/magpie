@@ -5,6 +5,7 @@ Decide what the visitor came for. Give the subject the most space. Pick one deta
 ## Read two references
 
     magpie reference https://example.org --as print --stops 40,80 --board
+    magpie reference https://example.net --as studio --stops 40 --board
     magpie direction print studio@40 --board
     magpie direction --take type=print --take media=studio@40 --take layout=print@40
 

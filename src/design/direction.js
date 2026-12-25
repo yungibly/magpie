@@ -135,7 +135,9 @@ function describeFrame(v,short) {
       l&&l.quiet+'% quiet',media?.[0]&&media[0].role+' '+media[0].percent+'%',
       palette?.slice(0,3).map(p=>p.hex).join(' '),v.patch&&'patch '+v.patch,
       v.findings?.length&&[...new Set(v.findings.map(i=>i.kind))].join(', ')]
-    return ['  '+row.filter(Boolean).join(' · '),...v.coverage||[],v.cropSheet,
+    return ['  '+row.filter(Boolean).join(' · '),...(v.coverage||[]),v.cropSheet,
+      ...(v.crops||[]).filter(c=>c.visible&&(c.visible[2]<100||c.visible[3]<100))
+        .map(c=>'  '+c.selector+' · visible source % ['+c.visible+']'),
       ...v.warnings.map(s=>'  ! '+s)].filter(Boolean).join('\n')
   }
   const lines=[v.width+'×'+v.height+(v.patch?' patch ['+v.patch+']':'')+(v.offset!==undefined?' at '+v.offset+'px':'')+
@@ -163,6 +165,7 @@ function describeFrame(v,short) {
 export function describe(result) {
   if(result.studies)return result.studies.join('\n')||'No studies. Use magpie reference URL --as NAME.'
   return [result.id,result.goal,result.board,result.glance,result.map,result.key,...result.sources.flatMap(s=>['\n'+s.id,...s.views.map(v=>describeFrame(v,!!result.board))]),
-    result.board&&'Use --json for full measurements and image paths.',
+    result.board&&(result.path?'The saved report contains full measurements and image paths.':
+      'Use direction with --json for full measurements and image paths.'),
     ...(result.observations||[]),result.limit,result.path].filter(Boolean).join('\n')
 }

@@ -121,4 +121,3 @@ test('mode mistakes and bad inputs fail before the agent runs the wrong experime
   await assert.rejects(run('review',url,'--widths','390','--scope','main','--cut','header'),/outside the scope/)
   await assert.rejects(run('review',url,'--widths','390','--cut','.absent'),/matched no element/)
 })
-

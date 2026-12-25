@@ -204,4 +204,3 @@ export function describe(r) {
   }
   return [...lines,r.limit,r.path].join('\n')
 }
-
