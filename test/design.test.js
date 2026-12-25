@@ -127,6 +127,10 @@ test('a multi-route tour shares state within each width, never between widths or
   await assert.rejects(run('match',trip.id,other.id,'--goal','Reserve'),/matching/)
   const match=await run('match',trip.id,trip.id,'--goal','Reserve','--panel','3')
   assert.equal(match.packets.length,3)
+  assert.equal(existsSync(join(match.packets[0],'..','frames')),false)
+  for(const packet of match.packets.slice(1)){
+    assert.deepEqual(readFileSync(join(packet,'390.webp')),readFileSync(join(match.packets[0],'390.webp')))
+  }
   assert.doesNotMatch(JSON.stringify(match),new RegExp(trip.id))
   assert.doesNotMatch(readFileSync(join(match.packets[0],'task.txt'),'utf8'),new RegExp(trip.id))
   assert.deepEqual(readdirSync(join(match.packets[0],'A')).sort(),['390-1.png','390-3.png','720-1.png','720-3.png'])
@@ -137,6 +141,7 @@ test('a multi-route tour shares state within each width, never between widths or
   assert.equal(outcome.ties,1)
   assert.equal(outcome.preferred,null)
   writeFileSync(join(match.packets[0],'A','390-1.png'),'changed')
+  assert.ok(readFileSync(join(match.packets[1],'A','390-1.png')).length>100)
   await assert.rejects(run('decide',match.id,'--votes',votes),/changed/)
 })
 

@@ -1,6 +1,6 @@
 import {createHash,randomInt} from 'node:crypto'
 import {resolve,join} from 'node:path'
-import {lstat,readdir,readFile,copyFile} from 'node:fs/promises'
+import {lstat,readdir,readFile} from 'node:fs/promises'
 import sharp from 'sharp'
 import {sheet} from '../core/image.js'
 import {folder,newRun,readRecord,persist,save} from './frames.js'
@@ -34,9 +34,9 @@ async function read(dir,file) {
   const {format,width,height}=await raw.metadata()
   if(format!=='png'||width!==Number(parseName(file)[1])||height>16384)throw Error('Invalid PNG dimensions for '+file+'.')
   const data=await raw.png({compressionLevel:2}).toBuffer()
-  const thumb=await sharp(data).extract({left:0,top:0,width,height:Math.min(height,width<=500?844:900)})
-    .resize({width:740,withoutEnlargement:true}).png().toBuffer()
-  return {data,thumb,hash:digest(data)}
+  const {data:buf,info:thumb}=await sharp(data).extract({left:0,top:0,width,height:Math.min(height,width<=500?844:900)})
+    .resize({width:740,withoutEnlargement:true}).png().toBuffer({resolveWithObject:true})
+  return {data,thumb:{buf,thumb},hash:digest(data)}
 }
 
 export async function match(lib,[one,two],{goal,panel=1}) {
@@ -47,16 +47,6 @@ export async function match(lib,[one,two],{goal,panel=1}) {
   if(files.join()!==(await frames(dirs[1])).join())throw Error('Both sides need matching width and step numbers.')
   const {dir,id}=await newRun(lib,'m')
   const filesByWidth=new Map(),hashes={},cache=new Map()
-  const originals=await folder(dir,'frames')
-  for(const file of files) {
-    const width=Number(parseName(file)[1])
-    if(!filesByWidth.has(width))filesByWidth.set(width,[])
-    filesByWidth.get(width).push(file)
-    const pair=await Promise.all(dirs.map(d=>read(d,file)))
-    hashes[file]=pair.map(f=>f.hash)
-    cache.set(file,pair.map(f=>f.thumb))
-    for(const [i,f] of pair.entries())await save(join(originals,i+'-'+file),f.data)
-  }
   const key=[],packets=[]
   const first=randomInt(2)
   const orders=Array.from({length:Number(panel)},(_,i)=>(first+i)%2)
@@ -66,28 +56,42 @@ export async function match(lib,[one,two],{goal,panel=1}) {
   }
   for(const [i,left] of orders.entries()) {
     const blind=await folder(dir,'reviewer-'+(i+1))
-    const order=[left,1-left]
-    const fingerprint={}
-    for(const [pos,letter] of ['A','B'].entries()) {
-      const out=await folder(blind,letter)
-      for(const file of files)await copyFile(join(originals,order[pos]+'-'+file),join(out,file))
-    }
+    for(const letter of ['A','B'])await folder(blind,letter)
+    packets.push(blind)
+    key.push({order:[left,1-left],fingerprint:{}})
+  }
+  // Distribute each normalized pair while it is in memory. Each reviewer
+  // gets independent files. The private key needs only the checksums.
+  for(const file of files) {
+    const width=Number(parseName(file)[1])
+    if(!filesByWidth.has(width))filesByWidth.set(width,[])
+    filesByWidth.get(width).push(file)
+    const pair=await Promise.all(dirs.map(d=>read(d,file)))
+    hashes[file]=pair.map(f=>f.hash)
+    cache.set(file,pair.map(f=>f.thumb))
+    await Promise.all(packets.flatMap((blind,i)=>key[i].order.map((side,pos)=>
+      save(join(blind,'AB'[pos],file),pair[side].data))))
+  }
+  const boards=[new Map(),new Map()]
+  for(const [i,blind] of packets.entries()) {
+    const {order,fingerprint}=key[i]
+    const memo=boards[order[0]]
     const write=async (name,data)=>{
       await save(join(blind,name),data)
       fingerprint[name]=digest(data)
     }
     for(const [width,names] of filesByWidth) {
-      const tiles=names.flatMap(file=>order.map((side,k)=>({buf:cache.get(file)[side],label:'AB'[k]+'   '+parseName(file)[2]})))
-      const maxCell=Math.min(950,Math.floor(16000/names.length)-40)
-      const board=await sheet(tiles,{cols:2,width:Math.min(width,740)*2+36,maxCell,bg:'#777'})
-      await write(width+'.webp',await sharp(board).webp({quality:91}).toBuffer())
+      if(!memo.has(width)){
+        const tiles=names.flatMap(file=>order.map((side,k)=>({...cache.get(file)[side],label:'AB'[k]+'   '+parseName(file)[2]})))
+        const maxCell=Math.min(950,Math.floor(16000/names.length)-40)
+        memo.set(width,await sheet(tiles,{cols:2,width:Math.min(width,740)*2+36,maxCell,bg:'#777',webp:{quality:91}}))
+      }
+      await write(width+'.webp',memo.get(width))
     }
     const sample=cache.get(files[randomInt(files.length)])[randomInt(2)]
-    const check=await sheet([{buf:sample},{buf:sample}],{width:1152,bg:'#777'})
-    await write('check.webp',await sharp(check).webp({lossless:true}).toBuffer())
+    const check=await sheet([sample,sample],{width:1152,bg:'#777',webp:{lossless:true}})
+    await write('check.webp',check)
     await write('task.txt',task(goal))
-    key.push({order,fingerprint})
-    packets.push(blind)
   }
   await persist(join(dir,'record.json'),{format:'magpie/match@1',id,goal,inputs:[one,two],hashes,key})
   return {id,goal,packets,next:'magpie decide '+id+' --votes votes.json'}
