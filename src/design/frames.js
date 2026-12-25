@@ -148,63 +148,83 @@ export async function drift(browser,a,b) {
   }finally{await page.close()}
 }
 
-// Produce an unmarked picture and a low-pass grayscale thumbnail. A row
-// always has a single scale. Labels are short generated codes, never HTML.
-export async function board(browser,rows,dir) {
-  const page=await browser.newPage({offline:true,serviceWorkers:'block',acceptDownloads:false})
-  try {
-    const data=rows.map(row=>row.map(({width,height,label,image,crop})=>({width,height,label,crop,src:imageURI(image)})))
-    const results=await page.evaluate(async rows=>{
-      for(const row of rows) await Promise.all(row.map(async item=>{
-        const im=new Image()
-        im.src=item.src
-        await im.decode()
-        item.image=im
-      }))
-      function compose(small){
-        const canvas=document.createElement('canvas'),c=canvas.getContext('2d')
-        const pad=small?12:16,title=small?23:28
-        const plans=rows.map(row=>{
-          const max=small?900:1680
-          const factor=Math.min(1,(max-pad*(row.length+1))/row.reduce((n,t)=>n+t.width,0),
-            (small?168:720)/Math.max(...row.map(t=>t.height)))
-          const items=row.map(t=>({...t,w:Math.max(1,Math.round(t.width*factor)),h:Math.max(1,Math.round(t.height*factor))}))
-          return {items,width:items.reduce((n,t)=>n+t.w+pad,pad),height:title+Math.max(...items.map(t=>t.h))+pad}
-        })
-        canvas.width=Math.max(...plans.map(p=>p.width))
-        canvas.height=plans.reduce((n,p)=>n+p.height,pad)
-        c.fillStyle='#717171'
-        c.fillRect(0,0,canvas.width,canvas.height)
-        c.font='bold '+(small?14:17)+'px monospace'
-        c.fillStyle='white'
-        c.imageSmoothingQuality='high'
-        let y=pad
-        for(const plan of plans){
-          let x=Math.floor((canvas.width-plan.width)/2)+pad
-          for(const t of plan.items) {
-            c.fillText(t.label,x,y+title-8)
-            c.save()
-            c.beginPath()
-            c.rect(x,y+title,t.w,t.h)
-            c.clip()
-            if(small)c.filter='grayscale(100%) blur(1.8px)'
-            if(t.crop)c.drawImage(t.image,...t.crop,x,y+title,t.w,t.h)
-            else c.drawImage(t.image,x,y+title,t.w,t.h)
-            c.restore()
-            x+=t.w+pad
-          }
-          y+=plan.height
-        }
-        return canvas.toDataURL('image/webp',.94).split(',')[1]
-      }
-      return {glance:compose(true),board:compose(false)}
-    },data)
-    const paths={}
-    for(const [key,data] of Object.entries(results)){
-      const bytes=Buffer.from(data,'base64')
-      if(!bytes.length) throw Error('Could not render the comparison.')
-      await save(paths[key]=join(dir,key+'.webp'),bytes)
+// Keep one scale per row, even when phone and desktop are shown together.
+function boardLayout(rows,small) {
+  const pad=small?12:16,title=small?23:28,max=small?900:1680
+  const groups=rows.map(row=>{
+    const factor=Math.min(1,(max-pad*(row.length+1))/row.reduce((n,t)=>n+t.width,0),
+      (small?168:720)/Math.max(...row.map(t=>t.height)))
+    const items=row.map(t=>({width:Math.max(1,Math.round(t.width*factor)),height:Math.max(1,Math.round(t.height*factor))}))
+    return {items,width:items.reduce((n,t)=>n+t.width+pad,pad),height:title+Math.max(...items.map(t=>t.height))+pad}
+  })
+  const width=Math.max(...groups.map(g=>g.width))
+  const labels=[],tiles=[]
+  let top=pad
+  for(const [row,group] of groups.entries()) {
+    labels.push(top)
+    let left=Math.floor((width-group.width)/2)+pad
+    for(const item of group.items){
+      tiles.push({...item,row,left,top:top+title})
+      left+=item.width+pad
     }
-    return paths
-  } finally{await page.close()}
+    top+=group.height
+  }
+  const channels=small?1:3
+  const data=Buffer.alloc(width*top*channels,0x71)
+  // Opaque, disjoint rectangles need no alpha compositing. Copy each one
+  // into place as soon as it is ready so only a few decoded tiles are live.
+  function place(i,input) {
+    const tile=tiles[i],stride=tile.width*channels
+    for(let y=0;y<tile.height;y++)
+      input.copy(data,((tile.top+y)*width+tile.left)*channels,y*stride,(y+1)*stride)
+  }
+  return {width,height:top,channels,data,tiles,place,labels,title,font:small?14:17}
+}
+
+async function renderBoard(sharp,frames,{width,height,channels,data,tiles,labels,title,font},path) {
+  // Render all label strips together without allocating a full-page overlay.
+  const text=tiles.map(({left,row},i)=>{
+    const label=frames[i].label.replace(/[&<>]/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[s]))
+    return `<text x="${left}" y="${(row+1)*title-8}">${label}</text>`
+  })
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${labels.length*title}">
+    <rect width="100%" height="100%" fill="#717171"/>
+    <g fill="white" font-family="monospace" font-size="${font}" font-weight="bold" xml:space="preserve">${text.join('')}</g></svg>`
+  const strip=await sharp(Buffer.from(svg)).removeAlpha().greyscale(channels===1).raw().toBuffer()
+  const length=width*title*channels
+  labels.forEach((top,i)=>strip.copy(data,top*width*channels,i*length,(i+1)*length))
+  const bytes=await sharp(data,{raw:{width,height,channels}}).webp({quality:94,effort:1}).toBuffer()
+  await save(path,bytes)
+}
+
+// Decode each PNG or WebP once, locally. The low-pass glance can use the
+// already reduced colour tiles instead of loading the full screenshots again.
+export async function board(_browser,rows,dir) {
+  const {default:sharp}=await import('sharp')
+  const big=boardLayout(rows,false),small=boardLayout(rows,true)
+  const frames=rows.flat()
+  // CSS grayscale(100%) weights sRGB channels directly. A conversion to
+  // linear-light gray would brighten saturated areas in the glance.
+  const luma=[.2126,.7152,.0722]
+  await across([...frames.entries()],async([i,{image,crop}])=>{
+    if(!Buffer.isBuffer(image)||!(image.toString('hex',0,8)==='89504e470d0a1a0a'||
+      image.toString('latin1',0,4)==='RIFF'&&image.toString('latin1',8,12)==='WEBP'))
+      throw Error('Expected a PNG or WebP screenshot buffer.')
+    const source=sharp(image,{limitInputPixels:16000000})
+    if(crop) {
+      const [left,top,width,height]=crop
+      source.extract({left,top,width,height})
+    }
+    const {width,height}=big.tiles[i]
+    const pixels=await source.resize(width,height,{fit:'fill',kernel:'mitchell'})
+      .flatten({background:'#717171'}).toColourspace('srgb').raw().toBuffer()
+    big.place(i,pixels)
+    const t=small.tiles[i]
+    const preview=await sharp(pixels,{raw:{width,height,channels:3}})
+      .resize(t.width,t.height,{fit:'fill'}).recomb([luma,luma,luma]).blur(1.8).extractChannel(0).raw().toBuffer()
+    small.place(i,preview)
+  })
+  const paths={glance:join(dir,'glance.webp'),board:join(dir,'board.webp')}
+  await Promise.all([renderBoard(sharp,frames,small,paths.glance),renderBoard(sharp,frames,big,paths.board)])
+  return paths
 }

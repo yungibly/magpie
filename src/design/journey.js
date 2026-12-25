@@ -77,6 +77,24 @@ async function observeStep(page,read) {
   } finally {page.off('framenavigated',commit)}
 }
 
+// Collect layout, labels and document details in one turn. A running page
+// can change between browser calls. Keep unused diagnostics in the page.
+function readFrame(extract,inspect,labels) {
+  const y=scrollY
+  const {width,pageHeight,boxes,warnings}=extract({minY:y,maxHeight:y+innerHeight})
+  for(const box of boxes)box.y-=y
+  const sample={width,height:innerHeight,pageHeight,boxes,warnings,offset:y}
+  const findings=inspect().findings.slice(0,10).map(({kind,el,at,ratio})=>({kind,el,at,ratio}))
+  const copy=labels?labels():null
+  const extra={
+    overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
+    broken:[...document.images].filter(im=>im.complete&&!im.naturalWidth&&im.getBoundingClientRect().width>1).length,
+    title:document.title,
+    route:location.pathname
+  }
+  return {sample,findings,copy,extra}
+}
+
 async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings,checkLabels,crops},dir) {
   const height=width<=500?844:900
   const phone=!!mobile&&width<768
@@ -110,6 +128,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
     }
     if(steps[0].action!=='route')await load(url.href)
     const frames=[]
+    const read=`(${readFrame})(${extract},${inspect},${checkLabels?labels:null})`
     for(const [i,{action,arg,show,value,expect,label}] of steps.entries()) {
       try {
         if(action==='route')await load(new URL(arg,url).href)
@@ -140,26 +159,13 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           const [ready,motion]=await Promise.all([page.evaluate(`(${pageReady})(innerHeight,true)`),
             live?page.evaluate(observeMotion,Number(live)):undefined])
           // Hover and click may have scrolled. Keep the interaction intact.
-          const sample=await page.evaluate(`(()=>{
-            const y=scrollY
-            const frame=(${extract})({minY:y,maxHeight:y+innerHeight})
-            for(const box of frame.boxes)box.y-=y
-            return {...frame,height:innerHeight,offset:y}
-          })()`)
-          const {findings}=await page.evaluate(inspect)
-          const copy=checkLabels?await page.evaluate(labels):null
+          const {sample,findings,copy,extra}=await page.evaluate(read)
           let tracks,coverage
           if(bindings) {
             const {track,describeTracks}=await import('./track.js')
             tracks=await track(page,bindings)
             coverage=describeTracks(tracks)
           }
-          const extra=await page.evaluate(()=>({
-            overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
-            broken:[...document.images].filter(im=>im.complete&&!im.naturalWidth&&im.getBoundingClientRect().width>1).length,
-            title:document.title,
-            route:location.pathname
-          }))
           const scan=crops?(await import('./crops.js')).cropScript:null
           const before=scan?await page.evaluate(scan()):null
           const image=await page.screenshot({type:'png',timeout:8000})
@@ -191,8 +197,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           Object.assign(sample,{width,height,boxes:[]})
         }
         if(extra.broken)warnings.push(extra.broken+' image(s) failed to load.')
-        const view={...await structure(sample,image),...extra,phone,motion,tracks,coverage,pageHeight:sample.pageHeight,offset:sample.offset,image:file,warnings,
-          findings:findings.slice(0,10).map(({kind,el,at,ratio})=>({kind,el,at,ratio}))}
+        const view={...await structure(sample,image),...extra,phone,motion,tracks,coverage,pageHeight:sample.pageHeight,offset:sample.offset,image:file,warnings,findings}
         frames.push({view,label,copy,tile:{width,height,image,label:(i+1)+' / '+width}})
       } catch(e) {throw Error(width+'px, step '+(i+1)+' ('+action+') · '+e.message.split('\n')[0])}
     }
