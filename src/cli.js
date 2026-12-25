@@ -41,6 +41,7 @@ export function parseArgs(argv, spec = {}) {
     let v
     if (a.includes('=')) { v = a.slice(a.indexOf('=') + 1); a = a.slice(0, a.indexOf('=')) }
     a = alias[a] || a
+    if (bool.has(a) && (v === 'true' || v === 'false')) v = v === 'true'
     if (v === undefined) {
       if (bool.has(a)) v = true
       else if (a.startsWith('no-') && bool.has(a.slice(3))) { a = a.slice(3); v = false }
@@ -89,38 +90,53 @@ const start = {
 }
 const how = 'magpie guide   ·   magpie help COMMAND   ·   magpie help all\n--json for data, --fields board,path for selected JSON, --home DIR for a project.'
 
-export async function main(argv) {
-  const json = argv[0] === '--json'
-  if (json) argv = argv.slice(1)
-  if (!argv[0] || ['help','--help','-h'].includes(argv[0])) {
-    const asJson = json || argv.includes('--json')
-    const topic = argv.slice(1).find(a => a !== '--json')
-    if (!topic) {
+function overview(all) {
+  return {
+    name: 'help',
+    async run({ print }) {
+      if (all) {
+        const cmds = await loadCommands()
+        return print(help(cmds), Object.values(cmds).map(({name,group,summary}) => ({name,group,summary})))
+      }
       const steps = Object.entries(start).map(([name,[summary,usage]]) => ({name,summary,example:'magpie '+usage}))
-      console.log(asJson ? JSON.stringify({steps,help:how}) :
-        ['Magpie   ·   Design from references', ...steps.map(s => s.summary+'\n  '+s.example), how].join('\n\n'))
-      return
-    }
-    if (topic === 'all' || topic === '--all') {
-      const cmds = await loadCommands()
-      console.log(asJson ? JSON.stringify(Object.values(cmds).map(({name,group,summary}) => ({name,group,summary}))) : help(cmds))
-      return
-    }
-    argv = [topic, '--help', ...argv.slice(argv.indexOf(topic)+1), ...(asJson ? ['--json'] : [])]
+      print(['Magpie   ·   Design from references', ...steps.map(s => s.summary+'\n  '+s.example), how].join('\n\n'), {steps,help:how})
+    },
+  }
+}
+
+// Share discovery between the shell and JSON Lines without running main()
+// (which writes to stdout and exits) inside a batch.
+export async function resolveCommand(argv) {
+  let json = argv[0] === '--json'
+  if (json) argv = argv.slice(1)
+  const discovery = !argv[0] || ['help','--help','-h'].includes(argv[0])
+  if (discovery) {
+    const rest = argv.slice(1).filter(a => a !== '--json')
+    const topic = rest[0]
+    json ||= argv.includes('--json')
+    const all = topic === 'all' || topic === '--all'
+    if (!topic || all || /^--fields(=|$)/.test(topic))
+      return { cmd: overview(all), argv: ['help', ...rest.slice(all ? 1 : 0)], json }
+    argv = rest
   }
   const name = argv[0]
   // Never build an import path from user input. Keep the full registry for
   // discovery, misspellings, and third-party files with a different name.
   let cmds = await loadCommands(name)
   if (name && !cmds[name] && Object.keys(cmds).length === 1) cmds = await loadCommands()
-  const cmd = cmds[name]
+  return { cmd: cmds[name], cmds, argv, json, topicHelp: discovery }
+}
+
+export async function main(input) {
+  const { cmd, cmds, argv, json, topicHelp } = await resolveCommand(input)
+  const name = argv[0]
   if (!cmd) { const near = nearest(name, Object.keys(cmds)); console.error(`There is no command "${name}".${near ? ` Did you mean "${near}"?` : ''}\nCommands: ${Object.keys(cmds).join(', ')}`); process.exit(2) }
   let browser
   try {
     const { args, flags } = parseArgs(argv.slice(1), cmd.flags)
     const project = fields(flags.fields?.split(','))
     if (json || flags.fields) flags.json = true
-    if (flags.help) {
+    if (topicHelp || flags.help) {
       const {summary,usage} = cmd
       console.log(flags.json ? JSON.stringify(project({summary,usage})) : `${summary}\n\n${usage || ''}`.trim())
       return

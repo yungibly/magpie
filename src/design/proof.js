@@ -1,20 +1,19 @@
 import {join} from 'node:path'
 import {contact} from './board.js'
 import {across,newRun,persist,save} from './frames.js'
-import {parseWidths,safeId,studyId,screenshot} from './library.js'
+import {safeId,screenshot} from './library.js'
+import {commonWidths} from './common-widths.js'
 import {fixtureOrigin,openFile} from './local-file.js'
 import {pageReady,prepareViewport} from './capture.js'
 import {localURL,pauseClock} from './prove.js'
 import {extract} from './model/extract.js'
 import {makeProof} from './proof-page.js'
 
-function validate(args,options) {
-  const {widths,ref=[],waitMs=0,theme='light',styles=[],scope,cut=[],edit}=options
-  const sizes=parseWidths(widths)
+function validate(args,options,sizes) {
+  const {ref=[],waitMs=0,theme='light',styles=[],scope,cut=[],edit}=options
   if (!args.length && !ref.length) throw Error('Provide local sketches or --ref NAME.')
   if (!['light','dark'].includes(theme) || waitMs>10000) throw Error('Use light or dark and wait up to 10000 ms.')
   if (scope!==undefined && (!args.length || !scope.trim() || scope.length>512)) throw Error('Choose a local scope up to 512 characters.')
-  if (ref.some(s=>!studyId(s))) throw Error('Use a reference name or NAME@35.')
   if (!args.length&&(options.wait!==undefined || options.theme || options.png))throw Error('Use --wait, --theme or --png with a local draft.')
   const variants=[]
   if (edit) variants.push({kind:'edit',label:'edit'})
@@ -33,7 +32,7 @@ function validate(args,options) {
   const drafts=args.map((a,i)=>({kind:'draft',target:localURL(a),label:args.length===1?'original':'draft '+(i+1)}))
   const names=[...drafts,...variants].map(v=>v.label)
   if(new Set(names).size!==names.length)throw Error('Use different names for alternatives.')
-  return {sizes,ref,variants,drafts,theme,waitMs,scope}
+  return {ref,variants,drafts,theme,waitMs,scope}
 }
 
 // Let new fonts, responsive images and lazy media settle after reflow. A
@@ -144,14 +143,8 @@ export async function traceSheet(rows,dir) {
 }
 
 export async function proof(lib,args,options,connect) {
-  if(options.widths===undefined&&options.ref?.length){
-    const sources=await Promise.all(options.ref.map(name=>lib.get(name)))
-    const lists=sources.map(v=>[v.width,...(v.responsive||[]).map(r=>r.width)])
-    const common=lists[0].filter(w=>lists.every(list=>list.includes(w)))
-    if(!common.length)throw Error('Choose references that share a captured width.')
-    options={...options,widths:common.join(',')}
-  }
-  const plan=validate(args,options), {ref,drafts,sizes}=plan
+  const sizes=await commonWidths(lib,options)
+  const plan=validate(args,options,sizes), {ref,drafts}=plan
   const rows=[]
   for(const name of ref) rows.push(await across(sizes,w=>reference(lib,name,w)))
   if(drafts.length) {

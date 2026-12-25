@@ -9,9 +9,13 @@ Each --cut hides matching elements and lets the layout close up. Each --try appl
 Alternatives share a tab per width. Inspect what they cost. --png saves lossless frames.
 Use --scope to start at a section. Use --sheet with only saved references to work offline.
 
-magpie review :PORT --route / --route /catalog [--ref NAME] [--mobile] [--crops]
+magpie review :PORT --route / --route /catalog [--ref NAME] [--mobile] [--crops] [--full] [--trace]
   [--flow path.json] [--track actions=.buy] [--live MS] [--css file.css] [--goal TASK]
-Use --flow instead of routes for a scripted journey. See magpie help tour for the step format.
+--full saves entire pages alongside the original viewports, including after actions.
+Or use --flow instead of routes with a JSON file of steps, e.g.
+[{"route":"/catalog"},{"click":".buy","capture":false},{"route":"/bag","label":"Full"}].
+Use route, click, hover, fill or select and a string "value" for fill and select.
+Add "expect":"/receipt" on a click to wait for a redirect. Only run trusted steps.
 
 magpie review FILE|:PORT/path [--goal TASK] [--bind title=h1 --bind action=.buy]
   [--pair title,action] [--map] [--full] [--stress cases.json] [--css file.css] [--recall TOPIC] [--raw]
