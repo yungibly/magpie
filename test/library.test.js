@@ -304,8 +304,13 @@ test('the skill and the README only mention commands and flags that exist', asyn
   for (const doc of ['skill/SKILL.md', 'README.md']) {
     const text = readFileSync(path.join(ROOT, doc), 'utf8')
     for (const [, name, rest] of text.matchAll(/(?:^|`)magpie ([a-z]+)([^`\n]*)/gm)) {
+      if (name === 'help') {
+        const topic = rest.trim()
+        assert.ok(topic === 'all' || Object.hasOwn(cmds, topic), `${doc} mentions unknown help topic "${topic}"`)
+        continue
+      }
       assert.ok(cmds[name], `${doc} mentions "magpie ${name}", which does not exist`)
-      const known = `${cmds[name].usage} --json --help`
+      const known = `${cmds[name].usage} --json --help --home --session ${name === 'batch' ? '' : '--fields'}`
       for (const [flag] of rest.split('#')[0].matchAll(/--[a-z][\w-]*/g)) assert.match(known, new RegExp(`${flag}\\b`), `${doc}: magpie ${name} ${flag}`)
     }
   }
