@@ -30,4 +30,9 @@ For 2–6 pictures, give one --type per picture in order to make the art itself 
 Try both the words and the pictures with a keyboard or touch. --out keeps editable HTML and assets.
 Use review rough.html --keep spread --mobile to develop a choice.
 
+magpie direction --type "Small Hours" --font face.woff2 --svg --out lettering
+Compare flat, arch, wave and waist lettering as self-contained SVG paths. Use up to four
+--type titles, one --weights value (default 800), one --tracks value and an optional --ink HEX.
+Check spacing, fine strokes and the font licence. Keep the words accessible in the page.
+
 ${typeOptions.usage}`, {multi:['take','crop',...typeOptions.flags.multi],bool:['board','art','svg',...typeOptions.flags.bool]})

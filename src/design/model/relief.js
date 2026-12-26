@@ -3,7 +3,7 @@ import {separate} from './plates.js'
 
 // Trace one ink field. A directed edge belongs to exactly one circuit.
 // A one-cell paper border closes contours touching the source boundary.
-function outlines(values,stride){
+export function outlines(values,stride){
   const next=new Int32Array(values.length*2)
   for(let i=0;i<values.length-stride-1;i++){
     const a=values[i]>0,b=values[i+1]>0,c=values[i+stride+1]>0,d=values[i+stride]>0
@@ -33,7 +33,7 @@ function outlines(values,stride){
 }
 
 // Split each contour at its greatest deviation to subpixel precision.
-function simplify(points,tolerance){
+export function simplify(points,tolerance){
   const end=points.length
   points.push(points[0])
   const work=[0,end],keep=new Uint8Array(end+1)

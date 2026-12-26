@@ -21,6 +21,10 @@ When a picture needs a second life in the interface or on a print, try drawing i
 
     magpie direction --art a.jpg b.jpg --svg --out prints
 
+For a short title that needs to travel without the font, try original lettering. Check the flat setting too. Keep the words accessible.
+
+    magpie direction --type "Small Hours" --font face.woff2 --svg --out lettering
+
 Invent at least one composition the sheet missed. Without photos, work with the actual object, lettering or an original drawing.
 
 **Sketch two or three competing ideas before building.** For each, draw the result of a real choice and the opening that leads to it. Try making the object itself do something. A shared logo and colour are easy. Look for a gesture that can change meaning.
@@ -65,7 +69,7 @@ Put the opening beside the populated result. Change one detail and look again. W
 
     magpie review :5173 --flow steps.json --mobile --cut .promo --try closer.css --fields board,edits.board
 
-Each test starts from the same final state. Keep the original unless the change earns its place.
+Each test starts from the same final state. If a cut looks cleaner, time how long it takes to find the answer. Keep the original unless the change earns its place.
 
 Where independent reviewers are available, use them while a change is still possible. Use --ideas for sketches or send the actual journey. Send each reviewer only their own folder and ask for ballot.json. Read the dissent.
 
