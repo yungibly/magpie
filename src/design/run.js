@@ -98,8 +98,9 @@ export async function execute(name,ctx) {
   const {flags:f,args:[arg,...args]}=ctx
   const print=(data,summary)=>ctx.print(clean(summary),data)
   if(cmd==='guide') {
-    const guide=await readFile(new URL('../../skill/design.md',import.meta.url),'utf8')
-    return print({guide},guide)
+    const {guide}=await import('./guide.js')
+    const result=await guide(ctx.store,ctx.args,f)
+    return print(result,result.guide)
   }
   if(args.length&&!['direction','print','compose','proof','typeset','match','panel'].includes(cmd)) throw Error('Unexpected arguments. See magpie '+cmd+' --help.')
   const lib=await workspace(ctx.store)
