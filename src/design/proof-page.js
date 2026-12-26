@@ -167,7 +167,7 @@ export function makeProof(extract, scope, keepPosition=false, joins, edges) {
     const moved=anchors.filter(el=>base.top.has(el)).map(el=>({
       at:hint(el),from:base.top.get(el),to:top(el)
     })).filter(v=>Math.abs(v.to-v.from)>=8).sort((a,b)=>Math.abs(b.to-b.from)-Math.abs(a.to-a.from))[0]
-    return {boxes:sample.boxes,spacing:sample.spacing,typeWarnings:sample.warnings.filter(s=>s.startsWith('Display letters')||s.startsWith('Text may cross')), pageHeight:sample.pageHeight, offset:y, controls:items.length,
+    return {boxes:sample.boxes,spacing:sample.spacing,typeWarnings:sample.warnings.filter(s=>s.startsWith('Display letters')||s.startsWith('Text may cross')||s.startsWith('Artwork may touch')), pageHeight:sample.pageHeight, offset:y, controls:items.length,
       ...(!first && {heightChange:sample.pageHeight-base.height,moved,gained:added.length}),
       ...(added.length && {entered:hints(added)}),
       destinations:sharedLinks(items),
