@@ -208,15 +208,11 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
             const {cropScript}=await import('./crops.js')
             const {subjects}=await import('./art.js')
             scan=(draw=false)=>`(async()=>{const result=${cropScript(draw)}
-              result.art=await (${subjects})(${draw},result.crops)
+              result.art=await (${subjects})(${draw},result.crops,${full?Math.min(limit,sample.pageHeight):0})
               return result})()`
           }
           const before=scan?await page.evaluate(scan()):null
           const image=await viewport(!live&&action==='route'?sample:null)
-          const framing=scan?await page.evaluate(scan(true)):null
-          if(framing)framing.changed=JSON.stringify(before.crops)!==
-            JSON.stringify(framing.crops.map(({preview,...geometry})=>geometry))||
-            JSON.stringify(before.art)!==JSON.stringify(framing.art.map(({preview,...geometry})=>geometry))
           // Do not rewind, navigate or repeat any input to see below the fold.
           // Keep the true viewport even when sticky elements move in a full shot.
           let documentImage
@@ -225,6 +221,10 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
             documentImage=h<=height&&!sample.offset?image:await page.screenshot({type:'png',
               fullPage:true,clip:{x:0,y:0,width,height:h},timeout:10000})
           }
+          const framing=scan?await page.evaluate(scan(true)):null
+          if(framing)framing.changed=JSON.stringify(before.crops)!==
+            JSON.stringify(framing.crops.map(({preview,...geometry})=>geometry))||
+            JSON.stringify(before.art)!==JSON.stringify(framing.art.map(({preview,...geometry})=>geometry))
           return {ready,motion,sample,findings,tracks,coverage,extra,image,copy,framing,documentImage}
         })
         if(!show)continue

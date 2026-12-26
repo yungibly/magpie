@@ -153,3 +153,31 @@ test('the source sheet uses clipped pixels, supports masked SVG photos and merge
   assert.ok(rgb(835)[0]>220)
   assert.ok(rgb(885)[2]>220)
 })
+
+test('full crop reviews show the other acts below the phone fold without replaying the page',async t=>{
+  const {store,close}=await workbench()
+  const png=await sharp({create:{width:144,height:144,channels:3,background:'red'}}).png().toBuffer()
+  let visits=0
+  const server=createServer((req,res)=>{
+    if(req.url==='/image.png')return res.writeHead(200,{'Content-Type':'image/png'}).end(png)
+    if(req.url!=='/')return res.writeHead(204).end()
+    visits++
+    res.writeHead(200,{'Content-Type':'text/html'}).end(`<!doctype html><meta name="viewport" content="width=device-width">
+      <style>body{margin:0;background:blue} img{display:block;width:144px}
+      article{margin-top:1360px;overflow:hidden;width:102px;height:120px}
+      article img{filter:grayscale(1)}</style>
+      <img src="/image.png"><article><img src="/image.png"></article>`)
+  }).listen(0,'127.0.0.1')
+  t.after(async()=>{server.close();await close()})
+  await once(server,'listening')
+  const args=['review',':'+server.address().port,'--mobile','--widths','390','--route','/','--crops']
+  const first=await invoke(args,store)
+  assert.equal((await sharp(first.art).metadata()).width,2*344)
+  const full=await invoke([...args,'--full'],store)
+  assert.equal(visits,2)
+  assert.equal(full.sources[0].views[0].offset,0)
+  assert.equal(full.sources[0].views[0].crops.length,1)
+  assert.equal((await sharp(full.art).metadata()).width,3*344)
+  const [r,g,b]=await sharp(full.art).extract({width:1,height:1,left:859,top:140}).raw().toBuffer()
+  assert.ok(g>30&&Math.abs(r-g)<5&&Math.abs(g-b)<5)
+})

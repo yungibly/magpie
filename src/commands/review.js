@@ -21,7 +21,7 @@ For two or three ideas add --panel 3 --goal "Choose a print" to get anonymous sk
 magpie review :PORT (--route / --route /catalog | --flow path.json) [--ref NAME] [--mobile]
   [--crops] [--full] [--trace] [--track actions=.buy] [--live MS] [--css file.css] [--goal TASK]
 --full saves entire pages alongside the original viewports, including after actions.
---crops shows source images beside their final appearance across routes and widths in art.
+--crops puts sources beside rendered images in art. Add --full to include images below the fold.
 --track groups first visible examples across steps in details. Large examples show their scale.
 --cut, --edit and --try test changes on the final captured state, without replaying the steps.
 Use --fields board,pages,edits.board for the three sheets with --full and an edit.
