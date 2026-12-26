@@ -3,8 +3,12 @@ import assert from 'node:assert/strict'
 import {privateBrowser} from '../src/core/browser.js'
 import {track,describeTracks} from '../src/design/track.js'
 import {details} from '../src/design/details.js'
+import {journey} from '../src/design/journey.js'
+import {describe} from '../src/design/direction.js'
 import sharp from 'sharp'
-import {mkdtemp,rm} from 'node:fs/promises'
+import {mkdtemp,rm,readFile,writeFile} from 'node:fs/promises'
+import {createServer} from 'node:http'
+import {once} from 'node:events'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
@@ -98,4 +102,88 @@ test('large groups report omitted matches and invalid selectors identify the tra
   assert.deepEqual([rows.total,rows.full,rows.partial,rows.omitted],[405,8,1,5])
   await assert.rejects(track(page,{choices:'['}),/Invalid CSS selector for --track choices/)
   assert.deepEqual(await track(page,{}),{})
+})
+
+test('a journey compares the tracked gift itself after consecutive actions on one document',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'magpie-track-'))
+  t.after(()=>rm(root,{force:true,recursive:true}))
+  let visits=0
+  const server=createServer((req,res)=>{
+    if(req.url==='/')visits++
+    res.writeHead(200,{'content-type':'text/html'})
+    res.end(`<!doctype html><meta name="viewport" content="width=device-width">
+      <style>main{width:220px;height:100px;margin-bottom:20px}</style>
+      <main>Postcard</main><input>
+      <button onclick="document.querySelector('main').textContent=document.querySelector('input').value">Apply</button>`)
+  }).listen(0,'127.0.0.1')
+  t.after(()=>server.close())
+  await once(server,'listening')
+  const flow=join(root,'flow.json')
+  await writeFile(flow,JSON.stringify([
+    {route:'/',capture:false},{fill:'input',value:'For Kit'},
+    {fill:'input',value:'For Mae',label:'New name'},{click:'button'},
+    {fill:'input',value:'For Pat',capture:false},{click:'button'},{route:'/'}
+  ]))
+  const result=await journey({root},{url:':'+server.address().port,flow,widths:'390',mobile:true,
+    track:['gift=main']},{browser})
+  const saved=JSON.parse(await readFile(result.path,'utf8'))
+  const tracks=saved.sources.map(s=>s.views[0].tracks.gift)
+  assert.deepEqual(tracks.map(t=>t.pixels),[undefined,{fromStep:2,identical:true},
+    {fromStep:3,identical:false},undefined,undefined])
+  assert.equal(visits,2)
+  assert.doesNotMatch(JSON.stringify(tracks),/Kit|Mae|Pat|timeOrigin|area/)
+  assert.match(describe(result),/same box pixels as step 2/)
+  assert.match(describe(saved),/box pixels differ from step 3/)
+})
+
+test('pixel comparisons use the full-resolution edge and exclude context and changing geometry',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'magpie-pixels-'))
+  t.after(()=>rm(dir,{force:true,recursive:true}))
+  const page=await fixture(t,`<main style="position:absolute;left:15.25px;top:14px;width:350px;height:650px"></main>`)
+  const width=390,height=844,base=Buffer.alloc(width*height*3,70)
+  const frames=[]
+  async function record(options={}){
+    const tracks=await track(page,{gift:'main'})
+    const image=await sharp(base,{raw:{width,height,channels:3}}).png().toBuffer()
+    const view={tracks,route:'/',offset:0,...options}
+    frames.push({view,tile:{image,width,height,label:(frames.length+1)+' / 390'}})
+  }
+  await record()
+  base[(100*width+366)*3]++ // Neighbour of the right boundary at 365.25.
+  await record()
+  base[(100*width+365)*3]++ // A single level in one channel of the edge pixel.
+  await record()
+  await page.locator('main').evaluate(el=>el.style.left='15.375px')
+  await record() // Same rounded box, different fractional position.
+  await record({motion:{frames:3}})
+  await record()
+  await record({warnings:['Page or media still changing. Check this frame.']})
+  await record()
+  await details([frames],dir)
+  const boxes=frames.map(f=>f.view.tracks.gift)
+  assert.deepEqual(boxes[2].firstFull,boxes[3].firstFull)
+  assert.deepEqual(boxes.map(t=>t.pixels),[undefined,{fromStep:1,identical:true},
+    {fromStep:2,identical:false},undefined,undefined,undefined,undefined,undefined])
+})
+
+test('ambiguous, clipped, animated and uncertain examples keep their coverage without pixel claims',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'magpie-exposure-'))
+  t.after(()=>rm(dir,{force:true,recursive:true}))
+  const page=await fixture(t,`<style>
+    @keyframes pulse {to{color:red}}
+    section{height:40px;animation:pulse 5s infinite}
+    aside{height:40px}
+    footer{position:fixed;top:241px;left:20px;width:100px;height:20px;background:#1112;pointer-events:none}
+    main{height:900px}
+    </style><article></article><article></article><section></section><aside></aside><footer></footer><main></main>`)
+  const rows=[]
+  for(const step of [1,2]){
+    const tracks=await track(page,{many:'article',cut:'main',moving:'section',covered:'aside'})
+    const image=await page.screenshot()
+    rows.push({view:{tracks,route:'/'},tile:{image,width:390,height:844,label:step+' / 390'}})
+  }
+  await details([rows],dir)
+  const {many,cut,moving,covered}=rows[1].view.tracks
+  assert.deepEqual([many.full,cut.partial,moving.full,covered.paintUncertain],[2,1,1,1])
+  for(const t of [many,cut,moving,covered])assert.equal(t.pixels,undefined)
 })

@@ -1,8 +1,18 @@
+// Compare a single fully exposed rectangle on the same document and viewport.
+// Keep fractional geometry and navigation identity out of the saved report.
+const areas=new WeakMap()
+export function matchingArea(a,b) {
+  const before=areas.get(a),after=areas.get(b)
+  if(!before||!after||before.some((v,i)=>v!==after[i]))return
+  const [left,top,right,bottom]=before
+  return [Math.floor(left),Math.floor(top),Math.ceil(right),Math.ceil(bottom)]
+}
+
 // One observation per frame, shared by all groups. IntersectionObserver uses
 // the browser's clip chain, including nested scrollports and fixed descendants.
 export async function track(page,bindings={}) {
   if(!Object.keys(bindings).length)return {}
-  return page.evaluate(async bindings=>{
+  const {tracks,frame}=await page.evaluate(async bindings=>{
     const groups=Object.entries(bindings).map(([name,css])=>{
       try{return [name,document.querySelectorAll(css)]}
       catch{throw Error('Invalid CSS selector for --track '+name+'.')}
@@ -100,12 +110,32 @@ export async function track(page,bindings={}) {
         }else{
           t.full++
           t.firstFull??=bounds(r)
+          // Half a pixel is tolerated for a fit count. Pixel equality needs
+          // the whole box, including its outermost antialiased edges.
+          if(total===1&&isVisible&&scale===1&&left<=r.left&&top<=r.top&&
+             right>=r.right&&bottom>=r.bottom&&el.getClientRects().length===1&&
+             !el.getAnimations({subtree:true}).some(a=>a.pending||a.playState==='running')){
+            const now=el.getBoundingClientRect()
+            if(now.left===r.left&&now.top===r.top&&now.right===r.right&&now.bottom===r.bottom)
+              t.area=[r.left-x,r.top-y,r.right-x,r.bottom-y]
+          }
         }
       }
       return t
     }
-    return Object.fromEntries(groups.map(([name,nodes])=>[name,count(nodes)]))
+    return {tracks:Object.fromEntries(groups.map(([name,nodes])=>[name,count(nodes)])),
+      frame:[performance.timeOrigin,window.navigation?.currentEntry?.id,
+        visualViewport.pageLeft,visualViewport.pageTop,width,height]}
   },bindings)
+  for(const t of Object.values(tracks))if(t.area){
+    areas.set(t,[...t.area,...frame])
+    delete t.area
+  }
+  return tracks
+}
+
+export function pixelNote({identical,fromStep}){
+  return (identical?'same box pixels as step ':'box pixels differ from step ')+fromStep
 }
 
 export function describeTracks(result={}) {
@@ -119,6 +149,7 @@ export function describeTracks(result={}) {
     if(t.nextPx)parts.push('next extends '+t.nextPx+'px past '+t.nextEdge+' edge')
     if(t.paintUncertain)parts.push('check paint on '+t.paintUncertain+' full')
     if(t.scale)parts.push('viewport scale '+t.scale)
+    if(t.pixels)parts.push(pixelNote(t.pixels))
     return parts.join(' · ')
   })
 }
