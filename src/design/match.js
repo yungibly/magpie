@@ -3,7 +3,7 @@ import {resolve,join} from 'node:path'
 import {lstat,readdir,readFile} from 'node:fs/promises'
 import sharp from 'sharp'
 import {sheet} from '../core/image.js'
-import {folder,newRun,readRecord,persist,save} from './frames.js'
+import {across,folder,newRun,readRecord,persist,save} from './frames.js'
 import {criteria,ranking,compareRanks,task as rankTask,develop,sketchQuestion,sketchBallot} from './model/ranking.js'
 
 const axes=['craft and specificity','hierarchy and comprehension','coherence across routes',
@@ -115,7 +115,11 @@ async function packetSet(lib,inputs,dirs,{goal,panel,studies,sketches}) {
       save(join(blind,letters[pos],file),pair[side].data))))
   }
   const boards=inputs.map(()=>new Map())
-  for(const [i,blind] of packets.entries()) {
+  // Encode independent rotations together. A row fits within 1600×940.
+  // Keep at most twelve rows in flight, or one board if it is taller.
+  const rows=Math.max(...Array.from(filesByWidth.values(),names=>names.length))
+  const slots=Math.max(1,Math.min(3,Math.floor(12/rows)))
+  await across([...packets.entries()],async ([i,blind])=>{
     const {order,fingerprint}=key[i]
     const memo=boards[order[0]]
     const write=async (name,data)=>{
@@ -126,9 +130,9 @@ async function packetSet(lib,inputs,dirs,{goal,panel,studies,sketches}) {
       if(!memo.has(width)){
         const tiles=names.flatMap(file=>order.map((side,k)=>({...cache.get(file)[side],label:letters[k]+'   '+parseName(file)[2]})))
         const maxCell=Math.min(950,Math.floor(16000/names.length)-40)
-        memo.set(width,await sheet(tiles,{cols:count,width:Math.min(width,ranked?516:740)*count+12*(count+1),maxCell,bg:'#777',webp:{quality:93,effort:1}}))
+        memo.set(width,sheet(tiles,{cols:count,width:Math.min(width,ranked?516:740)*count+12*(count+1),maxCell,bg:'#777',webp:{quality:93,effort:1}}))
       }
-      await write(width+'.webp',memo.get(width))
+      await write(width+'.webp',await memo.get(width))
     }
     const sample=cache.get(files[randomInt(files.length)])[randomInt(count)]
     const check=await sheet([sample,sample],{width:1152,bg:'#777',webp:{lossless:true,effort:1}})
@@ -136,7 +140,7 @@ async function packetSet(lib,inputs,dirs,{goal,panel,studies,sketches}) {
     for(const [index,data] of studies.entries())await write('reference-'+(index+1)+'.png',data)
     await write('task.txt',(ranked?rankTask:task)(goal,sketches)+'\nSave your answer as ballot.json in this folder.'+
       (studies.length?'\nInspect the reference PNGs for context. They are outside the ranking.':''))
-  }
+  },slots)
   await persist(join(dir,'record.json'),{format:ranked?'magpie/match@2':'magpie/match@1',id,goal,inputs,hashes,key,...(sketches&&{sketches})})
   return {id,goal,packets,next:'magpie decide '+id}
 }

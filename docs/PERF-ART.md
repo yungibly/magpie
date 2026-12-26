@@ -132,3 +132,20 @@ We replayed 43 saved sketch reviews and 18 recorded journeys through the termina
 | All 61 | 132,206 | 90,520 | 36.6% |
 
 Every reply was shorter. These are text summaries of saved work. The detailed JSON still carries the counts and measurements. Paths, warnings and command options affect the lengths. The changes say nothing about reasoning tokens, image cost or the time spent deciding.
+
+## Rendering sketch and reviewer boards
+
+We compared `a7cd179` with `c3dfa85` on a shared four-vCPU Linux host using Node 24.22.3, Sharp 0.35.6 and Playwright 1.62.1. The renderer copies opaque RGB tiles directly, keeps alpha compositing for transparent tiles and can encode up to three reviewer rotations together. Each reviewer still gets independent files. The browser visits and image encoder settings stayed the same.
+
+We alternated the order of the builds in one Node process. Each saved case ran four pairs. The percentages are medians of changes within pairs. CPU includes the Node process and its image workers.
+
+| Saved inputs | Faster pairs | Median before → after, ms | Time saved | CPU saved |
+| --- | ---: | ---: | ---: | ---: |
+| Two studies, sketch sheet | 3/4 | 325 → 237 | 35.4% | 26.2% |
+| Same studies with a trace | 3/4 | 546 → 381 | 34.2% | −4.6% |
+| Full-page contact PNG only | 8/12 | 265 → 250 | 16.7% | 37.2% |
+| Three independent reviewer folders | 12/12 | 3,552 → 1,470 | 56.7% | 13.6% |
+
+For the first two rows run `review --ref books --ref noho --sheet` on saved Aardvark Book Club and Noho captures, then replace `--sheet` with `--trace`. For each of Veld, Common Kiln and Dog Ear, use the same four saved states at 1440 and 390 px. Time `contact(rows,false,true)` on one build for the full-page overview, and `match DIR1 DIR2 DIR3 --panel 3 --goal "Select one for production."` on all three builds. Exclude the initial warm-up with a traced study and one match per build. Host load varied. Two slow Common Kiln overviews outweighed two wins on that client.
+
+The saved sheets, traces, 288 normalized full-page PNGs and 72 reviewer boards matched by hash, comparing boards with the same column order. The random identical-image check can use different samples. Median total packet bytes rose 0.12% within pairs.

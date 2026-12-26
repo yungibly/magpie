@@ -1,5 +1,5 @@
 import sharp from 'sharp'
-import {labelSvg,MAX} from '../core/image.js'
+import {labelSvg,MAX,opaqueGrid} from '../core/image.js'
 import {across} from './frames.js'
 
 // One coordinate system per row. Resize directly into raw RGB tiles. A PNG
@@ -39,6 +39,6 @@ export async function contact(rows,proof=false,full=false) {
     return [{input:labelSvg(label,w,{bg:'#222',px:14}),left,top},
       {input,raw:{width:w,height:h,channels:3},left,top:top+title}]
   })
-  const output=sharp({create:{width,height:top,channels:3,background}}).composite(groups.flat())
-  return (proof?output.webp({quality:93,effort:1}):output.png({compressionLevel:3})).toBuffer()
+  const output=await opaqueGrid({width,height:top,background},groups.flat())
+  return (proof?output.webp({quality:93,effort:1}):output.ensureAlpha().png({compressionLevel:3})).toBuffer()
 }

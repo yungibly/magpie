@@ -219,8 +219,14 @@ export async function finishProof(lib,rows,options,visits) {
     rows.splice(empty,1)
     result.note='Skipped --edit. No visible frames or introductory labels qualified at any width.'
   }
-  if(options.trace)Object.assign(result,await traceSheet(rows,dir))
-  await save(board,await contact(rows.map(views=>({id:views[0].label,take:[],views})),true))
+  // Both sheets read the original frames. Let the encoder work on the
+  // contact sheet while the trace measures contrast and type in JS.
+  const [sheet,trace]=await Promise.all([
+    contact(rows.map(views=>({id:views[0].label,take:[],views})),true),
+    options.trace&&traceSheet(rows,dir)
+  ])
+  if(trace)Object.assign(result,trace)
+  await save(board,sheet)
   if(options.quick)return result
   const images=new Map()
   for (const [index,row] of rows.entries()) {

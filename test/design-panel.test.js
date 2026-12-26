@@ -8,17 +8,19 @@ import {workbench} from './fixtures/explore/workbench.js'
 import {workspace} from '../src/design/library.js'
 import {sheet} from '../src/core/image.js'
 
-test('decoded review tiles match encoded ones on the board, including alpha and tall cells',async()=>{
-  const tile=sharp({create:{width:160,height:218,channels:4,background:'#ff482281'}})
-  const items=await Promise.all([tile.clone().raw(),tile.clone().png()].map(async img=>{
-    const {data:buf,info:thumb}=await img.toBuffer({resolveWithObject:true})
-    return {buf,thumb,label:'A'}
-  }))
-  for(const maxCell of [120,280]){
-    const render=item=>sheet([item,item],{width:380,maxCell})
-    const [a,b]=await Promise.all(items.map(render))
-    assert.ok(a.equals(b))
-    assert.ok(a.equals(await sheet(items,{width:380,maxCell})))
+test('opaque boards match the compositor, including mixed tiles, alpha and tall cells',async()=>{
+  for(const channels of [3,4]){
+    const tile=sharp({create:{width:160,height:218,channels,background:'#ff482281'}})
+    const [raw,png]=await Promise.all([tile.clone().raw(),tile.clone().png()].map(async img=>{
+      const {data:buf,info:thumb}=await img.toBuffer({resolveWithObject:true})
+      return {buf,thumb,label:'A < B & C'}
+    }))
+    for(const maxCell of [120,280])for(const webp of [undefined,{quality:93,effort:1},{lossless:true,effort:1}]){
+      const render=(a,b)=>sheet([a,b,a],{width:380,maxCell,webp,bg:'#777'})
+      const expected=await render(png,png)
+      assert.ok(expected.equals(await render(raw,raw)))
+      assert.ok(expected.equals(await render(raw,png)))
+    }
   }
 })
 
@@ -92,4 +94,18 @@ test('an identical pair inside a triad must tie in all three rankings',async t=>
   assert.equal(decision.ties,1)
   assert.equal(decision.excluded,0)
   assert.equal(decision.preferred,null)
+})
+
+test('repeated rotations share encoded boards but keep independent reviewer files',async t=>{
+  const {run,dirs}=await setup(t)
+  const {packets}=await run('match',...dirs.slice(0,2),'--goal','Choose a cover','--panel','3')
+  const {key}=JSON.parse(await readFile(join(packets[0],'..','record.json')))
+  const repeated=key.filter(({order:[first]})=>first===0).length===2?0:1
+  const [a,b]=packets.filter((_,i)=>key[i].order[0]===repeated)
+  for(const name of ['390.webp','980.webp','A/390-1.png']){
+    const original=await readFile(join(a,name))
+    assert.ok(original.equals(await readFile(join(b,name))))
+    await writeFile(join(a,name),'changed')
+    assert.ok(original.equals(await readFile(join(b,name))))
+  }
 })
