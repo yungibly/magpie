@@ -62,6 +62,10 @@ function route(cmd,{args,flags:f}) {
   if(cmd==='review') {
     const shared='theme wait ref '
     if(f.mobile&&f.bind)throw Error('Use --bind on one page without --mobile. For a running journey use --track name=selector with --mobile.')
+    if(f.against!==undefined){
+      if(args.length!==1)throw Error('Choose one local sketch for --against TOUR.')
+      return f.panel===undefined?mode('proof','theme wait mobile ideas against'):mode('panel','theme wait mobile ideas against panel goal')
+    }
     if(f.ideas&&f.flow!==undefined&&args.length===2)
       return f.panel===undefined?mode('proof','theme wait mobile ideas flow'):mode('panel','theme wait mobile ideas flow panel goal')
     if(f.ideas||f.keep!==undefined)return f.panel===undefined?mode('proof',shared+'ideas sheet trace png mobile'+(args.length===2?' try cut edit':' keep')):

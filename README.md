@@ -11,6 +11,7 @@
 | Save a responsive study | `magpie reference https://example.org --as print --stops 40 --board` |
 | Compose your own picture and title | `magpie direction print --art rose.jpg --type "Rose" --font display.woff2 --out studies` |
 | Compare editable ideas with the source | `magpie review studies/rough.html --ideas --ref print --mobile` |
+| Put a new sketch beside an earlier journey | `magpie review rough.html --against TOUR` |
 | Try your words in the measured space | `magpie direction print --type "Summer season" --font display.woff2` |
 | Measure the gap between two points in a saved frame | `magpie reference print:1440 --at 260,334 --at 254,540 --board` |
 | See what a cut costs | `magpie review :5173 --edit --cut .banner` |
@@ -35,6 +36,22 @@ magpie review :5173 --flow '[{"route":"/"},{"click":"[data-scene=first] label:nt
 ```
 
 Supply your own steps and selector. If the product is a saved image, add `{"download":".save"}` to the flow. Check the result someone keeps. Try `--panel 3 --goal "Choose a tree"` to prepare independent critiques. Reviewers supply the judgments. Magpie keeps the assignments private and checks the returned ballots with `magpie decide RUN`.
+
+## Redesign a site without losing the original
+
+Save the result of a real choice before you change the code. For example, this visitor opens a shop and chooses a print. Adjust the selector for your build.
+
+```sh
+magpie review :5173 --mobile --flow '[{"route":"/","label":"cover"},{"click":".print","label":"chosen"}]' --fields id,board
+```
+
+Draw a different way to choose. In a local `rough.html` put the opening in `<main data-idea="fold" data-scene="cover">` and the chosen design in a second main with `data-idea="fold" data-scene="chosen"`. Use the returned tour ID in place of `TOUR`.
+
+```sh
+magpie review rough.html --against TOUR --fields board
+```
+
+Only the sketch runs. The app can be closed. Try a new arrangement and repeat the second command. You can pick just one scene, use `shot-2` for the second captured stop, or add a second idea with the same scenes. A download step shows the rendered file. Add `--panel 3 --goal "Choose a print"` for a blind comparison. When the new build is ready, run the original flow again to check the interaction.
 
 ## Draw the space for a title
 

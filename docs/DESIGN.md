@@ -298,6 +298,25 @@ With one draft, each CSS file, cut selector or edit produces an independent vari
 
 Read the measurements for concrete consequences. Character counts are capped DOM samples, a control leaving view may just have scrolled, and repeated destinations can serve different reading paths. Check what is lost as well as what is gained. Use `compare` with guard widths for an independent CSS trial.
 
+### Reuse an earlier journey
+
+When you are redesigning, make the working site the first option. Save the current journey before editing. Choose one assumption about where the visitor acts and try a different composition in a new file. Put a real result at the centre of the experiment.
+
+```sh
+magpie review :5173 --mobile --flow '[
+  {"route":"/","label":"start"},
+  {"click":".choose","capture":false},
+  {"download":".save","label":"print"}
+]' --fields id,board,downloads
+magpie review fold.html --against TOUR --fields board
+```
+
+Replace `TOUR` with the returned `t-` ID. Only the local HTML sketch runs on the second command. You can revise the drawing and compare again with the same original after closing the app. Keep the sketch’s fonts and images in its folder. The comparison uses saved viewport PNGs and shows the rendered file for download steps. It inherits viewport widths and phone emulation. Use `--widths 390` to select just that size if available.
+
+Pick one or more recorded moments in any order. A scene named `print` or `shot-2` in this example uses the second capture, which is the third action. Long labels can always be addressed by position unless the same alias labels another stop. Use a unique label to resolve ambiguity. Each sketch needs the same scenes, once each. You can send one or two sketches and the saved result to independent reviewers with `--panel 3 --goal "Pick a print"`. The tour ID identifies the saved option at reveal. Keep its name free.
+
+This is a check of drawings. After implementation, run the flow again on the build to verify the interactions and compare fresh results.
+
 ## Start with a difficult state
 
 Try a populated result before polishing the opening screen. For a print shop, people need to read four settings, understand three charges and find the total. What can they see together? How do they change one setting without losing the others?

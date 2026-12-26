@@ -29,6 +29,12 @@ magpie review chosen.html :PORT --ideas --flow steps.json --mobile [--panel 3 --
 Put each sketch scene beside the real page or image download. Use a kept sketch or one with
 two ideas. Label each captured step with its data-scene name, once each. Order can differ.
 
+magpie review rough.html --against TOUR [--widths 390] [--panel 3 --goal TASK]
+Compare one or two ideas in a local HTML sketch to a saved journey. Only the sketch runs.
+Set data-scene to a captured label or shot-1, shot-2 etc. Count captured stops from one.
+You can use a subset in any order. A download shows the file. Inherit the saved widths and
+touch settings. Record a tour with review :PORT --flow steps.json --mobile --fields id,board.
+
 magpie review :PORT (--route / --route /catalog | --flow path.json) [--ref NAME] [--mobile]
   [--crops] [--full] [--trace] [--track actions=.buy] [--live MS] [--css file.css] [--goal TASK]
 For a fast look at a journey use --fields board. Add id to keep the individual frames and report.

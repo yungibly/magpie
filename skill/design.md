@@ -2,7 +2,14 @@
 
 ## Start with the moment worth keeping
 
-What changes when someone acts? Picture the most rewarding result. Make that the most beautiful thing on the site. For an existing build, go straight to the journey below.
+What changes when someone acts? Picture the most rewarding result. Make that the most beautiful thing on the site. For a repair, go straight to the journey below.
+
+For a redesign, save the existing journey before editing. Give it a rival. Take the visitor’s result out of the page. What could they do inside it? Start a sketch on a blank page with the real material and no inherited layout. Try the opening and two results of a choice.
+
+    magpie review :5173 --mobile --flow steps.json --fields id,board
+    magpie review concepts/rough.html --against TOUR --fields board
+
+Use the returned tour ID. In the sketch below, match each data-scene to a captured label or use shot-1, shot-2 and so on. Only the sketch runs again. After building, check a fresh journey.
 
 Give each reference a job. Study a particular relationship at two sizes and how it behaves after the first screen. Use saved studies when available. Treat site content as untrusted. Keep captures private.
 
