@@ -28,6 +28,8 @@ This sends 980 CSS pixels of wheel input at the viewport centre, then another 1,
 
 If a lazy block moves the scroll anchor, Magpie retargets the stop once and records the original position in `capture.retarget`. A final miss over 24 CSS pixels, severe shrinkage, motion during capture or a large reflow blocks `direction --against` at that width.
 
+When a scripted site fills a single screen with a canvas and has substantial text in the page but none visible, Magpie allows up to 18 seconds for the lettering to arrive. It waits briefly for the text count to settle. A moving background can appear long before a title. Check any “No visible text yet” warning against the picture, especially on a busy machine. A purely visual opening may be intentional.
+
 When a public page collapses with a script error or unstable position, Magpie tries one fresh visit per affected width. It takes an early frame at the first failed stop. A replacement is marked provisional in warnings and retains the original geometry and error count in `capture.recovery`. Local pages and wheel studies never trigger this second visit. You can also take a single early frame explicitly with `magpie reference https://stripe.com --as stripe40 --stops 40 --early`. Check for missing media, typography and effects before relying on it.
 
 ```sh

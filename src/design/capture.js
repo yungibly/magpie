@@ -105,8 +105,12 @@ function screenState(sample) {
   // animates in. The document has no scroll range at that point.
   const fixedIntro = sample.pageHeight <= h + 1 && document.body?.getBoundingClientRect().height < h * .5 &&
     sample.boxes.some(b => b.role === 'heading')
-  if ((sample.pageHeight > h * 2 || fixedIntro) && !sample.boxes.some(b => b.style.chars) &&
-      document.body?.innerText?.trim().length > 80) return 'intro'
+  // A full-viewport scene can paint the animated background several seconds
+  // before revealing its text. A non-uniform screenshot alone isn't enough.
+  const scene = sample.pageHeight <= h + 1 &&
+    sample.boxes.some(b => b.role === 'canvas' && b.w >= w * .9 && b.h >= h * .9)
+  if ((sample.pageHeight > h * 2 || fixedIntro || scene) && !sample.boxes.some(b => b.style.chars) &&
+      document.body?.innerText?.trim().length > 80) return scene ? 'scene' : 'intro'
   let any = false
   for (const b of sample.boxes) {
     if (b.y >= h) continue
@@ -190,15 +194,28 @@ async function measure(cdp, options, focused = false) {
     let why = state(sample)
     const retry = why && document.scripts.length > 0
     if (retry) {
-      const end = performance.now() + (why === 'loader' || why === 'intro' ? 5800 : 3500)
+      const scene = why === 'scene'
+      const end = performance.now() + (scene ? 18000 : why === 'loader' || why === 'intro' ? 5800 : 3500)
       while (why && performance.now() < end) {
-        await sleep(180)
+        await sleep(scene ? 500 : 180)
         if (why === 'loader' && state(null)) continue
         sample = take()
         why = state(sample)
       }
       // Intro transitions and the first batch of gallery images may follow.
-      if (!why) await sleep(500)
+      if (!why && !scene) await sleep(500)
+      if (scene && !why) {
+        // Let staged labels arrive. Ignore movement of the artwork itself.
+        const shown = s => s.boxes.reduce((n,b) => n + (b.style.chars || 0), 0)
+        const deadline = performance.now() + 3000
+        let same = 0
+        while (same < 2 && performance.now() < deadline) {
+          const chars = shown(sample)
+          await sleep(500)
+          sample = take()
+          same = chars && shown(sample) === chars ? same+1 : 0
+        }
+      }
     }
     if (options.waitMs) await sleep(options.waitMs)
     if (retry || options.waitMs) {
@@ -225,7 +242,8 @@ async function measure(cdp, options, focused = false) {
     }
     why = state(sample)
     if (why === 'loader') sample.warnings.push('A loading screen was active during measurement. Check the screenshot for unfinished content.')
-    if (why === 'intro') sample.warnings.push('No visible text yet. Check for an intro or retry with --wait.')
+    if (why === 'intro' || why === 'scene') sample.warnings.push('No visible text yet. Check for an intro or retry with --wait.')
+    if (why === 'scene' && retry) sample.sceneTimeout = true
     if (why === 'empty') sample.warnings.push('Very little content was visible. This capture may be blank.')
     if (why === 'edges' && retry) sample.warnings.push('Only the edges of the page showed content. The center may still be loading.')
     if (!settled) sample.warnings.push('Some content was still loading or moving.')
@@ -302,7 +320,9 @@ async function visit(browser, req, observe, focused) {
     let viewportImage
     if (!observe && await page.evaluate(()=>document.scripts.length>0)) {
       viewportImage = await shoot()
-      if (await nearlyFlat(viewportImage)) {
+      // A textless canvas may be a deliberate composition. Never stack the
+      // uniform-frame retries on top of a full scene timeout.
+      if (!sample.sceneTimeout && await nearlyFlat(viewportImage)) {
         // Sparse text on paper is legitimate. Give timed actions a chance
         // without imposing the full animation budget on a small local app.
         const sparse = sample.boxes.some(b=>b.style.chars>2) && !sample.boxes.some(b=>
@@ -334,6 +354,7 @@ async function visit(browser, req, observe, focused) {
         viewportImage = await shoot()
       }
     }
+    delete sample.sceneTimeout
     if (observe) return await observe({ page, cdp, viewport, sample })
     function snapshot(frame,image) {
       if(local){
