@@ -6,6 +6,7 @@ import {persist,save} from './frames.js'
 import {readFaces,loadFaces} from './typeset.js'
 import {printArt} from './print.js'
 import {light} from './model/plates.js'
+import {contour} from './model/fit.js'
 import {arrange} from './model/arrange.js'
 import {choices} from './model/choices.js'
 import {proof} from './proof.js'
@@ -62,19 +63,21 @@ async function study(lib,refs){
     }
     const display=frame.boxes.filter(b=>b.style.chars&&b.y>=0&&b.y<frame.height)
       .sort((a,b)=>b.style.size-a.style.size)[0]
-    rhythm[key]={width,top:!!(display&&display.y+display.h/2<frame.height*.4),
+    const centre=display&&[(display.x+display.w/2)/width,(display.y+display.h/2)/frame.height]
+    rhythm[key]={width,...(centre&&{display:centre}),top:!!(display&&display.y+display.h/2<frame.height*.4),
       offsets:offsets.map((n,i)=>sums[i]?Math.round(1000*n/sums[i])/1000:.5)}
   }
   return {colours,rhythm}
 }
 
-async function measure(item){
+async function measure(item,fit){
   const {cut,photo,ink,screen}=item.outputs
   const [,,w,h]=item.crop
-  const alpha=path=>sharp(path).resize(64,64,{fit:'fill'}).ensureAlpha().extractChannel(3).raw().toBuffer()
-  const [data,mask]=await Promise.all([alpha(ink),cut&&alpha(cut)])
+  const alpha=(path,size=64)=>sharp(path).resize(size,size,{fit:'fill'}).ensureAlpha().extractChannel(3).raw().toBuffer()
+  const size=fit?128:64
+  const [data,mask]=await Promise.all([alpha(ink),cut&&alpha(cut,size)])
   if(!data.some(v=>v))throw Error('An image produced no visible ink. Check its alpha channel.')
-  const edge=mask&&mask.some((v,i)=>v>100&&(i<64||i>=4032||i%64===0||i%64===63))
+  const edge=mask&&mask.some((v,i)=>v>100&&(i<size||i>=size*(size-1)||i%size===0||i%size===size-1))
   const extent=[]
   for(const axis of [0,1]){
     const values=new Uint32Array(64)
@@ -87,7 +90,21 @@ async function measure(item){
     extent[axis]=lo*scale
     extent[axis+2]=(hi+1)*scale
   }
-  return {w,h,extent,edge,clear:!!cut,photo:basename(cut||photo),ink:basename(ink),screen:basename(screen||ink)}
+  const shape={}
+  if(fit&&cut){
+    shape.edgePoints=contour(mask)
+    // A wire or a limb cut by the original photographer wants the real
+    // frame edge. An intact wing just touching the matte does not.
+    const [x,y]=item.crop
+    const reaches=[x===0,y===0,x+w===item.source[0],y+h===item.source[1]]
+    shape.clip=[[0,128],[0,1],[127,128],[128*127,1]].map(([start,step],k)=>{
+      if(!reaches[k])return false
+      for(let i=0;i<128;i++)if(mask[start+i*step]>80)return true
+      return false
+    })
+    if(shape.clip.some(Boolean)&&item.ground)shape.back=item.ground
+  }
+  return {w,h,extent,edge,...shape,clear:!!cut,photo:basename(cut||photo),ink:basename(ink),screen:basename(screen||ink)}
 }
 
 export async function compose(lib,args,f,connect){
@@ -114,25 +131,40 @@ export async function compose(lib,args,f,connect){
   let stats
   try{
     await loadFaces(page,faces,{copy:labels??[title],weights:[Number(weight)]},warnings)
-    stats=await page.evaluate(({weight,words})=>{
+    stats=await page.evaluate(({weight,words,fit})=>{
       const ctx=document.createElement('canvas').getContext('2d')
       ctx.font=weight+' 200px Specimen0'
       return words.map(s=>{
         const m=ctx.measureText(s),left=m.actualBoundingBoxLeft,up=m.actualBoundingBoxAscent
-        return [s,{left,up,w:left+m.actualBoundingBoxRight,h:up+m.actualBoundingBoxDescent,advance:m.width}]
+        const w=left+m.actualBoundingBoxRight,h=up+m.actualBoundingBoxDescent
+        let edge=''
+        if(fit&&w>0&&h>0){
+          ctx.canvas.width=ctx.canvas.height=128
+          ctx.font=weight+' 200px Specimen0'
+          ctx.scale(128/w,128/h)
+          ctx.fillText(s,left,up)
+          const pixels=ctx.getImageData(0,0,128,128).data
+          const mask=new Uint8Array(128*128)
+          for(let i=0;i<mask.length;i++)mask[i]=pixels[i*4+3]
+          edge=btoa(String.fromCharCode(...mask))
+          ctx.resetTransform()
+        }
+        return [s,{left,up,w,h,advance:m.width,edge}]
       })
-    },{weight,words})
+    },{weight,words,fit:files.length===1})
   }finally{await page.close().catch(()=>{})}
+  if(files.length===1)for(const [,m] of stats)m.edge=contour(Buffer.from(m.edge,'base64'),30)
   if(stats.some(([,m])=>!(m.w>0&&m.h>0&&m.advance>0)))throw Error('Choose visible lettering.')
   const {report}=await printArt(lib,files,{ink:f.ink??colours.ink,ground:f.ground,compose:true})
-  const images=interactive?report.items.map(i=>({photo:basename(i.outputs.cut||i.outputs.photo),cut:!!i.outputs.cut})):await Promise.all(report.items.map(measure))
+  const images=interactive?report.items.map(i=>({photo:basename(i.outputs.cut||i.outputs.photo),cut:!!i.outputs.cut})):await Promise.all(report.items.map(i=>measure(i,files.length===1)))
   const dir=dirname(report.path),face='display'+extname(f.font[0]).toLowerCase()
   if(f.ink){
     if(Math.abs(light(report.ink)-light(Buffer.from(colours.paper.slice(1),'hex')))<95)
       colours.paper=light(report.ink)>140?'#171619':'#f9f8ed'
     colours.ink=hex(report.ink)
   }
-  const html=(interactive?choices:arrange)({images,title,lines,labels,weight,face,stats:Object.fromEntries(stats),colours,rhythm,bright:light(report.ink)>152})
+  const options={images,title,lines,labels,weight,face,stats:Object.fromEntries(stats),colours,rhythm,bright:light(report.ink)>152}
+  const {html,ideas}=interactive?{html:choices(options)}:arrange(options)
   const sketch=join(dir,'rough.html')
   await save(join(dir,face),Buffer.from(faces[0].data,'base64'))
   await save(sketch,html)
@@ -144,11 +176,11 @@ export async function compose(lib,args,f,connect){
   }
   const out=f.out?join(f.out,'rough.html'):sketch
   const result={format:'magpie/composition@1',id:report.id,board:sheet.board,art:report.board,plates:report.path,
-    sketch:out,refs,colours,rhythm,...(interactive&&{choices:labels}),warnings}
+    sketch:out,refs,colours,rhythm,...(interactive?{choices:labels}:{ideas}),warnings}
   await persist(join(dir,'composition.json'),result)
   const summary=[result.board,report.board,out,...warnings,
     interactive?'Try the words and the pictures as controls. Each study shows two starting selections.':
-      'Compare cross, arc and sequence with the original. Check edges, letters and phone scale.',
+      'Compare '+ideas.join(', ')+' with the original. Check edges, letters and phone scale.',
     'Edit the HTML and run magpie review on it with --ideas --mobile.'].join('\n')
   return {...result,summary}
 }

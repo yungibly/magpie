@@ -236,3 +236,35 @@ test('draw short words in a local face as self-contained one-ink illustrations',
   await assert.rejects(invoke([...args,'--widths','390'],store),/--widths/)
   await assert.rejects(invoke([...args,'--weights','400,600'],store),/one --weights/)
 })
+
+test('a photograph can enter the empty corner of a letter without meeting its ink',async()=>{
+  const {fit,contour}=await import('../src/design/model/fit.js')
+  const full=contour(Buffer.alloc(128**2,255))
+  const image={w:800,h:670,edgePoints:full,clip:[false,false,false,false]}
+  const shape=Buffer.alloc(128**2)
+  for(let i=0;i<shape.length;i++)if(i%128<35||(i>>7)<35)shape[i]=255
+  const place=edge=>fit(image,['L'],{L:{edge,w:700,h:620}},1440,900,[.2,.2])
+  const square=place(full)
+  assert.ok(square.photo.x>square.title[0].x+square.title[0].w)
+  const {photo:p,title:[t]}=place(contour(shape))
+  assert.ok(p.x<t.x+t.w&&p.y<t.y+t.h)
+  assert.ok(p.x>t.x+t.w*35/128&&p.y>t.y+t.h*35/128)
+  assert.equal(place([]),undefined)
+})
+
+test('one isolated subject gets a live contour study with a separate phone composition',{skip:!file},async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const art=join(store.home,'study.png')
+  await sharp(Buffer.from('<svg width="400" height="300"><ellipse cx="200" cy="125" rx="186" ry="112" fill="#791328"/></svg>')).png().toFile(art)
+  const args=['direction','--art',art,'--font',file,'--type','New\\nMoon']
+  const r=await invoke(args,store)
+  assert.deepEqual(r.ideas,['cross','arc','fit'])
+  const html=(await readFile(r.sketch,'utf8')).split('data-idea="fit"')[1]
+  assert.equal(html.match(/<text /g).length,4)
+  assert.match(html,/New<\/text>/)
+  assert.match(html,/Moon<\/text>/)
+  assert.doesNotMatch(html,/Infinity|NaN|undefined/)
+  const kept=await invoke(['review',r.sketch,'--keep','fit','--mobile'],store)
+  assert.equal(kept.visits,2)
+})

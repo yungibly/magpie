@@ -1,5 +1,7 @@
 // Build editable image/type relationships. The markup contains only the
 // project's own text, type and images. No pixels or markup from the study.
+import {light} from './plates.js'
+import {fit} from './fit.js'
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 const n=x=>Math.round(10*x)/10
 
@@ -14,6 +16,9 @@ function place(image,key,x,y,w,h,rotate=0){
 
 export function arrange({images,lines,title,weight,face,stats,colours,rhythm,bright}){
   const {ink,paper,accent,brightAccent}=colours
+  const view=(w,h)=>images.length===1&&images[0].clear&&fit(images[0],lines,stats,w,h,rhythm[w<h?'tall':'wide']?.display)
+  const wide=view(1440,900),tall=view(390,844)
+  const last=wide&&tall?'fit':'sequence'
   function design(name,w,h){
     const small=w<h
     // Fit actual ink, including overshoots and low descenders.
@@ -23,6 +28,14 @@ export function arrange({images,lines,title,weight,face,stats,colours,rhythm,bri
     }
     const element=(base,inside)=>`<svg class="${small?'tall':'wide'}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" style="background:${base}">\n${inside.join('\n')}\n</svg>`
     const image=images[0]
+    if(name==='fit'){
+      const {title,photo:p}=small?tall:wide
+      const bg=image.back?'#'+Buffer.from(image.back).toString('hex'):paper
+      const fg=!image.back||Math.abs(light(image.back)-light(Buffer.from(ink.slice(1),'hex')))>115?ink:
+        light(image.back)<128?'#fff':'#111'
+      return element(bg,[`<image href="${image.photo}" x="${n(p.x)}" y="${n(p.y)}" width="${n(p.w)}" height="${n(p.h)}"/>`,
+        ...title.map(t=>text(t.s,t.x,t.y,t.w,t.h,fg))])
+    }
     if(name==='cross'){
       const blocks=lines.map((line,i)=>{
         const half=lines.length===2
@@ -61,7 +74,8 @@ export function arrange({images,lines,title,weight,face,stats,colours,rhythm,bri
     }
     return element(paper,[...row,text(title,w*.03,source?.top?h*.05:h*.95-mh,w*.94,mh,ink)])
   }
-  return `<!doctype html>
+  const ideas=['cross','arc',last]
+  const html=`<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -72,5 +86,6 @@ text{font-family:Display;font-weight:${weight};font-synthesis:none}
 .tall{display:none}
 @media(max-width:700px){.wide{display:none}.tall{display:block}}
 </style>
-${['cross','arc','sequence'].map(name=>`<section data-idea="${name}">\n${design(name,1440,900)}\n${design(name,390,844)}\n</section>`).join('\n')}`
+${ideas.map(name=>`<section data-idea="${name}">\n${design(name,1440,900)}\n${design(name,390,844)}\n</section>`).join('\n')}`
+  return {html,ideas}
 }

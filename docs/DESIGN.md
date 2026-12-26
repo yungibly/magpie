@@ -163,7 +163,9 @@ Open the first sheet for the arrangements, then the second to compare them with 
 
 * Does crossing the subject with type produce a stronger silhouette? Read the whole word, especially at small sizes.
 * Does the line of type follow the gesture of the photograph? Move the curve and subject in the SVG until they relate.
-* Could repeating the subject change how you present a collection? Recompose the sequence on the phone.
+* Can type and art fit together without one swallowing the other? With one isolated subject, look at `fit`. With multiple photos, or without a usable silhouette, look at `sequence` to see how a repeating subject changes a collection.
+
+Try `magpie direction print --art acrobat.jpg --type 'Open\nAir' --font headline.woff2`. Magpie shapes the lines in your font and samples their ink and the subject on separate 128 × 128 grids. It tries the title against the picture from opposite sides, using the last study’s largest visible text box as one position cue. For a subject cut off by the original frame it favours that edge and may restore the background colour. Check both the art and the title for detail lost in the fit, particularly fine lines and objects barely touching. The algorithm sees silhouettes, including shadows and stray marks. It cannot tell which detail matters. Use `--ground keep` for the intact photograph.
 
 `rough.html` has an editable pair of SVGs for each idea at 1440 × 900 and 390 × 844. Compare your own alternatives by changing their markup. Any part may be the seed of the project. A poster alone cannot tell you how the rest of the site should work.
 

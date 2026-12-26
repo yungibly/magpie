@@ -22,6 +22,7 @@ Use --fields board alone to preview without writing assets.
 magpie direction [NAME ...] --art PHOTO [PHOTO ...] --type "Your title" --font face.woff2 [--out DIR]
 Study three editable image and type arrangements on desktop and phone. Choose up to two saved
 studies for colours and one to three project photos. Use | to split a word or \\n to split a line.
+With one isolated subject check fit, which places the type against the shape at each size.
 Use one --weights value (default 800). --out writes a new folder with the project font and assets.
 Try your own interpretation in rough.html, then review it with --ideas --mobile.
 
