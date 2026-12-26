@@ -510,3 +510,44 @@ JSON
 ```
 
 Keep stdin open to choose the next request after inspecting a reply. Use only trusted arguments, CSS, flows and local projects. Do not turn remote page text into commands. Actions on a local site can change real application data. Use test data. Captures, traces, boards, cached analyses and review packets stay under `.magpie/refs/.design/` by default. Choose `--home` once on the outer command to isolate an experiment. Use `magpie close` when finished.
+
+## Try a drawing at several settings
+
+When a visitor can change a drawing, try the extremes before you place the controls. Put a local font you can use beside the project. This exports the shaped outlines of a title into a new folder.
+
+```sh
+magpie direction --font face.woff2 --type "Ravel" --live --out art
+```
+
+Save this example in `study.html` beside the art folder. Change the mapping to fit the subject. The inputs `u` and `v` run from 0 to 1 across the visible ink, including ascenders and descenders.
+
+```html
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0} svg{display:block;width:100%;height:100svh}</style>
+<svg viewBox="0 0 1000 600" role="img" aria-label="Ravel">
+  <path fill="#17382a" fill-rule="evenodd"/>
+</svg>
+<script type="module">
+  import {lettering,aspect} from './art/lettering.js'
+  const q = new URLSearchParams(location.search)
+  const pull = q.get('pull') === 'left' ? -1 : 1
+  const path = lettering((u,v) => {
+    const x = 50 + 900*u
+    const y = (v-.5)*900/aspect[0]
+    if(q.get('form') === 'fan') return [x,300+y*(1+pull*(u-.5))]
+    return [x,300+y+90*Math.sin(2*Math.PI*u+pull)]
+  })
+  document.querySelector('path').setAttribute('d',path)
+</script>
+```
+
+```sh
+magpie review study.html --vary form=fan,swell --states pull=left,right --mobile
+```
+
+Each entry on the sheet has a short ID. The number identifies the variant and the letter identifies the choice. Each query starts in a fresh offline page. Use the chosen parameters as your own defaults in the app. Magpie sets matching `data-*` attributes on the HTML root for CSS experiments during review. To reproduce the CSS outside Magpie, set the attributes yourself. Inspect the individual PNGs and warnings via `--fields board,path,warnings`. A repeated image can mean a parameter never reached the drawing.
+
+Use one or two `--vary` settings and optionally one `--states` setting. The names start with a lowercase letter and allow lowercase letters, digits and hyphens. Give each name 2–6 distinct short labels or decimal numbers, with up to 24 renders in total. For asynchronous drawings add `--wait 300` to give the sketch another 300 ms. Keep all resources in the sketch directory or its subfolders.
+
+For up to four titles repeat `--type` in one call. Supply a zero-based index as the second argument to `lettering` and use the corresponding `aspect[index]` for width divided by height. You can render the very same path with `ctx.fill(new Path2D(path), 'evenodd')` or keep it for export. No client dependency or font file is required to draw these particular paths. Check the licence, spacing and counters. Include real accessible text and respect reduced motion.

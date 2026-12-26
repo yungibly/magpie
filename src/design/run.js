@@ -45,9 +45,10 @@ function route(cmd,{args,flags:f}) {
     }
     return mode('points','at board')
   }
-  if(cmd==='direction'&&f.svg&&!f.art&&f.type){
-    if(args.length||any('widths'))throw Error('Use --svg lettering with a local font and without studies or --widths.')
-    return mode('lettering','type font weights tracks ink svg out shape')
+  if(cmd==='direction'&&f.live&&(!f.type||f.art||f.shape))throw Error('Use --live with --type and --font. Map the shape in your own code.')
+  if(cmd==='direction'&&(f.svg||f.live)&&!f.art&&f.type){
+    if(args.length||any('widths'))throw Error('Use lettering with a local font and without studies or --widths.')
+    return mode('lettering','type font weights tracks ink svg out shape live')
   }
   if(cmd==='direction'&&f.shape)throw Error('Use --shape with --type, --font and --svg.')
   if(cmd==='direction'&&any('art ink ground out svg')){
@@ -60,6 +61,10 @@ function route(cmd,{args,flags:f}) {
     return mode('typeset','type font tracks weights lines heights max clamp theme')
   }
   if(cmd==='review') {
+    if(f.vary||f.states!==undefined){
+      if(!f.vary||args.length!==1)throw Error('Use --vary with one local HTML study.')
+      return mode('variations','vary states mobile wait')
+    }
     const shared='theme wait ref '
     if(f.mobile&&f.bind)throw Error('Use --bind on one page without --mobile. For a running journey use --track name=selector with --mobile.')
     if(f.against!==undefined){
@@ -120,6 +125,11 @@ export async function execute(name,ctx) {
   if(cmd==='typeset'){
     const {typeset}=await import('./typeset.js')
     const result=await typeset(lib,{...ctx,args:f.type||[],study:arg},connect)
+    return print(result,result.summary)
+  }
+  if(cmd==='variations'){
+    const {variations}=await import('./variations.js')
+    const result=await variations(lib,arg,{...f,waitMs:number(f.wait)},connect)
     return print(result,result.summary)
   }
   if(cmd==='proof'){

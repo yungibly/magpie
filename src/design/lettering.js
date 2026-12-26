@@ -6,6 +6,7 @@ import {save,persist,newRun} from './frames.js'
 import {readFaces,loadFaces} from './typeset.js'
 import {rgb} from './print.js'
 import {light} from './model/plates.js'
+import {normalized,liveType} from './model/live-type.js'
 import {envelope,between} from './model/envelope.js'
 import {outlines,simplify} from './model/relief.js'
 
@@ -61,7 +62,7 @@ function draw(loops,width,height,bend,ink){
 
 // Sample a little way along long strokes. A straight bar across a word
 // follows the warp too, even when the outline has vertices only at its ends.
-async function drawings(png,ink,shapes){
+async function drawings(png,ink,shapes,live){
   const {data,info:{width,height}}=await sharp(png).extractChannel(3).raw().toBuffer({resolveWithObject:true})
   const field=Float32Array.from(data,v=>v-127.5)
   for(let i=0;i<field.length;i++){
@@ -75,12 +76,14 @@ async function drawings(png,ink,shapes){
     const path=[]
     for(const [i,[x,y]] of points.entries()){
       const [u,v]=points[(i+1)%points.length]
-      const n=Math.max(1,Math.ceil(Math.abs(x-u)*(shapes?256:64)/width))
+      const n=live?Math.max(1,Math.ceil(Math.max(128*Math.abs(x-u)/width,24*Math.abs(y-v)/height))):
+        Math.max(1,Math.ceil(Math.abs(x-u)*(shapes?256:64)/width))
       for(let k=0;k<n;k++)path.push([x+(u-x)*k/n,y+(v-y)*k/n])
     }
     loops.push(path)
   }
   if(!loops.length)throw Error('No visible letter contours.')
+  if(live)live.push(normalized(loops))
   if(shapes)return shapes.map((pair,i)=>['shape-'+(i+1),between(pair,loops,ink)])
   return Object.entries(treatments).map(([name,bend])=>[name,draw(loops,width,height,bend,ink)])
 }
@@ -96,17 +99,17 @@ export async function lettering(lib,f,connect){
   const color=rgb(f.ink??'#141C2A'),ink='#'+Buffer.from(color).toString('hex')
   const faces=await readFaces(f.font)
   const page=await (await connect()).browser.newPage({offline:true,serviceWorkers:'block',acceptDownloads:false})
-  const warnings=[],tiles=[],files=[]
+  const warnings=[],tiles=[],files=[],live=f.live?[]:null
   try{
     const shapes=f.shape&&await page.evaluate(envelope,f.shape)
     const [face]=await loadFaces(page,faces,{copy,weights:[+weight]},warnings)
     if(face.missing.some(row=>row.length))throw Error('Choose a font that covers all the lettering.')
     for(const [i,text] of copy.entries()){
       const data=await page.evaluate(paint,{text,weight:face.weights[0],track:+tracks})
-      const set=await drawings(Buffer.from(data,'base64'),ink,shapes)
+      const set=await drawings(Buffer.from(data,'base64'),ink,shapes,live)
       for(const [key,svg] of set){
         const name=(i+1)+'-'+key
-        files.push([name+'.svg',svg])
+        if(!live||f.svg)files.push([name+'.svg',svg])
         tiles.push({buf:await sharp(svg).resize(670,200,{fit:'inside'}).extend({top:14,bottom:14,left:14,right:14,background:'#0000'}).png().toBuffer(),label:name})
       }
     }
@@ -117,13 +120,19 @@ export async function lettering(lib,f,connect){
   await save(board,await sheet(tiles,{cols:2,width:1460,bg:light(color)>155?'#18191b':'#f5f0e5',webp:{quality:95,effort:1}}))
   if(f.out!==undefined)await mkdir(dest,{mode:0o700}).catch(()=>{throw Error('Use a new directory under an existing parent for --out.')})
   const outputs=[]
-  if(f.out||f.fields?.trim()!=='board')for(const [name,svg] of files){
+  const write=f.out||f.fields?.trim()!=='board'
+  const module=live&&write?join(dest,'lettering.js'):null
+  if(module)await save(module,liveType(live))
+  if(write)for(const [name,svg] of files){
     const file=join(dest,name)
     await save(file,svg)
     outputs.push(file)
   }
   const limit='Approximate outlines for short display text. Inspect counters, spacing and fine strokes. Keep real text accessible and check the font licence.'
-  const result={format:'magpie/lettering@1',id,board,outputs,warnings,path,limit}
+  const result={format:'magpie/lettering@1',id,board,outputs,warnings,path,limit,...(live&&{module,aspect:live.map(o=>o.aspect)})}
   await persist(path,result)
-  return {...result,summary:[board,'SVG files  '+dest,...warnings,limit,path].join('\n')}
+  const summary=[board]
+  if(module)summary.push(module,'Use lettering((u,v)=>[x,y]) with evenodd fill in an SVG path or a Path2D.')
+  if(files.length&&write)summary.push('SVG files  '+dest)
+  return {...result,summary:[...summary,...warnings,limit,path].join('\n')}
 }

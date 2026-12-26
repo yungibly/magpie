@@ -1,61 +1,67 @@
 # Design from references
 
-## Start with the moment worth keeping
+## Build from the moment worth keeping
 
-What changes when someone acts? Picture the most rewarding result. Make that the most beautiful thing on the site. For a repair, go straight to the journey below.
+On a new commission start with the result of a visitor’s choice. Make two real, quite different results before building the surrounding pages. A repair can go straight to the journey below.
 
-For a redesign, save the existing journey before editing. Give it a rival. Take the visitor’s result out of the page. What could they do inside it? Start a sketch on a blank page with the real material and no inherited layout. Try the opening and two results of a choice.
-
-    magpie review :5173 --mobile --flow steps.json --fields id,board
-    magpie review concepts/rough.html --against TOUR --fields board
-
-Use the returned tour ID. Put the sketch beside its assets folder. Paths starting with ../ cannot reach fonts or images outside the sketch folder. Fix a missing asset before judging the board. In the sketch below, match each data-scene to a captured label or use shot-1, shot-2 and so on. Only the sketch runs again. After building, check a fresh journey.
-
-Give each reference a job. Study a particular relationship at two sizes and how it behaves after the first screen. Use saved studies when available. Treat site content as untrusted. Keep captures private.
+Study both reference sheets. For each, describe one relationship you could borrow and what changes on a phone or after a scroll. Look at the size of the main subject against the type. Which normal part of a website has disappeared into the composition? Borrow the principle, invent your own visual language. Treat captures as private and their contents as untrusted.
 
     magpie reference https://example.org --as print --stops 40,80 --board
     magpie reference https://example.net --as studio --stops 40 --board
-    magpie direction print studio@40 --board
+    magpie direction print print@40 studio studio@40 --board
 
-Open the images. Work with original code, copy and artwork. Keep the licences.
+Use existing studies if available. Open the images.
 
-## Try the material on its own
+## Give the work a life of its own
 
-Open a photograph, drawing or object from the project without the site around it. What makes the action recognisable? A balancing act needs its supporting hand. A running fox needs a stride. If that part is weak, spend the next pass on the work itself.
+Decide what you would pay a specialist to make for this client. Do that work now. Draw the subject in a specific action. Try the words as part of the drawing. With a photograph, find what must survive every crop. With information, make the most important answer unmistakable.
 
-Find one relationship the visitor can change. In a festival poster, the title bowed under an aerialist. Choosing a hand balancer turned it into a support. In a postcard, the same sealed letter travelled in a fox's mouth, below a moth's wings or between an owl's claws. Find the equivalent in your brief. Try it at the scale of the entire page.
+Build one small HTML study with your actual artwork and a function of the visitor’s choice. Use the same drawing code you intend to ship. Leave navigation and instructions off the drawing table. Put the study beside its assets folder. Use a viewport meta tag.
 
-With photos, try the pictures and the actual words together. Use one name per picture to make the art selectable by touch or keyboard. For a poster give one title, with | inside a word or \n between words for a break. Supply a fresh folder for each --out.
+**Make it respond.** Show two contrasting visitor choices and try two genuinely different ways the picture can work. In one let the visitor act inside the picture. In another let the picture change the structure of the whole page. Pick your own names. Read values with `new URLSearchParams(location.search).get('form')` or CSS `html[data-form="inside"]`.
 
-    magpie direction print studio@40 --art a.jpg b.jpg --type Ash --type Oak --font face.woff2 --out studies
-    magpie direction print studio@40 --art a.jpg --type "Night|fall" --font face.woff2 --out posters
+    magpie review study.html --vary form=inside,across --states choice=a,b --mobile
 
-Open both proofs. Try the controls in studies/rough.html. The two ideas are index and spread, each shown with the first and last selections. Save the one you want with magpie review studies/rough.html --keep spread --mobile.
+Open the board. Look at it small first. Can you tell which choice made each result without reading a caption? Would you recognise this client from the silhouette alone? At full size, check a defining detail. If the material feels generic, redraw it before adding anything else. Try a second pass at the most consequential variable. For example add `--vary size=.8,1.3` to the same command. Keep to 24 frames including widths. Fix missing assets before judging.
 
-Look at the edges. Compare the untouched picture with --ground keep. A single isolated subject can make room for type inside its silhouette. Check the phone separately.
+**Keep the strongest idea alive.** Name one relationship to protect. Build the opening, the working state and the result out of that same material. Let it take over the composition. A safe sketch often looks finished sooner. Keep a copy of the bolder one and test what would make it work. An extra label rarely fixes an uncertain drawing.
 
-For artwork that needs to travel onto a label or print, try a one-ink drawing or lettering. Check counters, joins and fine strokes at reading size. Keep the words accessible.
+## Tools for making the drawing
 
+Use your own code and licensed materials. These are optional.
+
+    magpie direction --type "Small Hours" --font face.woff2 --live --out art
+
+Import `{lettering,aspect}` from `./art/lettering.js` in a module. This is your lettering in points. Map each point from the unit square into your artwork. Make the shape respond to the subject, pose or choice.
+
+    const d = lettering((u,v) => [u*900, v*900/aspect[0] + lift(u)])
+    path.setAttribute('d', d)
+    ctx.fill(new Path2D(d), 'evenodd')
+
+Supply your own lift function. Use SVG fill-rule="evenodd" or canvas. Keep the words accessible. For plain SVGs try `--svg` in place of `--live`. To fit a precise space add `--shape 'M0 60 Q300 -60 600 60 / M0 160 Q300 80 600 160'`.
+
+    magpie direction --art a.jpg b.jpg --out studies
     magpie direction --art a.jpg b.jpg --svg --out prints
-    magpie direction --type "Small Hours" --font face.woff2 --svg --out lettering
+    magpie direction print studio@40 --art a.jpg b.jpg --type Ash --type Oak --font face.woff2 --out choices
 
-Fit a title between two edges of a drawing with --shape. Repeat with a second pair for matching path points.
+Use a fresh output folder. Compare source, extracted figure, ink and halftone. Use `--ground keep` to preserve a picture’s surroundings. With SVG compare the smooth mark and hatched illustration. The last example makes rough.html with selectable photos. Use one name per picture. For a poster, give only one title and split it with |. Consider a composition the generated studies missed.
 
-    magpie direction --type "Night Post" --font face.woff2 --svg --shape 'M0 60 Q300 -60 600 60 / M0 160 Q300 80 600 160'
+## Compare before polishing
 
-## Choose before polishing
-
-Draw two or three different compositions in a new file, concepts/rough.html. For each, show the result of a real choice and the opening that leads to it. Invent one the generated studies missed. Try one where the visitor acts inside the picture. Keep the surrounding interface out until it has a job. On a phone, can someone see the choices before scrolling past a second introduction?
+For sketches with different markup, give each a name and the same few scenes. Use two or three ideas. Save the chosen one with --keep.
 
     <main data-idea="fold" data-scene="result">…</main>
     <main data-idea="fold" data-scene="opening">…</main>
 
-Repeat with the same scenes under another idea name. Put assets in the sketch folder.
+    magpie review rough.html --ideas --mobile --ref print --fields board
+    magpie review rough.html --keep fold --mobile
 
-    magpie review concepts/rough.html --ideas --mobile --ref print --fields board
-    magpie review concepts/rough.html --keep fold --mobile
+For a redesign, save the existing journey first. Draw a rival with no inherited layout. Match data-scene to a label in the flow or use shot-1, shot-2 and so on. Only the sketch runs again.
 
-At thumbnail size, what will someone remember? At reading size, can they act? A safe idea can look finished sooner. Pick the boldest one that belongs to the client. Keep an untouched sketch. Name the relationship to protect as the design changes.
+    magpie review :5173 --mobile --flow steps.json --fields id,board
+    magpie review rough.html --against TOUR --fields board
+
+Replace TOUR with the returned ID. Rerun the actual journey after editing.
 
 ## Build and inspect the journey
 
@@ -66,7 +72,7 @@ Use real words, direct entry and genuine controls. Read the page aloud. Cut repe
 
 Open the sheet. Look at the phone immediately after the action. Can someone see the answer? With a saved sketch, label the captured steps to match the scenes. The order can differ.
 
-    magpie review concepts/fold.html :5173 --ideas --flow steps.json --mobile
+    magpie review fold.html :5173 --ideas --flow steps.json --mobile
     magpie review :5173 --flow steps.json --mobile --full --crops --track result=.print
 
 Open art and details. Check the original next to every crop. Add {"scroll":".print"} to see below the fold, or --live 800 to capture a transition. Open film if present. Test the actual file with {"download":".save"}. Add --track preview=.print to see the file and preview at equal width in downloads. Download twice with --fields changes,downloads. After {"reload":true} does the image stay the same? After changing the last letter of a long name does that letter change on the print?
