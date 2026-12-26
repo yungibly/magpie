@@ -105,6 +105,14 @@ test('two HTML sketches can be reviewed blind with their local assets and no scr
   const pixel=await sharp(file).extract({left:260,top:200,width:1,height:1}).removeAlpha().raw().toBuffer()
   assert.equal(pixel.toString('hex'),'ac3c16')
   assert.doesNotMatch(await readFile(join(r.packets[0],'task.txt'),'utf8'),/one\.html|two\.html/)
+  const ballot={check:'tie',pick:'tie',A:[1,1,1,1,1],B:[1,1,1,1,1],because:'Same',cost:'Scale',
+    develop:{pick:'A',keep:'Line',test:'Space'}}
+  await writeFile(join(r.packets[0],'ballot.json'),JSON.stringify(ballot))
+  const d=await invoke(['decide',r.id],store)
+  assert.equal(d.ties,1)
+  assert.equal(d.develop.preferred,null)
+  assert.equal(d.results[0].develop.valid,false)
+  assert.equal(d.develop.missing,1)
 })
 
 test('wide phone sketches retain the visible right edge and disclose full-page scaling',async t=>{
@@ -130,5 +138,53 @@ test('wide phone sketches retain the visible right edge and disclose full-page s
       assert.ok(sample[0]<20)
     }
     assert.deepEqual(heights.sort((a,b)=>a-b),mode.length?[844,1617]:[844,844])
+  }
+})
+
+test('blind sketch panels separate what to keep from what works today',async t=>{
+  const {store,cli,close}=await workbench()
+  t.after(close)
+  const files=await Promise.all(['red','orange','green'].map(async colour=>{
+    const file=join(store.home,colour+'.html')
+    await writeFile(file,'<!doctype html><style>body{background:'+colour+'}</style>')
+    return file
+  }))
+  for(const n of [2,3]){
+    const inputs=files.slice(0,n)
+    const r=await invoke(['review',...inputs,'--widths','390','--panel','3','--goal','Send a card'],store)
+    const {key}=JSON.parse(await readFile(join(r.packets[0],'../record.json')))
+    const letters='ABC'.slice(0,n)
+    const votes=key.map(({order},i)=>{
+      const pick=letters[order.indexOf(0)],other=letters[order.indexOf(1)]
+      const rank=[[pick],[...letters].filter(l=>l!==pick)]
+      const ballot=n===3?{craft:rank,restraint:rank,overall:rank,evidence:{A:'a',B:'b',C:'c'},tradeoff:'balance',change:'scale'}:
+        {pick,A:[3,3,2,2,4],B:[4,3,4,2,1],because:'spacing',cost:'clarity'}
+      return {...ballot,check:'tie',develop:{pick:i===2?'tie':other,keep:'The curve',test:'Move the name'}}
+    })
+    const task=await readFile(join(r.packets[0],'task.txt'),'utf8')
+    assert.match(task,/"develop":/)
+    assert.doesNotMatch(task,/later states|across routes|complete sites/)
+    const cast=async()=>{
+      for(const [i,path] of r.packets.entries())await writeFile(join(path,'ballot.json'),JSON.stringify(votes[i]))
+      return cli('decide',r.id)
+    }
+    const {text,data}=await cast()
+    assert.equal(data.preferred,inputs[0])
+    assert.equal(data.develop.preferred,inputs[1])
+    assert.deepEqual(data.develop.wins,n===3?[0,2,0]:[0,2])
+    assert.equal(data.develop.ties,1)
+    assert.match(text,/Move the name/)
+    assert.equal(data.results[0].develop.winner,1)
+    assert.equal(data.results[2].develop.winner,null)
+    votes[1].develop.pick='Z'
+    await assert.rejects(cast(),/develop.pick/)
+    delete votes[1].develop
+    votes[2].check='right'
+    const {data:split}=await cast()
+    assert.equal(split.preferred,inputs[0])
+    assert.equal(split.develop.preferred,null)
+    assert.equal(split.develop.missing,1)
+    assert.equal(split.excluded,1)
+    assert.equal(split.results[2].develop.valid,false)
   }
 })

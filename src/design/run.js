@@ -99,8 +99,15 @@ export async function execute(name,ctx) {
       const d=await decideMatch(lib,arg,f.votes===undefined?undefined:await input(f.votes,true))
       const pairs=(d.pairwise||[]).map(p=>p.inputs.map(n=>n+1).join(' v ')+'   '+
         d.axes.map(k=>k+' '+p[k].first+'–'+p[k].second+' ('+p[k].ties+' tied)').join(' · '))
+      const ideas=d.develop?[
+        'Develop next · '+(d.develop.preferred||'No majority'),
+        ...d.results.filter(r=>r.develop?.valid).map(({develop:v})=>
+          (v.winner===null?'Tie':d.inputs[v.winner])+' · Keep '+v.keep+' · Test '+v.test),
+        ...(d.develop.missing?[d.develop.missing+' missing or invalid idea votes']:[])
+      ]:[]
       return print(d,[d.goal,...d.inputs.map((s,i)=>s+' · '+d.wins[i]+' wins'),
-        ...pairs,d.ties+' ties · '+d.excluded+' excluded',d.preferred||'No majority',d.path].join('\n'))
+        ...pairs,d.ties+' ties · '+d.excluded+' excluded',(d.develop?'As shown · ':'')+(d.preferred||'No majority'),
+        ...ideas,d.path].join('\n'))
     }
     const {decide}=await import('./compare.js')
     const {describeDecision}=await import('./model/ballot.js')

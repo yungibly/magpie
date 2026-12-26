@@ -5,7 +5,8 @@ export default design('review', 'Review sketches beside references, test edits o
   [--scope CSS] [--wait MS] [--theme light|dark]
 Open the sheet of drafts and references (NAME or NAME@35). --trace shows each layout
 and reports shifts in contrast between drafts. Use --fields board,map,shifts.
-Use one sketch to try temporary edits. --edit quiets frames and introductory labels.
+With several sketches --try tests CSS on the last one. All originals stay on the board.
+For --cut or --edit use one sketch. --edit quiets frames and introductory labels.
 Each --cut hides matching elements and lets the layout close up. Each --try applies one style.
 Alternatives share a tab per width. Inspect what they cost. --png saves lossless frames.
 Use --scope to start at a section. Use --sheet with only saved references to work offline.
@@ -27,6 +28,7 @@ Replay one trusted flow or list of --route paths on two or three local builds. E
 starts fresh. Each reviewer gets a private folder. --ref NAME includes that reference.
 Use decide RUN for the reveal. With saved tours or screenshots use match instead.
 For static sketches use magpie review a.html b.html --panel 3 --goal "Choose a print".
+Without routes or a flow, ask which idea to develop and which execution works best today.
 
 magpie review FILE|:PORT/path [--goal TASK] [--bind title=h1 --bind action=.buy]
   [--pair title,action] [--map] [--full] [--stress cases.json] [--css file.css] [--recall TOPIC] [--raw]

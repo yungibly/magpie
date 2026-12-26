@@ -135,7 +135,7 @@ export async function tracing(rows) {
   const layers=[],shifts=[]
   let top=0
   for (const [size,items] of widths) {
-    let first
+    let first,original
     const high=max(...items.map(({frame})=>frame.height)), pair=size<high*.85
     const factor=min(1,(pair?(tile-gutter)/2:tile)/size,(pair?510:306)/high)
     const fit=n=>max(1,round(n*factor))
@@ -146,9 +146,12 @@ export async function tracing(rows) {
         const prepared=await Promise.all(batch.map(({frame:f})=>study(f,fit(size),fit(f.height))))
         for (const [index,{i,j,frame}] of batch.entries()) {
           reports[i][j]=prepared[index].report
-          if(frame.kind==='draft'&&!first)first={frame,field:prepared[index].field}
-          else if(first&&frame.kind&&frame.kind!=='reference'&&frame.height===first.frame.height)
-            shifts.push({width:size,from:first.frame.label,to:frame.label,contrast:shift(first.field,prepared[index].field)})
+          const compare=source=>shifts.push({width:size,from:source.frame.label,to:frame.label,contrast:shift(source.field,prepared[index].field)})
+          if(first&&frame.kind&&frame.kind!=='reference'&&frame.height===first.frame.height)compare(first)
+          if(frame.kind==='draft'){
+            original={frame,field:prepared[index].field}
+            first??=original
+          } else if(frame.kind==='style'&&original&&original!==first&&frame.height===original.frame.height)compare(original)
           place(layers,prepared[index],frame,tile,gap+(start+index)*(tile+gap),top,pair)
         }
       }

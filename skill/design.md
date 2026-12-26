@@ -25,7 +25,12 @@ Look at the specimen first. Choose the face, wrap and spacing that give the subj
 
 Open the trace, then the pictures. Cover the logo and squint. Which shape would you remember? Which one lets you do the next thing? Spot a deliberate unoccupied area and the strongest line of alignment. Read shifts to see which areas gained or lost contrast. If the two drafts still put the same shapes in the same places, change a relationship that matters. There is no overlap target.
 
-Give the bolder idea a fair test before dropping it. Separate a flaw in the idea from a flaw you can fix. If lettering swallows a silhouette, try a change of scale or an opening around the subject. If the phone overflows, recompose it. Compare the repaired version with the strongest alternative at both sizes. You can ask for a blind read with magpie review a.html b.html --panel 3 --goal "Choose a print".
+Before choosing, make two decisions. Which idea is worth developing for this client? Which execution works today? Say what you would keep from the first in one sentence. If lettering swallows a silhouette, try a change of scale or an opening around the subject. If the phone overflows, recompose it. Give the strongest idea a real repair pass before dropping it.
+
+    magpie review a.html b.html --panel 3 --goal "Choose a print"
+    magpie review a.html b.html --try repair.css --trace
+
+The optional blind review asks both questions. After reviewers vote, run magpie decide RUN. Read the dissent even if the winners agree. Put the sketch to revise last in the second command. It shows both originals and the repair together. Check the change at both sizes. Choose on evidence, including the cost to the visitor.
 
 Choose a direction and bring its strongest relationship to every route, including the completion state. Give the phone its own composition. At actual size, check where the subject almost meets an edge or another shape. Crop with intent or separate them. A few accidental tangencies can undo an excellent drawing.
 
@@ -53,7 +58,7 @@ End the flow on a real choice or completed result. Test two changes there in the
 
 Open art if present. Each row starts with a decoded source followed by its appearances on screen. Look for the detail that made you choose the image. What happened to the light, surface, gesture or space between people? Would you recognise the item again at the point of choice? Try changing the treatment of one image on the weakest screen. Compare it to the original in context. A strong identity can vary across the journey.
 
-Open details to read a tracked choice at each step. Can you tell what a number refers to without remembering another screen? Can you see the difference that matters before you open more information? Try putting the evidence itself where the link or miniature sits. Compare that with keeping it one tap away. Let the subject guide what stays.
+Open details to read a tracked choice at each step. Can you tell what a number refers to without remembering another screen? Can you see the difference that matters before you open more information? Try putting the evidence itself where the link or miniature sits. When a visitor personalises something, show their change on the thing itself. Compare the preview with what they take away.
 
 Open the reduced view, every full route and the populated result. Name the weakest screen. Does the person still know what they chose? Can they compare alternatives, see the price and act without remembering a previous page? Check image details in --crops. Remove accidental repetitions, fix line endings and collisions, and carry the character of the best screen through the weakest. Test keyboard use, errors, intermediate widths, real touch and motion. Re-render after revisions.
 
