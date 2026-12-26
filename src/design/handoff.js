@@ -87,8 +87,31 @@ export async function changes(a,b){
   return {width,height,changed,...(changed&&{bounds:[left,top,right-left+1,bottom-top+1]})}
 }
 
+// Compare the rendered element and the download at a common width.
+// A full-size export beside a whole phone can disguise unreadably small type.
+async function comparePreview(tile,view,t,maxCell){
+  const file=view.download
+  const skip=skipped=>{file.preview={skipped}}
+  if(t.total!==1||!t.firstFull)return skip('Choose one fully visible preview.')
+  const [left,top,width,height]=t.firstFull
+  if(view.mismatched||t.scale||left<0||top<0||width<1||height<1||left+width>tile.width||top+height>tile.height)
+    return skip('Preview coordinates do not match the viewport.')
+  const {width:w,height:h}=await sharp(file.image).metadata()
+  const size=Math.floor(Math.min(636,width,maxCell*width/height,maxCell*w/h))
+  if(!size)return skip('The preview and export do not fit together.')
+  const label=tile.label+'px · '+width+'px preview'
+  const [preview,print]=await Promise.all([
+    sharp(tile.image).extract({left,top,width,height}).resize(size).png().toBuffer(),
+    sharp(file.image).resize(size).png().toBuffer()
+  ])
+  file.preview={width,height,shownWidth:size}
+  return [{buf:preview,label},{buf:print,label:'export · both shown at '+size+'px'}]
+}
+
 export async function outputs(rows,dir){
   const items=[]
+  const slots=rows.flat().reduce((n,{view:v})=>n+(v.download?(v.tracks?.preview?2:1):0),0)
+  const maxCell=Math.min(680,Math.floor(14200/slots))
   for(const row of rows){
     const files=row.filter(v=>v.view.download)
     let previous
@@ -101,9 +124,14 @@ export async function outputs(rows,dir){
       }
       items.push({buf:tile.image,label:tile.label+'px · page'},
         {buf:file.image,label:file.format+(file.format==='svg'?'':' · '+file.width+'×'+file.height)+' · export'})
+      if(view.tracks?.preview){
+        const pair=await comparePreview(tile,view,view.tracks.preview,maxCell)
+        if(pair)items.push(...pair)
+        else view.warnings.push('Could not compare the preview. '+file.preview.skipped)
+      }
     }
   }
   const path=join(dir,'downloads.webp')
-  await save(path,await sheet(items,{width:1320,maxCell:Math.min(680,Math.floor(14800/items.length*2)),bg:'#eee',webp:{quality:94,effort:1}}))
+  await save(path,await sheet(items,{width:1320,maxCell,bg:'#eee',webp:{quality:94,effort:1}}))
   return path
 }

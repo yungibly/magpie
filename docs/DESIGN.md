@@ -363,7 +363,9 @@ A preview inside an app can use fonts, images and styles the visitor's file will
 magpie review :5173 --flow print.json --mobile --fields downloads
 ```
 
-Open the sheet to compare the page with the delivered work. The step clicks or taps the control and reads a local file download. Use a still PNG, JPEG, WebP or self-contained SVG up to 12 MiB. Raster inputs are limited to 36 megapixels. The private report keeps a rendered PNG up to 1800 pixels on the long edge. SVGs are decoded as images in an isolated offline tab. SVG dimensions in JSON are the browser's intrinsic size. Check print dimensions and fonts separately. No original download or suggested filename is kept.
+Open the sheet to compare the page with the delivered work. To check how a pass reads on a phone, add `--track preview=.pass`. Name the group `preview` and select one fully visible element. Open `downloads`. The extra row shows the actual element and the saved file at the same width, preserving both aspect ratios. Look at the smallest information someone needs. Could a friend find the time and venue? Check `download.preview.shownWidth` against `width` for downscaling. If the preview is missing, clipped or ambiguous, Magpie reports why it skipped that pair.
+
+The step clicks or taps the control and reads a local file download. Use a still PNG, JPEG, WebP or self-contained SVG up to 12 MiB. Raster inputs are limited to 36 megapixels. The private report keeps a rendered PNG up to 1800 pixels on the long edge. SVGs are decoded as images in an isolated offline tab. SVG dimensions in JSON are the browser's intrinsic size. Check print dimensions and fonts separately. No original download or suggested filename is kept.
 
 For a blind panel the download step shows just the export, fitted to the viewport on white. Include the preceding step to show the page as well.
 

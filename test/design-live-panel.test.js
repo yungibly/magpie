@@ -259,7 +259,8 @@ test('a download action shows the rendered output and keeps its original name pr
   const server=createServer((req,res)=>{
     const source=req.url==='/other'?art('green'):art('red')
     res.writeHead(200,{'content-type':'text/html'}).end(`<!doctype html><meta name="viewport" content="width=device-width"><a id="pass" download="private-id.svg" href="data:image/svg+xml;base64,${Buffer.from(source).toString('base64')}">Print</a>
-      <a id="picture" download="private.png" href="data:image/png;base64,${png.toString('base64')}">Save a photo</a>
+      <main style="width:210px;height:105px;background:yellow"></main>
+      <a id="picture" onclick="document.querySelector('main').hidden=true" download="private.png" href="data:image/png;base64,${png.toString('base64')}">Save a photo</a>
       <a id="other" download="private.html" href="data:text/html,hello">Wrong format</a>`)
   }).listen(0,'127.0.0.1')
   t.after(async()=>{server.close();await close()})
@@ -267,11 +268,14 @@ test('a download action shows the rendered output and keeps its original name pr
   const url='http://127.0.0.1:'+server.address().port
   await writeFile(flow,JSON.stringify([{download:'#pass'},{download:'#picture'}]))
   const args=['--flow',flow,'--widths','390','--mobile']
-  const r=await run('review',url,...args)
+  const r=await run('review',url,...args,'--track','preview=main')
   const pixel=file=>sharp(file).extract({left:100,top:50,width:1,height:1}).removeAlpha().raw().toBuffer()
   const [a,b]=r.sources.map(s=>s.views[0].download)
   assert.equal(a.format,'svg')
   assert.equal(b.format,'png')
+  assert.deepEqual(a.preview,{width:210,height:105,shownWidth:210})
+  assert.match(b.preview.skipped,/fully visible preview/)
+  assert.match(r.sources[1].views[0].warnings.join(' '),/compare the preview/)
   assert.deepEqual([a.width,a.height],[200,100])
   assert.deepEqual([...await pixel(a.image)],[255,0,0])
   assert.deepEqual([...await pixel(b.image)],[0,0,255])

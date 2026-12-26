@@ -42,6 +42,7 @@ Or use --flow instead of routes with a JSON file or inline array of steps, e.g.
 [{"route":"/catalog"},{"click":".buy","capture":false},{"route":"/bag","label":"Full"}].
 Use route, click, hover, fill or select and a string "value" for fill and select.
 {"download":".print"} clicks and shows a local image download beside its page in downloads.
+Add --track preview=.card to put the visible card and file side by side at the same width.
 Use still PNG, JPEG, WebP or self-contained SVG up to 12 MiB. A panel shows the export at this step.
 Use {"reload":true} to revisit the current page. Download twice to check the rendered
 previews for changed pixels at the same width.
