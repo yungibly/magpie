@@ -13,6 +13,12 @@ For a small change pass a named rule, e.g. --try 'space=h1 { letter-spacing: -.0
 Alternatives share a tab per width. Inspect what they cost. --png saves lossless frames.
 Use --scope to start at a section. Use --sheet with only saved references to work offline.
 
+magpie review study.html --vary layout=inside,outside [--vary size=1,2] [--states choice=a,b] [--mobile]
+Sweep one local drawing across alternatives and visitor choices. Read values with
+new URLSearchParams(location.search) or CSS html[data-layout=inside].
+Change the composition with --vary, hold the same real choices across every row with --states.
+Open board to compare, then use the chosen query values in the real build.
+
 magpie review rough.html [:PORT/path] --ideas [--mobile] [--ref NAME] [--trace]
 Mark each alternative in one sketch, e.g. <main data-idea="fold"> and <main data-idea="turn">.
 Use two to six short names. Unmarked content stays. Style shared elements with html[data-idea=fold].
@@ -73,4 +79,4 @@ With a single source, read hierarchy, wrapping and spacing. Bind in intended rea
 --pair measures separation. --map shows contrast. --full checks below the fold.
 --stress accepts [{"name":"long","text":{"h1":"A longer title"}}]. --raw --json gives all findings.
 Use trusted local builds and styles. --wait allows up to 10000 ms to render.`,
-{multi:['ref','cut','try','route','track','bind','pair'],bool:['ideas','sheet','edit','trace','png','mobile','crops','map','full','raw']})
+{multi:['ref','cut','try','route','track','bind','pair','vary'],bool:['ideas','sheet','edit','trace','png','mobile','crops','map','full','raw']})

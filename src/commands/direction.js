@@ -31,6 +31,12 @@ For 2–6 pictures, give one --type per picture in order to make the art itself 
 Try both the words and the pictures with a keyboard or touch. --out keeps editable HTML and assets.
 Use review rough.html --keep spread --mobile to develop a choice.
 
+magpie direction --type "Small Hours" --font face.woff2 --live --out art
+Draw with type in your own SVG or canvas. Import {lettering,aspect} from './art/lettering.js'.
+lettering((u,v)=>[u*800,v*140+50*Math.sin(u*6.28)]) returns SVG path data from normalized ink.
+Use evenodd fill. Pass a zero-based title index as the second argument. Keep real text accessible.
+Use up to four titles. --live exports a standalone ES module. Add --svg to keep the static drawings too.
+
 magpie direction --type "Small Hours" --font face.woff2 --svg --out lettering
 Compare flat, arch, wave and waist lettering as self-contained SVG paths. Use up to four
 --type titles, one --weights value (default 800), one --tracks value and an optional --ink HEX.
@@ -39,4 +45,4 @@ To draw your own space instead, put the top and bottom SVG paths in reading orde
   --shape 'M0 60 Q300 -60 600 60 / M0 160 Q300 80 600 160'
 Repeat up to four times. Each result keeps your drawing coordinates and corresponding path points.
 
-${typeOptions.usage}`, {multi:['take','crop','shape',...typeOptions.flags.multi],bool:['board','art','svg',...typeOptions.flags.bool]})
+${typeOptions.usage}`, {multi:['take','crop','shape',...typeOptions.flags.multi],bool:['board','art','svg','live',...typeOptions.flags.bool]})

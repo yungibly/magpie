@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 // Local HTML and its sibling assets get a page-scoped origin. No listening
 // file server, no Chromium file: permissions, and no access outside the root.
 export const fixtureOrigin = 'http://magpie.test'
-export async function openFile(page, input, options) {
+export async function openFile(page, input, options, query = '') {
   const file = /^file:/i.test(input) ? fileURLToPath(input) : input
   const path = await realpath(file)
   const root = dirname(path)
@@ -24,5 +24,7 @@ export async function openFile(page, input, options) {
       await route.fulfill({ status: 404, body: '' }).catch(() => {})
     }
   })
-  return page.goto(fixtureOrigin + '/' + encodeURIComponent(basename(path)), options)
+  const url = new URL('/' + encodeURIComponent(basename(path)), fixtureOrigin)
+  url.search = query
+  return page.goto(url.href, options)
 }
