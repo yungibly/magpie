@@ -187,6 +187,7 @@ export function describe(result) {
   return [result.id,result.goal,result.board,result.glance,result.map,result.key,result.pages!==result.board&&result.pages&&'Pages  '+result.pages,
     result.art&&'Source and actual views  '+result.art,
     result.details&&'Tracked details  '+result.details,
+    result.downloads&&'Pages and downloads  '+result.downloads,
     result.fullDir&&'Full PNGs for match  '+result.fullDir,
     tour&&result.sources[0].views.map(v=>v.width+'px'+(v.phone?' touch':'')).join(' · '),
     ...result.sources.flatMap(s=>[(tour?'':'\n')+s.id,...s.views.map(v=>describeFrame(v,!!result.board,tour))]),

@@ -229,6 +229,28 @@ magpie review :5173/estimate --full --map --bind total=.total \
   --bind action=.download --pair total,action
 ```
 
+### Open the actual download
+
+A preview inside an app can use fonts, images and styles the visitor's file will lack. Add a download step to a trusted local flow. For example, use the following as `print.json`.
+
+```json
+[
+  {"route":"/print","capture":false},
+  {"fill":"#name","value":"Zoë","capture":false},
+  {"download":".save","label":"First print"},
+  {"fill":"#name","value":"Alexandria","capture":false},
+  {"download":".save","label":"Longer name"}
+]
+```
+
+```sh
+magpie review :5173 --flow print.json --mobile --fields downloads
+```
+
+Open the sheet to compare the page with the delivered work. The step clicks or taps the control and reads a local file download. Use a still PNG, JPEG, WebP or self-contained SVG up to 12 MiB. Raster inputs are limited to 36 megapixels. The private report keeps a rendered PNG up to 1800 pixels on the long edge. SVGs are decoded as images in an isolated offline tab. SVG dimensions in JSON are the browser's intrinsic size. Check print dimensions and fonts separately. No original download or suggested filename is kept.
+
+For a blind panel the download step shows just the export, fitted to the viewport on white. Include the preceding step to show the page as well.
+
 ## Try a change and ask someone else
 
 Both `review` and `compare` open a fresh context. Set up a fixture or a URL that restores the populated result. If reaching it requires a sequence of actions, repeat the same `tour --flow` with `--css` and compare the tours using `match`.
