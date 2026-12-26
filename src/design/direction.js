@@ -17,7 +17,7 @@ const heightAt = w => w<=500?844:900
 // Immutable captures can be remixed hundreds of times. Hash both inputs so
 // replacing a frame on disk never silently reuses its old measurements.
 async function measured(lib,sample,pixels) {
-  const id=createHash('sha256').update('structure-v1').update(pixels)
+  const id=createHash('sha256').update('structure-v3').update(pixels)
     .update(JSON.stringify([sample.width,sample.height,sample.boxes])).digest('hex')
   const path=join(await folder(lib.root,'analysis'),id+'.json')
   const hit=await readRecord(path,65536).catch(()=>null)
@@ -34,7 +34,7 @@ async function measured(lib,sample,pixels) {
 // Cropped regions and live builds get fresh output directories.
 async function cachedSheet(lib,rows,hashes) {
   const key=rows.map(({id,take,views})=>[id,take,views.map(v=>[v.width,v.height,hashes.get(v.image)])])
-  const digest=createHash('sha256').update(JSON.stringify(['contact-v1',key])).digest('hex')
+  const digest=createHash('sha256').update(JSON.stringify(['contact-v2',key])).digest('hex')
   const dir=await folder(lib.root,'analysis')
   const path=join(dir,digest+'.png')
   const found=await lstat(path).catch(()=>null)
@@ -122,7 +122,7 @@ export async function direction(lib,{args,flags:f}) {
     await save(board=join(dir,'board.png'),await contact(rows))
   }
   return {format:'magpie/direction@1',goal:f.goal,sources,board,...challenge,
-    limit:'Estimated contrast and flat regions describe a frame. Overlays, offscreen crops and animation can change which elements actually show.'}
+    limit:'Estimated contrast and flat regions describe a frame. Transparent pixels are shown over white. Overlays, offscreen crops and animation can change which elements actually show.'}
 }
 
 export async function tour(lib,{args:[url],flags:f},connect) {
@@ -138,7 +138,7 @@ function describeFrame(v,short) {
   if(short) {
     const row=[v.width+'px'+(v.offset?' +'+v.offset:'')+motion,
       t?t.px+'px '+t.face+(t.ratio?' '+t.ratio+'×':''):t===null?'no measured type':null,
-      l&&l.quiet+'% quiet',media?.[0]&&media[0].role+' '+media[0].percent+'%',
+      l&&l.quiet+'% quiet',l?.alternate&&'similar peaks at '+l.hotspot+' & '+l.alternate.at,media?.[0]&&media[0].role+' '+media[0].percent+'%',
       palette?.slice(0,3).map(p=>p.hex).join(' '),v.patch&&'patch '+v.patch,
       v.findings?.length&&[...new Set(v.findings.map(i=>i.kind))].join(', ')]
     return ['  '+row.filter(Boolean).join(' · '),...(v.coverage||[]),v.cropSheet,
@@ -155,6 +155,7 @@ function describeFrame(v,short) {
   } else if(t===null)lines.push('  No measurable text in the frame. Check the artwork.')
   if(l)lines.push('  Space  '+l.quiet+'% low detail · largest quiet rectangle in % ['+(l.open||'none')+'] · contrast top/middle/bottom '+(l.contrastByThird?.join('/')||'none')+
     (l.layers.length?' · '+l.layers.map(b=>b.role+' '+b.id+' '+b.percent+'%'+(b.uncertain?'?':'')).join(', '):''))
+  if(l?.alternate) lines.push('  Similar contrast peaks at '+l.hotspot+' and '+l.alternate.at+' ('+Math.round(l.alternate.relative*100)+'%). Check both.')
   if(media) lines.push('  Media  '+(media.map(b=>b.role+' '+b.id+' ['+b.rect+'] '+b.percent+'%'+(b.bounds?' cropped from ['+b.bounds+']':'')).join(' · ')||'No large media element. Check the background.'))
   if(palette)lines.push('  Paint  '+palette.map(c=>c.hex+' '+c.percent+'%').join(' · '))
   if(v.coverage)lines.push(...v.coverage.map(s=>'  Track  '+s))

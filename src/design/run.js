@@ -135,7 +135,7 @@ export async function execute(name,ctx) {
   }
   const {review}=await import('./review.js')
   const {compactReview,describeReview}=await import('./model/critique.js')
-  const result=await review(lib,opts,await connect())
+  const result=await review(lib,opts,opts.ref?{}:await connect())
   const report=compactReview(result)
   return print(f.raw?result:report,describeReview(report))
 }

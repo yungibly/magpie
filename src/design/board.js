@@ -35,7 +35,7 @@ export async function contact(rows,proof=false,full=false) {
     const meta=await source.metadata()
     if(!['jpeg','png','webp'].includes(meta.format)||meta.width!==dims[0]||meta.height!==dims[1])
       throw Error('Frame dimensions do not match the measurements.')
-    const input=await source.resize(w,h,{fit:'fill'}).flatten({background}).toColourspace('srgb').raw().toBuffer()
+    const input=await source.resize(w,h,{fit:'fill'}).flatten({background:'#fff'}).toColourspace('srgb').raw().toBuffer()
     return [{input:labelSvg(label,w,{bg:'#222',px:14}),left,top},
       {input,raw:{width:w,height:h,channels:3},left,top:top+title}]
   })

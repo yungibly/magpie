@@ -217,7 +217,7 @@ export async function board(_browser,rows,dir) {
     }
     const {width,height}=big.tiles[i]
     const pixels=await source.resize(width,height,{fit:'fill',kernel:'mitchell'})
-      .flatten({background:'#717171'}).toColourspace('srgb').raw().toBuffer()
+      .flatten({background:'#fff'}).toColourspace('srgb').raw().toBuffer()
     big.place(i,pixels)
     const t=small.tiles[i]
     const preview=await sharp(pixels,{raw:{width,height,channels:3}})

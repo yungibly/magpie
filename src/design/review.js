@@ -3,7 +3,7 @@ import {screenshot} from './library.js'
 import {parseWidths} from './library.js'
 import {readRhythm,analyseRhythm} from './rhythm.js'
 import {rebreak} from './rebreak.js'
-import {attentionBatch} from './attention.js'
+import {attention} from './attention.js'
 import {save,persist,newRun,validate,board,captureWidth,across} from './frames.js'
 import {recall} from './compare.js'
 import {critique} from './model/critique.js'
@@ -75,23 +75,20 @@ export async function review(lib,options,{browser}) {
     if(row&&row.length<3&&row.reduce((s,t)=>s+t.width,0)+item.width<=2048) row.push(tile)
     else rows.push([tile])
   }
-  const batch=await attentionBatch(browser)
-  try {
-    const [paths,views]=await Promise.all([board(browser,rows,dir),across(items,async item=>{
-      const {sample,image,fullImage,...view}=item
-      const targets=Object.fromEntries(Object.entries(view.pins).map(([key,p])=>[key,p.id||'missing']))
-      const {report,map}=await batch.attention({sample,image,targets,map:options.map})
-      const file=join(dir,String(item.width))
-      view.image=file+(options.ref?'.webp':'.png')
-      await save(view.image,image)
-      if(fullImage) await save(view.full=file+'-full.png',fullImage)
-      if(map) await save(view.map=file+'-contrast.webp',map)
-      view.paint=report
-      return view
-    })])
-    const result={format:'magpie/review@1',id,goal,memory,path:join(dir,'review.json'),...paths,
-      order:Object.keys(items[0].pins),views,review:critique(views)}
-    await persist(result.path,result)
-    return result
-  } finally{await batch.close()}
+  const [paths,views]=await Promise.all([board(browser,rows,dir),across(items,async item=>{
+    const {sample,image,fullImage,...view}=item
+    const targets=Object.fromEntries(Object.entries(view.pins).map(([key,p])=>[key,p.id||'missing']))
+    const {report,map}=await attention({sample,image,targets,map:options.map})
+    const file=join(dir,String(item.width))
+    view.image=file+(options.ref?'.webp':'.png')
+    await save(view.image,image)
+    if(fullImage) await save(view.full=file+'-full.png',fullImage)
+    if(map) await save(view.map=file+'-contrast.webp',map)
+    view.paint=report
+    return view
+  })])
+  const result={format:'magpie/review@1',id,goal,memory,path:join(dir,'review.json'),...paths,
+    order:Object.keys(items[0].pins),views,review:critique(views)}
+  await persist(result.path,result)
+  return result
 }

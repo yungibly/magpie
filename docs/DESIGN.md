@@ -45,6 +45,10 @@ Study names and source images remain local. These remixes run offline. A crop us
 | `media` | Largest visible media boxes, their clipped bounds and area relative to the viewport | Backgrounds and stacked elements can give the same box very different visual weight. |
 | `palette` | Approximate color shares and centers from the rendered frame, including images | A color covering 1% of the screen might be the most important one. |
 
+### Check competing focal points
+
+`magpie review --ref print --map` works offline without a browser. Open each contrast map next to the original. Saved studies and local reviews use the same color samples over white. A bright area can be an edge, a line of text or fine texture. Only the picture can tell you which. Inspect `layout.hotspot` and the optional `layout.alternate` in `direction` or the corresponding `contrast` fields in a compact review. A second patch is shown when its local contrast energy is at least 95% of the strongest and their centers are more than one patch width and one sixth of the shorter viewport dimension apart. A tiny difference in rendering can reverse their order. Where do you actually want the visitor to look?
+
 ### See where the image is cut
 
 Use `--crops` when saving a reference and on a local tour. A crop record explains the image's CSS `object-fit` and `object-position`. Its `visible` rectangle is x, y, width, height in percentages of the source. For example, `[37.5,0,50,100]` means the middle-right half of the original photograph fits. When measurable, `objectRect` gives the signed x, y, width and height of the fitted image inside its content box in CSS pixels before transforms. A local tour prints a sheet with the yellow frame over the source at left and the fitted result at right. Grey gutters show unused box space. Look for a feature the copy asks someone to notice. Does the frame still show it?
