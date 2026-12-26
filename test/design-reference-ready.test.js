@@ -44,6 +44,21 @@ test('a fixed intro with a colorful SVG and hidden heading is measured after the
   assert.ok(!frame.warnings.some(s=>s.includes('intro')))
 })
 
+test('a painted canvas can precede the type in a single-screen scene',async()=>{
+  const frame=await capture(`<style>
+      canvas{position:fixed;inset:0;width:100%;height:100%;background:linear-gradient(tomato,white)}
+      main{position:relative;opacity:0;padding:40px}
+    </style><canvas></canvas>
+    <main><h1>Archive</h1>
+      <p>This site stays in the same viewport. The scene paints first and its lettering appears afterwards.</p></main>
+    <script>
+      setTimeout(()=>document.querySelector('main').style.opacity=1,750)
+      setTimeout(()=>document.querySelector('h1').textContent='Full archive',1400)
+    </script>`)
+  assert.equal(frame.pageHeight,844)
+  assert.ok(frame.boxes.some(b=>b.role==='heading'&&b.style.chars===12))
+})
+
 test('a preloader under an opaque hero is ignored while visible and explicit loaders still warn',async()=>{
   async function warning(cover='',attrs='') {
     const result=await capture(`
