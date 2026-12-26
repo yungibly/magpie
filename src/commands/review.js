@@ -41,6 +41,8 @@ Add "expect":"/receipt" on a click to wait for a redirect. Only run trusted step
 
 magpie review :5173 [:5174] [:5175] --panel 3 --goal "Choose a seat" [--flow path.json] [--mobile] [--full]
 With one build get independent criticism, a rating and at most one experiment per reviewer.
+Or add up to two --cut or --try edits to compare with the original, blind, at the final step.
+Each width runs once. Only the last state goes to the panel. Use a flow without downloads.
 Replay one trusted flow or list of --route paths on one to three local builds. Each width
 starts fresh. Each reviewer gets a private folder. --ref NAME includes that reference.
 Use decide RUN for the reveal. With saved tours or screenshots use match instead.

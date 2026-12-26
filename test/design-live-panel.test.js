@@ -375,3 +375,72 @@ test('a storyboard fits three directions, two decisions and an opening on deskto
   for(const name of 'ABC')for(const w of [390,1440])
     assert.equal((await sharp(join(r.packets[0],name,w+'-3.png')).metadata()).width,w)
 })
+
+test('compare a cut and a restyle blind after one real action per width',async t=>{
+  const {store,close}=await workbench()
+  let visits=0,actions=0
+  const server=createServer((req,res)=>{
+    if(req.url==='/act'){actions++;return res.writeHead(200).end('ok')}
+    if(req.url!=='/')return res.writeHead(204).end()
+    visits++
+    res.writeHead(200,{'content-type':'text/html'}).end(`<!doctype html>
+      <meta name="viewport" content="width=device-width">
+      <style>body{margin:0}aside{height:140px;background:red}main{height:1050px;background:blue}</style>
+      <button onclick="fetch('/act');this.remove();document.querySelector('aside').hidden=false">Choose</button>
+      <aside hidden class="private"></aside><main></main>`)
+  }).listen(0,'127.0.0.1')
+  t.after(async()=>{server.close();await close()})
+  await once(server,'listening')
+  const url=':'+server.address().port
+  const flow=join(store.home,'actions.json')
+  const run=(...args)=>invoke(['review',url,'--panel','3','--mobile','--full','--goal','Choose a colour','--flow',flow,...args],store)
+  const css='secret=aside{background:lime}'
+  await writeFile(flow,JSON.stringify([{download:'button'}]))
+  await assert.rejects(run('--try',css),/downloads/)
+  await writeFile(flow,JSON.stringify([{route:'/'},{click:'button',capture:false}]))
+  await assert.rejects(run('--try',css),/final step/)
+  await writeFile(flow,JSON.stringify([{route:'/'},{click:'button'}]))
+  await assert.rejects(run('--cut','.private','--try',css,'--try','a=main{display:none}'),/up to two/)
+  assert.equal(visits,0)
+  const result=await run('--try',css,'--cut','.private')
+  assert.equal(result.visits,2)
+  assert.equal(visits,2)
+  assert.equal(actions,2)
+  const record=JSON.parse(await readFile(join(result.packets[0],'../record.json')))
+  assert.deepEqual(record.inputs,['original','cut 1','secret'])
+  assert.equal(record.sketches,undefined)
+  assert.equal(record.edits,true)
+  for(const [i,folder] of result.packets.entries()){
+    const task=await readFile(join(folder,'task.txt'),'utf8')
+    assert.match(task,/same moment/)
+    // The entire 1190px page should be visible on the board at 516px across.
+    assert.ok((await sharp(join(folder,'1440.webp')).metadata()).height>440)
+    assert.doesNotMatch(task,/secret|private|develop|original.*cut/)
+    for(const [j,l] of [...'ABC'].entries()){
+      const index=record.key[i].order[j]
+      const files=await readdir(join(folder,l))
+      assert.deepEqual(files.sort(),['1440-1.png','390-1.png'])
+      for(const file of files){
+        const image=sharp(join(folder,l,file))
+        assert.equal((await image.metadata()).height,index===1?1050:1190)
+        const pixel=await image.extract({left:20,top:10,width:1,height:1}).removeAlpha().raw().toBuffer()
+        assert.deepEqual([...pixel],[[255,0,0],[0,0,255],[0,255,0]][index])
+      }
+    }
+  }
+})
+
+test('a two-way trial hides private CSS and identical treatments require a tie',async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const file=join(store.home,'drawing.html')
+  await writeFile(file,'<!doctype html><p>Art</p>')
+  const r=await invoke(['review',file,'--widths','510','--try','covert=.absent{color:red}','--panel','1','--goal','Read the drawing'],store)
+  const [folder]=r.packets
+  assert.doesNotMatch(await readFile(join(folder,'task.txt'),'utf8'),/covert|drawing\.html|develop|complete sites/)
+  await writeFile(join(folder,'ballot.json'),JSON.stringify({pick:'A',A:[4,4,4,4,4],B:[1,1,1,1,1],because:'composition',cost:'contrast',check:'tie'}))
+  const d=await invoke(['decide',r.id],store)
+  assert.equal(d.excluded,1)
+  assert.equal(d.preferred,null)
+  assert.deepEqual(d.inputs,['original','covert'])
+})

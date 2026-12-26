@@ -71,6 +71,7 @@ Where independent reviewers are available, use them while a change is still poss
 
     magpie review studies/rough.html --ideas --mobile --panel 3 --goal "Choose a print"
     magpie match TOUR --panel 3 --goal "Choose and download a print"
+    magpie review :5173 --flow steps.json --mobile --cut .promo --panel 3 --goal "Check your choice"
     magpie decide RUN
 
 What would a visitor lose in the proposed revision? Try the most consequential change against the unmodified work. Check both widths and the outcome.

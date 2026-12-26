@@ -238,7 +238,7 @@ For a small experiment, name a CSS rule directly.
 magpie review :5173 --sheet --mobile --try 'room=.name { letter-spacing: -.03em }'
 ```
 
-The sheet and journey modes check for possible joins in tightly spaced display type. They compare rasterized glyph edges with the browser's letter positions. This is a prompt to inspect the word at reading size. Keep an intentional wordmark if it reads better. The sample covers up to six visible text runs at 36 px or larger, at most 120 upright Latin letters or digits. Shaping, variable fonts, ligatures, transforms and effects can change the actual ink. Quick board and whole-site panel captures skip this check.
+The sheet and journey modes check for possible joins in tightly spaced display type. They compare rasterized glyph edges with the browser's letter positions. This is a prompt to inspect the word at reading size. Keep an intentional wordmark if it reads better. The check starts with twelve large text boxes at 36 px or larger and samples at most 120 Latin letters or digits. For stacked lines of the same size in one title, it also checks whether the projected ink overlaps across lines. Verify this in the picture, including text split into separate spans. Try --try 'leading=h1{line-height:.92}' on a sheet. The sample covers horizontal left-to-right text. Only upright letters are checked for horizontal joins. Shaping, variable fonts, ligatures, transforms and effects can change the actual ink. Quick board and whole-site panel captures skip this check.
 
 To give a promising idea a fair test, try `magpie review first.html second.html --try repair.css --mobile --trace`. You get the two originals and a third row with the CSS applied to the **last** sketch. Repeat `--try` for independent treatments of that sketch. The comparison uses one tab per original per width. Each repair gets a contrast comparison with both the first draft and its own original. Keep `--edit` and `--cut` to one local target.
 
@@ -369,6 +369,16 @@ If the builds are running locally, prepare the same blind folders in one command
 magpie review :5173 :5174 :5175 --flow seats.json --mobile --full \
   --goal "Choose a date and seats" --panel 3
 ```
+
+To settle a disagreement over a change, give the same final state to each treatment. Magpie makes one visit per width and sends only that state for review. You can also use a single sketch file without steps.
+
+```sh
+magpie review :5173 --flow seats.json --mobile --full \
+  --cut .extra-summary --try 'larger=.total { font-size: 1.5rem }' \
+  --goal "Check the date, seats and price before buying" --panel 3
+```
+
+Use up to two edits in total. Both start from the original. The same action happens once, even if it changes the document. Each review folder conceals which treatment is the original. Capture the final step and omit downloads for this comparison. Keep the flow and CSS for your own use. The decision names the original, each numbered cut and each CSS trial by name. Inspect a losing treatment for a useful detail before discarding it.
 
 Before a server exists, try `magpie review a.html b.html --panel 3 --goal "Choose a print"`. You can include a third sketch. Local HTML files load with their sibling assets and support a single opening view per width.
 

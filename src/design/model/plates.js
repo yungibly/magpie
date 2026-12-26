@@ -46,9 +46,23 @@ function border(data,w,h,ground){
   return {edge,color,ramp,floor:ramp?7:floor,span:ramp?16:Math.min(36,12+2*floor)}
 }
 
+// A JPEG can ring against a hard edge even when its border is solid.
+// When most of the subject is close to the backing colour, keep the
+// original narrow transition to protect dark-on-dark detail.
+function contrastStep(data,[r,g,b]){
+  const step=4*Math.max(1,Math.floor(data.length/4/8000))
+  let active=0,strong=0
+  for(let i=0;i<data.length;i+=step){
+    const d=Math.max(Math.abs(data[i]-r),Math.abs(data[i+1]-g),Math.abs(data[i+2]-b))
+    if(d>10)active++
+    if(d>95)strong++
+  }
+  return strong>=16&&strong*2>active
+}
+
 // Only remove colour connected to the outside, leaving enclosed highlights.
 // Keep a soft transition and subtract the backing colour in the fringe.
-export function lift(data,w,h,ground){
+export function lift(data,w,h,ground,jpeg=false){
   const n=w*h
   if(ground==='keep')return null
   let alpha=false
@@ -57,7 +71,10 @@ export function lift(data,w,h,ground){
   if(!match&&!alpha)return null
   const pixels=Buffer.from(data)
   if(match){
-    const {edge,color,floor,span,ramp}=match
+    const {edge,color,ramp}=match
+    const clean=jpeg&&ground==='auto'&&!ramp&&match.floor<7&&contrastStep(data,color)
+    const floor=clean?10:match.floor
+    const span=clean?26:match.span
     const seen=new Uint8Array(n),queue=new Uint32Array(n),[red,green,blue]=color
     let end=0
     function admit(p){
@@ -70,10 +87,23 @@ export function lift(data,w,h,ground){
         s=clamp((x*r+y*g+z*b)/ramp.length2)
         d=Math.max(Math.abs(r-x*s),Math.abs(g-y*s),Math.abs(b-z*s))
       }
-      if(d>=floor+span&&data[k+3]>0)return
-      queue[end++]=p
+      const fringe=d<floor+span||!data[k+3]
+      if(!fringe&&(!clean||d>=175))return
+      if(fringe)queue[end++]=p
       if(d<=floor){pixels[k+3]=0;return}
-      const a=clamp((d-floor)/span)
+      let a=clamp((d-floor)/span)
+      if(clean&&d<175&&p>=w&&p<n-w&&p%w&&p%w!==w-1){
+        // A sharp transition can mix the backing colour into a JPEG
+        // pixel. Estimate opacity along the nearest strong colour step.
+        let high=0
+        for(let i=0;i<4;i++){
+          const j=k+(i<2?4:4*w)*(i%2?-1:1)
+          const peak=Math.max(Math.abs(data[j]-red),Math.abs(data[j+1]-green),Math.abs(data[j+2]-blue))
+          if(peak>high)high=peak
+        }
+        if(high>95&&high-d>30)a=Math.min(a,d/high)
+      }
+      if(a===1&&!fringe)return
       pixels[k+3]=Math.round(data[k+3]*a)
       if(a>0&&a<1)for(let c=0;c<3;c++)
         pixels[k+c]=Math.round(255*clamp((data[k+c]-(1-a)*(color[c]+(s?s*ramp.axis[c]:0)))/(255*a)))

@@ -187,6 +187,10 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           // duplicate screenshots, per-site reports and contact sheets.
           if(panel){
             if(delivery)return {image:await handoff.fit(delivery.png,width,height),issues:[],ready}
+            if(editPlan){
+              const {startProof}=await import('./proof.js')
+              frozen={probe:await startProof(page,editPlan,true)}
+            }
             const shot=await panelImage(page,viewport,{full,phone,width,height})
             return {...shot,ready}
           }
@@ -231,7 +235,8 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
         if(!show)continue
         const {ready,motion,sample,findings,tracks,coverage,extra,image,copy}=captured
         const file=join(dir,width+'-'+(i+1)+'.png')
-        await save(file,image)
+        if(panel&&editPlan)frozen.image=image
+        else await save(file,image)
         if(panel){
           for(const issue of captured.issues)problems.add(issue)
           if(!ready)problems.add('Page or media still changing.')
@@ -291,7 +296,21 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
     // Only change the page after its final action and all baseline images.
     // A cut never changes which element a later step would click.
     let alternatives
-    if(editPlan){
+    if(panel&&editPlan){
+      // Only this moment is under review. Start each treatment from
+      // the same original DOM and camera position. No new actions.
+      const {waitForProof}=await import('./proof.js')
+      alternatives=[frozen.image]
+      for(const variant of editPlan.variants){
+        await frozen.probe.evaluate((p,v)=>p.prepare(v),variant)
+        if(!await waitForProof(page))problems.add('Media or fonts still loading.')
+        if(new URL(page.url()).origin!==origin)throw Error('Page left the local app.')
+        const shot=await panelImage(page,viewport,{full,phone,width,height})
+        for(const issue of [...shot.issues,...problems])frames.push(width+'px · '+variant.label+' · '+issue)
+        alternatives.push(shot.image)
+        problems.clear()
+      }
+    }else if(editPlan){
       const {captureProof}=await import('./proof.js')
       alternatives=await captureProof(page,width,editPlan,{},editPlan.drafts[0],problems,frozen)
     }
@@ -349,6 +368,23 @@ export async function reviewPanel(inputs,options,connect,assemble) {
   })
   for(const {url} of plans)if(url.protocol==='file:'&&!(await stat(url)).isFile())
     throw Error('Choose a local HTML file.')
+  if(options.cut||options.styles){
+    const {planProof}=await import('./proof.js')
+    const editPlan=planProof(inputs,{...options,ref:[],waitMs:Number(wait)},widths)
+    if(inputs.length!==1||editPlan.variants.length>2)throw Error('Use one local build and up to two edits with --panel.')
+    const [{url,steps}]=plans
+    if(!steps.at(-1).show||steps.some(s=>s.action==='download'))
+      throw Error('Capture the final step and leave downloads out of a panel of edits.')
+    const last=steps.map((s,i)=>({...s,show:i===steps.length-1}))
+    const {browser}=await connect()
+    const opts={panel:true,theme,waitMs:Number(wait),mobile,full,editPlan}
+    const runs=await across(widths,w=>run(browser,url,last,w,opts,''),2)
+    const names=['original',...editPlan.variants.map(v=>v.label)]
+    const dirs=names.map((_,i)=>new Map(runs.map((run,j)=>[widths[j]+'-1.png',run.alternatives[i]])))
+    const result=await assemble(dirs,names)
+    const warnings=[...new Set(runs.flatMap(r=>r.frames))]
+    return {...result,visits:widths.length,...(warnings.length&&{warnings})}
+  }
   const {browser}=await connect()
   const dir=await mkdtemp(join(tmpdir(),'magpie-panel-'))
   const opts={panel:true,theme,waitMs:Number(wait),mobile,full}

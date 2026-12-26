@@ -58,7 +58,7 @@ function route(cmd,{args,flags:f}) {
     const shared='theme wait ref '
     if(f.ideas||f.keep!==undefined)return f.panel===undefined?mode('proof',shared+'ideas sheet trace png mobile'+(args.length===2?' try cut edit':' keep')):
       mode('panel',shared+'ideas panel goal mobile')
-    if(f.panel!==undefined)return mode('panel',shared+'panel goal route flow mobile full')
+    if(f.panel!==undefined)return mode('panel',shared+'panel goal route flow mobile full'+(args.length===1?' try cut':''))
     // A single running app with --mobile is still a journey. Local files,
     // competing drafts and explicit sheets can request the same emulation.
     const mobileSheet=f.mobile && args.length>0 && (args.length>1 || any('sheet png scope') ||
@@ -112,7 +112,7 @@ export async function execute(name,ctx) {
   }
   if(cmd==='match'||cmd==='panel') {
     const {match}=await import('./match.js')
-    const result=await match(lib,ctx.args,f,cmd==='panel'?connect:undefined)
+    const result=await match(lib,ctx.args,f.try?{...f,styles:await styles(f.try)}:f,cmd==='panel'?connect:undefined)
     return print(result,[result.goal,...result.packets,...(result.warnings||[]),result.next].join('\n'))
   }
   if(cmd==='decide') {

@@ -151,3 +151,34 @@ test('dark ground vector proofs hold coloured subjects and neutral highlights',a
   const mid=Math.floor(height/2)*width
   assert.deepEqual([.25,.5,.75].map(f=>alpha[mid+Math.floor(width*f)]),[255,0,255])
 })
+
+test('JPEG edge ringing recedes at high contrast while a dim subject keeps the narrow matte',async()=>{
+  const {lift}=await import('../src/design/model/plates.js')
+  const w=160,h=130
+  async function proof(ink){
+    const data=Buffer.alloc(w*h*3)
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      if(Math.hypot(x-77,y-65)>47)continue
+      data.fill(ink,3*(y*w+x),3*(y*w+x+1))
+    }
+    const jpg=await sharp(data,{raw:{width:w,height:h,channels:3}}).jpeg({quality:84}).toBuffer()
+    const decoded=await sharp(jpg).ensureAlpha().raw().toBuffer()
+    const original=lift(decoded,w,h,'auto')
+    const revised=lift(decoded,w,h,'auto',true)
+    return {original,revised}
+  }
+  const {original,revised}=await proof(205)
+  const energy=({left,top,width,height,data})=>{
+    let noise=0,inside=0
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const r=Math.hypot(x+left-77,y+top-65)
+      if(r>=49)noise+=data[(y*width+x)*4+3]
+      if(r<46)inside+=data[(y*width+x)*4+3]
+    }
+    return {noise,inside}
+  }
+  assert.ok(energy(revised).noise<.3*energy(original).noise)
+  assert.equal(energy(revised).inside,energy(original).inside)
+  const dim=await proof(35)
+  assert.deepEqual(dim.original,dim.revised)
+})
