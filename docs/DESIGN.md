@@ -1,6 +1,8 @@
 # Designing from web references
 
-The visitor needs to make a choice. One reference might help you group a series of options. Another might suggest how to change the group on a narrow screen. Start there. A list of copied type sizes would leave the important question unanswered.
+For an existing site, try the whole task first. Put the opening next to the result of a real choice. Could a visitor predict what they would get? In a print shop, open the actual download with a long name on it. If the name disappears into the illustration, improving the margins of the gallery can wait.
+
+Start a new design with the hardest thing to get right. Compose that personalised print. Then ask how the opening could make someone want it. One reference might suggest how to let the print fill the page. Another might show how to keep three editions easy to compare on a phone.
 
 Run `magpie guide` for the working instructions an agent can follow. All commands have `--help` and `--json`. The examples below use an imagined print shop served at `http://localhost:5173`. Substitute your own routes and selectors.
 
@@ -46,6 +48,12 @@ Study names and source images remain local. These remixes run offline. A crop us
 | `layout` | Contrast across thirds, low-detail area and the largest contiguous quiet rectangle | Quiet pixels can be part of a photo. Contrast is an estimate of local variation. |
 | `media` | Largest visible media boxes, their clipped bounds and area relative to the viewport | Backgrounds and stacked elements can give the same box very different visual weight. |
 | `palette` | Approximate color shares and centers from the rendered frame, including images | A color covering 1% of the screen might be the most important one. |
+
+### Check what actually changed
+
+The sketch summary shows the pictures, changes in controls and warnings. Use `--fields rows` for the full counts. The `display` value is the largest sampled CSS text size. A huge illustrated wordmark can leave a 22 px paragraph as the largest measurable text on the page.
+
+The `img-stretched` check compares geometry. A square SVG can keep a perfect circle inside a wide image box. Compare the subject with the source before changing its fit. Similarly, check what is visible when the boxes of tilted images intersect. An edge of the box may be transparent.
 
 ### Check competing focal points
 

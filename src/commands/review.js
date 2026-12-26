@@ -12,8 +12,8 @@ Each --cut hides matching elements and lets the layout close up. Each --try appl
 Alternatives share a tab per width. Inspect what they cost. --png saves lossless frames.
 Use --scope to start at a section. Use --sheet with only saved references to work offline.
 
-magpie review :PORT --route / --route /catalog [--ref NAME] [--mobile] [--crops] [--full] [--trace]
-  [--flow path.json] [--track actions=.buy] [--live MS] [--css file.css] [--goal TASK]
+magpie review :PORT (--route / --route /catalog | --flow path.json) [--ref NAME] [--mobile]
+  [--crops] [--full] [--trace] [--track actions=.buy] [--live MS] [--css file.css] [--goal TASK]
 --full saves entire pages alongside the original viewports, including after actions.
 --crops shows source images beside their final appearance across routes and widths in art.
 --track groups first visible examples across steps in details. Large examples show their scale.

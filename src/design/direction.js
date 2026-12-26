@@ -135,22 +135,27 @@ export async function tour(lib,{args:[url],flags:f},connect) {
   return journey(lib,{url,...f,waitMs:time(f.wait)},await connect())
 }
 
-function describeFrame(v,short) {
+const finding=f=>f.kind==='img-stretched'?'image fit (verify by eye)':f.kind
+function describeFrame(v,short,tour) {
   const {type:t,layout:l,media,palette}=v
   const travel=v.capture?.travel
   const motion=travel?.kind==='wheel'?' · wheel input '+travel.sent+'px':
     travel?.kind==='panel'?' · panel '+travel.actual+'px':''
   if(short) {
-    const row=[v.width+'px'+(v.offset?' +'+v.offset:'')+motion,
+    const metrics=tour?[]:[
       t?t.px+'px '+t.face+(t.ratio?' '+t.ratio+'×':''):t===null?'no measured type':null,
-      l&&l.quiet+'% quiet',l?.alternate&&'similar peaks at '+l.hotspot+' & '+l.alternate.at,media?.[0]&&media[0].role+' '+media[0].percent+'%',
-      palette?.slice(0,3).map(p=>p.hex).join(' '),v.patch&&'patch '+v.patch,
-      v.findings?.length&&[...new Set(v.findings.map(i=>i.kind))].join(', ')]
-    return ['  '+row.filter(Boolean).join(' · '),...(v.coverage||[]),v.cropSheet,
+      l&&l.quiet+'% quiet',media?.[0]&&media[0].role+' '+media[0].percent+'%',
+      palette?.slice(0,3).map(p=>p.hex).join(' '),v.patch&&'patch '+v.patch]
+    const row=[v.width+'px'+(v.offset?' +'+v.offset:'')+motion,...metrics,
+      l?.alternate&&'similar peaks at '+l.hotspot+' & '+l.alternate.at,
+      v.findings?.length&&[...new Set(v.findings.map(finding))].join(', ')]
+    const details=[...(v.coverage||[]),v.cropSheet,
       ...(v.crops||[]).filter(c=>c.inView||c.visible&&(c.visible[2]<100||c.visible[3]<100))
         .map(c=>'  '+c.selector+' · visible source % ['+c.visible+']'+
           (c.inView?' · in viewport after clipping ≈ ['+c.inView+']':'')),
-      ...v.warnings.map(s=>'  ! '+s)].filter(Boolean).join('\n')
+      ...v.warnings.map(s=>'  ! '+s)].filter(Boolean)
+    if(tour&&!v.offset&&!row.slice(1).some(Boolean)&&!details.length)return ''
+    return ['  '+row.filter(Boolean).join(' · '),...details].join('\n')
   }
   const lines=[v.width+'×'+v.height+(v.patch?' patch ['+v.patch+']':'')+(v.offset!==undefined?' at '+v.offset+'px':'')+
     (v.requestedY!==undefined?' (requested '+v.requestedY+'px)':'')+motion+'   '+v.image]
@@ -172,16 +177,19 @@ function describeFrame(v,short) {
     lines.push('  Image  '+(i+1)+' · '+c.selector+' · '+c.fit+' '+c.position+' · '+
       (c.visible?'visible source % ['+c.visible+']':'unknown crop'))
   }
-  if(v.findings?.length)lines.push('  Check  '+v.findings.map(i=>i.kind+' '+(i.el||'')).join(' · '))
+  if(v.findings?.length)lines.push('  Check  '+v.findings.map(i=>finding(i)+' '+(i.el||'')).join(' · '))
   return [...lines,...v.warnings.map(s=>'  ! '+s)].join('\n')
 }
 
 export function describe(result) {
   if(result.studies)return result.studies.join('\n')||'No studies. Use magpie reference URL --as NAME.'
-  return [result.id,result.goal,result.board,result.glance,result.map,result.key,result.pages&&'Pages  '+result.pages,
+  const tour=result.format==='magpie/tour@1'
+  return [result.id,result.goal,result.board,result.glance,result.map,result.key,result.pages!==result.board&&result.pages&&'Pages  '+result.pages,
     result.art&&'Source and actual views  '+result.art,
     result.details&&'Tracked details  '+result.details,
-    result.fullDir&&'Full PNGs for match  '+result.fullDir,...result.sources.flatMap(s=>['\n'+s.id,...s.views.map(v=>describeFrame(v,!!result.board))]),
+    result.fullDir&&'Full PNGs for match  '+result.fullDir,
+    tour&&result.sources[0].views.map(v=>v.width+'px'+(v.phone?' touch':'')).join(' · '),
+    ...result.sources.flatMap(s=>[(tour?'':'\n')+s.id,...s.views.map(v=>describeFrame(v,!!result.board,tour))]),
     result.board&&(result.path?'The saved report contains full measurements and image paths.':
       'Use direction with --json for full measurements and image paths.'),
     ...(result.observations||[]),result.limit,result.path].filter(Boolean).join('\n')
