@@ -6,6 +6,7 @@ import {save,persist,newRun} from './frames.js'
 import {readFaces,loadFaces} from './typeset.js'
 import {rgb} from './print.js'
 import {light} from './model/plates.js'
+import {envelope,between} from './model/envelope.js'
 import {outlines,simplify} from './model/relief.js'
 
 // Shape the whole phrase in Chromium. This keeps the font's kerning and
@@ -60,7 +61,7 @@ function draw(loops,width,height,bend,ink){
 
 // Sample a little way along long strokes. A straight bar across a word
 // follows the warp too, even when the outline has vertices only at its ends.
-async function drawings(png,ink){
+async function drawings(png,ink,shapes){
   const {data,info:{width,height}}=await sharp(png).extractChannel(3).raw().toBuffer({resolveWithObject:true})
   const field=Float32Array.from(data,v=>v-127.5)
   for(let i=0;i<field.length;i++){
@@ -74,17 +75,19 @@ async function drawings(png,ink){
     const path=[]
     for(const [i,[x,y]] of points.entries()){
       const [u,v]=points[(i+1)%points.length]
-      const n=Math.max(1,Math.ceil(Math.abs(x-u)*64/width))
+      const n=Math.max(1,Math.ceil(Math.abs(x-u)*(shapes?256:64)/width))
       for(let k=0;k<n;k++)path.push([x+(u-x)*k/n,y+(v-y)*k/n])
     }
     loops.push(path)
   }
   if(!loops.length)throw Error('No visible letter contours.')
+  if(shapes)return shapes.map((pair,i)=>['shape-'+(i+1),between(pair,loops,ink)])
   return Object.entries(treatments).map(([name,bend])=>[name,draw(loops,width,height,bend,ink)])
 }
 
 export async function lettering(lib,f,connect){
   const copy=f.type.map(t=>t.trim()),weight=f.weights??'800',tracks=f.tracks??'0'
+  if(f.shape?.length>4)throw Error('Use up to four --shape pairs.')
   if(copy.length>4||copy.some(t=>!t||t.length>42||/[\x00-\x1f]/.test(t))||f.font?.length!==1)
     throw Error('Use one local --font and up to four single-line titles of at most 42 characters.')
   if(!/^\d{1,4}$/.test(weight)||+weight<1||+weight>1000||!/^-?(?:\d+|\d*\.\d+)$/.test(tracks)||+tracks<-.12||+tracks>.25)
@@ -95,11 +98,12 @@ export async function lettering(lib,f,connect){
   const page=await (await connect()).browser.newPage({offline:true,serviceWorkers:'block',acceptDownloads:false})
   const warnings=[],tiles=[],files=[]
   try{
+    const shapes=f.shape&&await page.evaluate(envelope,f.shape)
     const [face]=await loadFaces(page,faces,{copy,weights:[+weight]},warnings)
     if(face.missing.some(row=>row.length))throw Error('Choose a font that covers all the lettering.')
     for(const [i,text] of copy.entries()){
       const data=await page.evaluate(paint,{text,weight:face.weights[0],track:+tracks})
-      const set=await drawings(Buffer.from(data,'base64'),ink)
+      const set=await drawings(Buffer.from(data,'base64'),ink,shapes)
       for(const [key,svg] of set){
         const name=(i+1)+'-'+key
         files.push([name+'.svg',svg])

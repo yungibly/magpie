@@ -25,6 +25,10 @@ For a short title that needs to travel without the font, try original lettering.
 
     magpie direction --type "Small Hours" --font face.woff2 --svg --out lettering
 
+If a drawing leaves an interesting space, fit the title between its edges. Draw two SVG paths in reading order. Repeat --shape for a second state with matching path points.
+
+    magpie direction --type "Night Post" --font face.woff2 --svg --shape 'M0 60 Q300 -60 600 60 / M0 160 Q300 80 600 160'
+
 Invent at least one composition the sheet missed. Without photos, work with the actual object, lettering or an original drawing.
 
 **Sketch two or three competing ideas before building.** For each, draw the result of a real choice and the opening that leads to it. Try making the object itself do something. A shared logo and colour are easy. Look for a gesture that can change meaning.
@@ -64,6 +68,8 @@ Does the build still have the strongest part of the drawing? If the interface to
 Use {"download":".save"} for a local image. Repeat after {"reload":true} to spot changes. Open downloads.
 
 Look at the phone after an action. Is the part that just changed still in view? Check details before scrolling back.
+
+If the transition matters, add --live 800 and open film. Check what appears between the action and the result.
 
 Open art. For each picture, is the detail that makes it meaningful still visible on the phone?
 

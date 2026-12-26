@@ -119,6 +119,16 @@ magpie direction --font display.woff2 --type "Small Hours" --type "Night walk" \
 
 Chromium shapes each title as a whole. Magpie traces the rendered ink and draws four versions in self-contained SVG paths. There is no font in the exported drawing. The outlines are approximate, particularly on fine strokes and long words. Inspect the flat setting alongside the arch, wave and waist versions at their actual display size. Supply one font, one weight, one tracking value and at most four short single-line titles up to 42 characters each. Platform fallback is rejected. Use in accordance with the font licence. Keep text for reading, search and accessibility. An image alone needs an accessible name.
 
+An illustration can leave a space with curved edges. Draw its top and bottom separately in the coordinates of your SVG. Fit the actual title to that space. A second pair can show a different state of the same object.
+
+```sh
+magpie direction --type "Night Post" --font display.woff2 --svg --out titles \
+  --shape 'M0 60 Q300 -60 600 60 / M0 160 Q300 80 600 160' \
+  --shape 'M0 0 C200 0 250 180 600 40 / M0 160 C200 40 400 290 600 160'
+```
+
+The two edges go in reading order. Separate them with `/`. Supply up to four `--shape` values in place of the standard treatments. Magpie pairs points at equal fractions of each edge's length. Avoid crossing curves and very tight bends. Check the counters and joins. In a larger drawing, copy the `path` with its even-odd fill rule and set the ink. The coordinates match the original space. Different shapes of the **same** title in a single run have corresponding path points. That lets you interpolate the `d` attribute inside one shared viewBox. Check intermediate positions and respect reduced motion.
+
 Try one or two images from the project. Put a treatment beside the original before building around it.
 
 ```sh

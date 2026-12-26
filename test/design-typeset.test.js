@@ -268,3 +268,26 @@ test('one isolated subject gets a live contour study with a separate phone compo
   const kept=await invoke(['review',r.sketch,'--keep','fit','--mobile'],store)
   assert.equal(kept.visits,2)
 })
+
+test('one word follows the space between two drawn edges, in the coordinates of the scene',{skip:!file},async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const args=['direction','--font',file,'--type','Floating','--svg']
+  const run=(...shapes)=>invoke([...args,...shapes.flatMap(d=>['--shape',d])],store)
+  const r=await run('M20 10h400 / M20 80h400','M20 40 Q220 -40 420 40 / M20 115 Q220 35 420 115')
+  assert.equal(r.outputs.length,2)
+  const [a,b]=await Promise.all(r.outputs.map(f=>readFile(f,'utf8')))
+  assert.match(a,/viewBox="19\.99 9\.99 400\.02 70\.02"/)
+  assert.match(b,/viewBox="19\.99 -0\.01 400\.02 115\.02"/)
+  const path=svg=>svg.match(/ d="([^"]+)"/)[1]
+  assert.notEqual(path(a),path(b))
+  assert.equal(path(a).replace(/[-.0-9]+/g,'x'),path(b).replace(/[-.0-9]+/g,'x'))
+  assert.doesNotMatch(b,/NaN|undefined|font|text|<image/)
+  await assert.rejects(invoke(['direction','--shape','abc'],store),/--type, --font and --svg/)
+  await assert.rejects(run('M20 10h400'),/slash/)
+  await assert.rejects(run('M0 0 L400 60 / M0 60 L400 0'),/fold/)
+  await assert.rejects(run('M0 0 Q2 3 / M0 5h10'),/open SVG/)
+  await assert.rejects(run('M0 0h200 / <svg/>'),/slash/)
+  await assert.rejects(run('M0 0h200 / M0 5h0'),/units long/)
+  await assert.rejects(run('','','','',''),/four/)
+})
