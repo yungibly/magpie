@@ -195,7 +195,7 @@ export async function reference(lib,name,width) {
   if(!boxes.some(b=>b.style.chars))messages.push('No measured text. Check the picture for lettering or a transition.')
   if(capture && (capture.collapsed||capture.moved||capture.reflow||capture.missed))
     messages.push('Unstable reference. Inspect the original stop before comparing.')
-  return {label:name,kind:'reference',image,width,height,boxes,path:sample.imagePath,warnings:messages,view:{offset}}
+  return {label:name,kind:'reference',image,width,height,boxes,path:sample.imagePath,capture,warnings:messages,view:{offset}}
 }
 
 // Character boxes are clipped and individual text nodes are capped by

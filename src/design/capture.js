@@ -460,12 +460,22 @@ export async function recoverSection(top, retry) {
   const lost=top.sections[index]
   const early=await retry(lost.stop).catch(()=>null)
   const frame=early?.sections?.[0], c=frame?.capture
-  if(!c || !c.early || c.collapsed || c.missed || c.moved || c.reflow || c.scriptErrors ||
-    frame.url!==lost.url || Math.abs(c.initialHeight-top.pageHeight)>top.height ||
-    await nearlyFlat(frame.image))return
+  if(!c || !c.early || c.collapsed || c.missed || c.moved || c.reflow || c.travel ||
+    frame.stop!==lost.stop || frame.url!==lost.url || Math.abs(c.initialHeight-top.pageHeight)>top.height)return
+  // A script error can be unrelated to the requested section. Only prefer
+  // this risk over a known miss when the same scroll range and location
+  // agree before, during and immediately after capture.
+  if(c.scriptErrors){
+    const near=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=24
+    if(!lost.capture.missed||!near(frame.requestedY,lost.requestedY)||!near(frame.offset,lost.requestedY)||
+      ![c.initialHeight,c.measuredHeight,c.afterHeight].every(h=>near(h,top.pageHeight)))return
+  }
+  if(await nearlyFlat(frame.image))return
   c.recovery={requested:lost.requestedY,actual:lost.offset,afterHeight:lost.capture.afterHeight,
     ...(lost.capture.moved&&{moved:true}),...(lost.capture.reflow&&{reflow:true}),
     scriptErrors:lost.capture.scriptErrors}
+  // Preserve the other pixels without mixing measurements from two visits.
+  if(lost.image)frame.settledImage=lost.image
   frame.warnings.unshift('The page shrank during capture. Replaced this stop with a provisional frame from a fresh visit.')
   top.sections[index]=frame
 }
