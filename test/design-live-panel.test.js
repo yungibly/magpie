@@ -487,3 +487,31 @@ test('compare a kept drawing to real actions in sketch order, including skipped 
   assert.equal((await point(join(dir,letter,'390-1.png')))[0],221)
   assert.doesNotMatch(await readFile(join(dir,'task.txt'),'utf8'),/studies\.html|current|circle|start/)
 })
+
+test('reload compares real downloaded pixels including a change confined to a single mark',async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const first=Buffer.alloc(40*30*4,255),second=Buffer.from(first)
+  second[(17*40+24)*4]=12
+  const png=async buf=>(await sharp(buf,{raw:{width:40,height:30,channels:4}}).png().toBuffer()).toString('base64')
+  const images=await Promise.all([first,second].map(png))
+  const server=createServer((req,res)=>{
+    if(req.url!=='/')return res.writeHead(204).end()
+    res.setHeader('content-type','text/html')
+    res.end(`<a download="a.png">Download</a><script>
+      const i=performance.getEntriesByType("navigation")[0].type==="reload"?1:0
+      document.querySelector('a').href='data:image/png;base64,'+${JSON.stringify(images)}[i]
+    </script>`)
+  }).listen(0,'127.0.0.1')
+  t.after(()=>server.close())
+  await once(server,'listening')
+  const run=flow=>invoke(['review',':'+server.address().port,'--widths','390','--flow',flow],store)
+  await assert.rejects(run('[{"reload":"yes"}]'),/action/)
+  await assert.rejects(run('[{"reload":true,"click":"a"}]'),/action/)
+  await assert.rejects(run('[{"reload":true}'),/Malformed/)
+  const print={download:'a'},reload={reload:true,capture:false}
+  const d=await run(JSON.stringify([print,reload,print,reload,print]))
+  const files=d.sources.map(s=>s.views[0].download)
+  assert.deepEqual(files[1].pixels,{fromStep:1,width:40,height:30,changed:1,bounds:[24,17,1,1]})
+  assert.deepEqual(files[2].pixels,{fromStep:3,width:40,height:30,changed:0})
+})

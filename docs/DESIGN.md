@@ -355,6 +355,20 @@ Open the sheet to compare the page with the delivered work. The step clicks or t
 
 For a blind panel the download step shows just the export, fitted to the viewport on white. Include the preceding step to show the page as well.
 
+### Check the file someone gets after coming back
+
+```sh
+magpie review :5173 --flow '[
+  {"route":"/write","capture":false},
+  {"fill":"#name","value":"Zoë","capture":false},
+  {"download":".save"},
+  {"reload":true,"capture":false},
+  {"download":".save"}
+]' --mobile --fields 'downloads,sources.*.views.*.download.pixels'
+```
+
+`{"reload":true}` reloads the current page in the same tab. Each download after the first compares its rendered preview with the previous download at that width. `fromStep` counts actions including skipped stops. `changed` counts differing RGBA pixels and `bounds` gives their enclosing x, y, width and height in preview pixels from the top left. Different preview sizes give `sizeChanged` and the two sizes. Check the actual images. A change might be intentional, and large files and SVGs use bounded previews. A zero count only means the previews match. Panel comparisons still show pictures only.
+
 ## Try a change and ask someone else
 
 Both `review` and `compare` open a fresh context. Set up a fixture or a URL that restores the populated result. If reaching it requires a sequence of actions, repeat the same `tour --flow` with `--css` and compare the tours using `match`.

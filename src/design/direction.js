@@ -192,7 +192,11 @@ export function describe(result) {
     result.downloads&&'Pages and downloads  '+result.downloads,
     result.fullDir&&'Full PNGs for match  '+result.fullDir,
     tour&&result.sources[0].views.map(v=>v.width+'px'+(v.phone?' touch':'')).join(' · '),
-    ...result.sources.flatMap(s=>[(tour?'':'\n')+s.id,...s.views.map(v=>describeFrame(v,!!result.board,tour))]),
+    ...result.sources.flatMap(s=>[(tour?'':'\n')+s.id,...s.views.map(v=>{
+      const p=v.download?.pixels
+      const note=p?' · export preview vs step '+p.fromStep+' · '+(p.sizeChanged?'different dimensions':p.changed+' pixels changed'):''
+      return describeFrame(v,!!result.board,tour)+note
+    })]),
     result.board&&(result.path?'The saved report contains full measurements and image paths.':
       'Use direction with --json for full measurements and image paths.'),
     ...(result.observations||[]),result.limit,result.path].filter(Boolean).join('\n')
