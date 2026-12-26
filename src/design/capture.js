@@ -439,7 +439,7 @@ export { launch as launchBrowser, ready as pageReady }
 
 export async function nearlyFlat(image) {
   const {default:sharp} = await import('sharp')
-  const pixels = await sharp(image).resize(80,60,{fit:'fill',kernel:'nearest'}).removeAlpha().toColourspace('srgb').raw().toBuffer()
+  const pixels = await sharp(image).resize(80,60,{fit:'fill',kernel:'nearest'}).flatten({background:'#fff'}).toColourspace('srgb').raw().toBuffer()
   const counts = new Uint16Array(4096)
   for(let p=0;p<pixels.length;p+=3) {
     const k = (pixels[p]>>4)*256 + (pixels[p+1]>>4)*16 + (pixels[p+2]>>4)

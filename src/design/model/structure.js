@@ -1,39 +1,13 @@
-import sharp from 'sharp'
-import {paintField} from './attention-field.js'
-import {describeAttention} from './attention.js'
+import {quietAreas} from './quiet.js'
+import {measurePaint} from './raster.js'
 
 const round = x => Math.round(x*10)/10
 const pct = (n,total) => round(100*n/total)
 const rect = b => [b.x,b.y,b.w,b.h].map(Math.round)
 const area = b => b.w*b.h
 
-// Largest uninterrupted rectangle of low local variation, in viewport percent.
-// Retain its location as well as its area. This can be sky, or part of a wall.
-export function quietRect({quiet,w,h}) {
-  const heights = new Uint32Array(w)
-  const lefts = new Uint32Array(w), levels = new Uint32Array(w)
-  let largest = 0, region = null
-  for(let y=0;y<h;y++) {
-    let depth=0
-    for(let x=0;x<=w;x++) {
-      const v = x===w ? 0 : heights[x] = quiet[y*w+x] ? heights[x]+1 : 0
-      let left=x
-      while(depth && levels[depth-1]>v) {
-        const height=levels[--depth]
-        left=lefts[depth]
-        const cells=height*(x-left)
-        if(cells>largest) {
-          largest=cells
-          region=[pct(left,w),pct(y-height+1,h),pct(x-left,w),pct(height,h)]
-        }
-      }
-      if(v && (!depth || levels[depth-1]<v)) {
-        lefts[depth]=left
-        levels[depth++]=v
-      }
-    }
-  }
-  return region
+export function quietRect(field,{open}=quietAreas(field)) {
+  return open?.map((n,i)=>pct(n,i%2?field.h:field.w))??null
 }
 
 // Summarise painted colours, including canvas, imagery and pseudo-elements.
@@ -88,17 +62,7 @@ function typeScale(boxes) {
 
 export async function structure(sample,image) {
   const {width,height,boxes}=sample
-  if(![width,height].every(x=>Number.isInteger(x)&&x>0&&x<=16384)||width*height>16000000||boxes.length>240)
-    throw Error('Expected a viewport frame.')
-  const cell=Math.max(4,width/320,height/320)
-  const w=4*Math.ceil(width/cell),h=4*Math.ceil(height/cell)
-  const source=sharp(image,{limitInputPixels:16000000})
-  const info=await source.metadata()
-  if(info.width!==width||info.height!==height)throw Error('Frame dimensions do not match the measurements.')
-  const data=await source.resize(w,h,{fit:'fill'}).toColourspace('srgb').ensureAlpha().raw().toBuffer()
-  const raster={width:w,height:h,data}
-  const field=paintField(raster)
-  const {composition,leaders}=describeAttention(field,raster,{...sample,targets:{}})
+  const {raster,field,areas,report:{composition,leaders}}=await measurePaint({...sample,targets:{}},image)
   const pictures=boxes.filter(b=>['image','video','canvas','frame'].includes(b.role)&&area(b)>.01*width*height)
     .sort((a,b)=>area(b)-area(a)).filter((b,i,all)=>!all.slice(0,i).some(p=>rect(p).join()===rect(b).join()))
   const type=typeScale(boxes)
@@ -108,7 +72,8 @@ export async function structure(sample,image) {
   for(let i=0;i<field.energy.length;i++)bands[Math.floor(i*3/field.energy.length)]+=field.energy[i]
   const total=bands.reduce((a,b)=>a+b,0)
   const layout={contrastByThird:total?bands.map(b=>pct(b,total)):null,
-    quiet:pct(composition.quiet,1),open:quietRect(field),hotspot:composition.hotspot,
+    quiet:pct(composition.quiet,1),open:quietRect(field,areas),hotspot:composition.hotspot,
+    ...(composition.alternate&&{alternate:composition.alternate}),
     layers:leaders.slice(0,3).map(({role,id,share,uncertain})=>({role,id,percent:pct(share,1),uncertain}))}
   return {width,height,type,media,layout,palette:pigments(raster)}
 }

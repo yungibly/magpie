@@ -72,7 +72,7 @@ export function compactReview(report,limit=4) {
     const {composition,leaders,targets,limits}=paint
     const lines=type?.signals.filter(s=>s.binding||s.bound||s.role==='title').slice(0,4).map(({role,binding,rect,shape,size,leading})=>({role,binding,at:rect.slice(0,2),shape,size,leading}))
     return {width,height,source,image,full,map,offset,pageHeight,pins,pairs,lines,
-      contrast:{hotspot:composition.hotspot,unassigned:composition.unassigned,quiet:composition.quiet,
+      contrast:{hotspot:composition.hotspot,alternate:composition.alternate,unassigned:composition.unassigned,quiet:composition.quiet,
         leaders:leaders.slice(0,3).map(({id,role,at,share,uncertain})=>({id,role,at,share,uncertain})),
         targets:Object.fromEntries(Object.entries(targets).map(([k,{rank,share,uncertain}])=>[k,{rank,share,uncertain}]))},
       warnings:[...new Set([...warnings,...limits.slice(1)])]}
@@ -85,8 +85,9 @@ export function describeReview(report){
   const {order,goal,views,memory,review,more}=report
   const lines=[goal,order.length?'Intended read · '+order.join(' → '):null,report.glance,report.board]
   for(const v of views) {
-    const {leaders,hotspot,targets,quiet}=v.contrast
-    lines.push('',v.width+'×'+v.height+(v.offset?' at scroll '+v.offset:'')+' · quiet '+percent(quiet)+' · strongest patch '+(xy(hotspot)||'unknown'),
+    const {leaders,hotspot,alternate,targets,quiet}=v.contrast
+    lines.push('',v.width+'×'+v.height+(v.offset?' at scroll '+v.offset:'')+' · quiet '+percent(quiet)+' · strongest patch '+(xy(hotspot)||'unknown')+
+        (alternate?' · near-equal patch '+xy(alternate.at)+' ('+percent(alternate.relative)+')':''),
       leaders.map(l=>l.role+' '+l.id+' '+percent(l.share)+' at '+xy(l.at)+(l.uncertain?'?':'')).join('   '),
       Object.entries(v.pins).map(([k,p])=>k+' '+p.state+' '+percent(targets[k]?.share)+' at '+xy(p.rect)).join('   '))
     for(const t of v.lines||[]) lines.push((t.binding||t.role)+' '+t.size+'px · line widths '+t.shape.slice(0,8).map(Math.round).join('/'))

@@ -1,6 +1,8 @@
+import {quietAreas} from './quiet.js'
+
 // Join an independently computed paint field to a bounded extractor sample.
 // A cell can have one owner or none. DOM roles never contribute extra signal.
-export function describeAttention(field, raster, {width, height, boxes, targets, unstable, truncated}) {
+export function describeAttention(field, raster, {width, height, boxes, targets, unstable, truncated}, areas=quietAreas(field)) {
   const {w,h,detail,quiet,contrast,energy,patch,radius} = field, n = w*h
   const round = v => Math.round(v * 1000) / 1000
   const point = i => [Math.floor((i%w+.5)*width/w), Math.floor((Math.floor(i/w)+.5)*height/h)]
@@ -147,27 +149,21 @@ export function describeAttention(field, raster, {width, height, boxes, targets,
     if (powerInPatch > g.peak) { g.peak = powerInPatch; g.at = i }
   }
   const signal = weight > .01 && patch[hot] > .0001
-  // Largest all-quiet rectangle, found with a histogram per row. This
-  // locates negative space even when the total quiet fraction is unchanged.
-  let clear = null, best = 0
-  const heights = new Uint16Array(w+1)
-  for (let row = 0; row < h; row++) {
-    const stack = []
-    for (let col = 0; col <= w; col++) {
-      heights[col] = col < w && quiet[row*w+col] ? heights[col]+1 : 0
-      while (stack.length && heights[stack.at(-1)] > heights[col]) {
-        const y = heights[stack.pop()], l = (stack.at(-1) ?? -1)+1, x = col-l
-        if (x*y <= best || Math.min(x,y) < 6) continue
-        best = x*y
-        clear = [l*width/w,(row+1-y)*height/h,x*width/w,y*height/h].map(Math.round)
-      }
-      stack.push(col)
-    }
+  const clear=areas.clear?.map((v,i)=>Math.round(v*(i%2?height/h:width/w)))??null
+  // A tiny difference in resampling can exchange the two strongest
+  // patches. Distinguish a second focus from a neighbour on the same edge.
+  let rival=-1
+  const reach=Math.max(2*radius+1,Math.min(w,h)/6)
+  if(signal)for(let i=0;i<n;i++){
+    if(patch[i]<patch[hot]*.95 || (rival>=0 && patch[i]<=patch[rival]))continue
+    const dx=i%w-hot%w,dy=Math.floor(i/w)-Math.floor(hot/w)
+    if(dx*dx+dy*dy>reach*reach)rival=i
   }
   const composition = {
     quiet:round(vacant/n), detail:round(textured/n),
     left:signal ? round(left/weight) : null, top:signal ? round(top/weight) : null,
     center:signal ? [Math.round(cx*width/w/weight),Math.round(cy*height/h/weight)] : null,
+    ...(rival>=0&&{alternate:{at:point(rival),relative:round(patch[rival]/patch[hot])}}),
     hotspot:signal ? point(hot) : null, clear, unassigned:signal ? round(loose/weight) : null
   }
   const ranked = signal ? groups.filter(g => g.peak > .0001 && g.weight > .001)

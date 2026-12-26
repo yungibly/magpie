@@ -2,22 +2,21 @@ import {describe} from 'node:test'
 import test, {before,after} from 'node:test'
 import assert from 'node:assert/strict'
 import {privateBrowser as launchBrowser} from '../../../src/core/browser.js'
-import {attention,attentionBatch} from '../../../src/design/attention.js'
+import {attention} from '../../../src/design/attention.js'
 import {extract} from '../../../src/design/model/extract.js'
 
 describe('attention',()=>{
-  let browser, batch, page
+  let browser, page
   before(async () => {
     browser = await launchBrowser()
-    batch = await attentionBatch(browser)
     page = await browser.newPage({offline:true,viewport:{width:800,height:480}})
   })
-  after(async () => { await batch?.close(); await browser?.close() })
+  after(async () => { await browser?.close() })
   async function capture(targets = {}, map = false) {
     const sample = await page.evaluate(extract)
     const image = await page.screenshot()
     const input = {sample,image,targets,map}
-    return {...await batch.attention(input),input}
+    return {...await attention(input),input}
   }
   const css = '<!doctype html><style>body{margin:0;color:#141414;font-family:Arial}h1{margin:0;position:absolute;top:180px;left:40px;font-size:48px}canvas{display:block;position:absolute;right:0}</style>'
 
@@ -115,8 +114,8 @@ describe('attention',()=>{
     assert.ok(left<.01 && Math.abs(center[0]-620)<3 && Math.abs(center[1]-300)<3)
     assert.ok(hotspot[0]>530)
     assert.equal(result.report.leaders[0].share,1)
-    await assert.rejects(batch.attention({...result.input,image:Buffer.alloc(60)}),/screenshot/)
-    await assert.rejects(batch.attention({...result.input,sample:{...result.input.sample,width:799}}),/dimensions/)
+    await assert.rejects(attention({...result.input,image:Buffer.alloc(60)}),/screenshot/)
+    await assert.rejects(attention({...result.input,sample:{...result.input.sample,width:799}}),/dimensions/)
   })
 
   // Explicit opt-in. These private signed-out captures are absent from packages.

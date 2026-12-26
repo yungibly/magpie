@@ -87,13 +87,16 @@ test('large nonzero misses and a partial collapse after a script failure are fla
 })
 
 test('public recovery keeps the failed evidence for a mismatched or unstable second visit',async()=>{
-  const image=await sharp(Buffer.from('<svg width="100" height="100"><rect width="50" height="100" fill="white"/></svg>')).webp().toBuffer()
+  // The white half of a transparent image disappears on the study's paper.
+  const half=color=>sharp(Buffer.from(`<svg width="100" height="100"><rect width="50" height="100" fill="${color}"/></svg>`)).webp().toBuffer()
+  const image=await half('black'), invisible=await half('white')
   const lost={stop:75,requestedY:7575,offset:3953,url:'https://example.org/',
     capture:{afterHeight:7200,scriptErrors:1,collapsed:true}}
   const top={pageHeight:11000,height:900,sections:[lost,{...lost,stop:90}]}
   const early={...lost,image,warnings:[],offset:7575,capture:{early:true,initialHeight:11000}}
   for(const attempt of [
     async()=>{throw Error('site failed')},
+    async()=>({sections:[{...early,image:invisible}]}),
     async()=>({sections:[{...early,url:'https://example.org/other'}]}),
     async()=>({sections:[{...early,capture:{...early.capture,moved:true}}]}),
     async()=>({sections:[{...early,capture:{...early.capture,initialHeight:7000}}]})
