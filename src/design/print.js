@@ -2,7 +2,7 @@ import {join,parse,resolve} from 'node:path'
 import {mkdir,readFile,lstat} from 'node:fs/promises'
 import sharp from 'sharp'
 import {labelSvg,opaqueGrid} from '../core/image.js'
-import {newRun,persist,save} from './frames.js'
+import {across,newRun,persist,save} from './frames.js'
 import {lift,separate,light} from './model/plates.js'
 
 function rgb(s){
@@ -49,9 +49,10 @@ export async function printArt(lib,files,{ground='auto',ink='#152237',out,fields
     const reverse=cut?.ground&&light(cut.ground)<122
     const {wash,screen,solid}=separate(subject,color,reverse)
     const name=(index+1)+'-'+(parse(file).name.replace(/[^\w-]+/g,'-').slice(0,38)||'art')
-    const outputs={}
     const columns=[['source',src],['cut',subject],['ink',{data:wash,width,height}],['screen',{data:screen,width,height}]]
-    for(const [col,[kind,image]] of columns.entries()){
+    // Complete one source before decoding the next. Two columns at a
+    // time overlap the ink encodes while bounding active image buffers.
+    const plates=await across([...columns.entries()],async ([col,[kind,image]])=>{
       const x=pad+col*cell,y=pad+index*row
       const title=col===0?name:col===1&&!cut?'Full frame':kind==='screen'&&solid?'Solid ink':kind
       tiles.push({input:labelSvg(title,cell-pad),left:x,top:y})
@@ -59,13 +60,15 @@ export async function printArt(lib,files,{ground='auto',ink='#152237',out,fields
         .flatten({background:col>=2?preview:col? '#c8c5b8':'#eee'}).raw().toBuffer({resolveWithObject:true})
       tiles.push({input:data,raw:{width:info.width,height:info.height,channels:3},left:x+Math.floor((cell-pad-info.width)/2),
         top:y+26+Math.floor((row-26-pad-info.height)/2)})
-      if(quick||!col||kind==='cut'&&!cut&&!compose||kind==='screen'&&solid)continue
+      if(quick||!col||kind==='cut'&&!cut&&!compose||kind==='screen'&&solid)return
       const asset=kind==='cut'&&!cut?'photo':kind,key=name+'-'+asset+'.webp'
       const imageBytes=await raster(image).webp(col===1?{quality:92,effort:1}:{lossless:true,quality:8,effort:0}).toBuffer()
-      outputs[asset]=join(dest,key)
-      if(out===undefined)await save(outputs[asset],imageBytes)
-      else exports.push([outputs[asset],imageBytes])
-    }
+      const path=join(dest,key)
+      if(out===undefined)await save(path,imageBytes)
+      else exports.push([path,imageBytes])
+      return [asset,path]
+    },2)
+    const outputs=Object.fromEntries(plates.filter(Boolean))
     items.push({name,file,source:[src.width,src.height],crop:[left,top,width,height],ground:cut?.ground||null,
       reverse:!!reverse,solid,outputs})
   }
