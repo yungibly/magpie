@@ -180,18 +180,8 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           // navigation checks and readiness, but skip unused measurements,
           // duplicate screenshots, per-site reports and contact sheets.
           if(panel){
-            const {h,w,scrolled}=await page.evaluate(full=>({
-              h:full?Math.max(innerHeight,document.scrollingElement.scrollHeight):innerHeight,
-              w:innerWidth,scrolled:scrollY!==0
-            }),!!full)
-            if(w!==width||!full&&h!==height)throw Error('Unexpected viewport. Check the viewport meta tag.')
-            if(h>limit)throw Error('Full page exceeds the capture limit. Use viewport panels or shorten this state.')
-            const image=full&&(h>height||scrolled)
-              ?await page.screenshot({type:'png',fullPage:true,clip:{x:0,y:0,width,height:h},timeout:10000})
-              :await viewport(null,true)
-            if(image.readUInt32BE(16)!==width||image.readUInt32BE(20)!==h)
-              throw Error('Unexpected image dimensions. Check the viewport and page height.')
-            return {image,ready}
+            const shot=await panelImage(page,viewport,{full,phone,width,height})
+            return {...shot,ready}
           }
           // Freeze before the final capture. A timed confirmation can expire
           // while computing paint or saving a full-page image.
@@ -236,6 +226,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
         const file=join(dir,width+'-'+(i+1)+'.png')
         await save(file,image)
         if(panel){
+          for(const issue of captured.issues)problems.add(issue)
           if(!ready)problems.add('Page or media still changing.')
           for(const issue of problems)frames.push(width+'px, step '+(i+1)+' · '+issue)
           problems.clear()
@@ -293,6 +284,33 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
     }
     return {frames,alternatives}
   }finally{await page.close().catch(()=>{})}
+}
+
+// Chromium can shrink a wide phone layout to fit the device. Its ordinary
+// screenshot uses device pixels, while fullPage clips use CSS pixels.
+async function panelImage(page,viewport,{full,phone,width,height}){
+  const {w,h,windowHeight,scrolled,overflow}=await page.evaluate(phone=>({
+    w:phone?Math.round(visualViewport.width):innerWidth,
+    windowHeight:phone?Math.ceil(visualViewport.height):innerHeight,
+    h:document.scrollingElement.scrollHeight,scrolled:scrollY!==0,
+    overflow:document.scrollingElement.scrollWidth-document.documentElement.clientWidth
+  }),phone)
+  const issues=[]
+  if(overflow>0)issues.push(overflow+'px of horizontal document overflow.')
+  const whole=full&&(h>windowHeight||scrolled)
+  if(w!==width)issues.push(w+'px visible on a '+width+'px device. Check scaling and viewport metadata.'+
+    (whole?' Full page resampled to device width.':''))
+  if(!whole)return {image:await viewport(null,true),issues}
+  if(w<1||h>12000||h*w>12000000||Math.ceil(h*width/w)>Math.min(12000,Math.floor(12000000/width)))
+    throw Error('Full page exceeds the capture limit. Use viewport panels or shorten this state.')
+  let image=await page.screenshot({type:'png',fullPage:true,clip:{x:0,y:0,width:w,height:h},timeout:10000})
+  if(image.readUInt32BE(16)!==w||image.readUInt32BE(20)!==h)
+    throw Error('Unexpected image dimensions. Check the viewport and page height.')
+  if(w!==width){
+    const {default:sharp}=await import('sharp')
+    image=await sharp(image).resize({width}).png({compressionLevel:1}).toBuffer()
+  }
+  return {image,issues}
 }
 
 async function itinerary({route,flow}) {
