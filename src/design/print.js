@@ -4,6 +4,7 @@ import sharp from 'sharp'
 import {labelSvg,opaqueGrid} from '../core/image.js'
 import {across,newRun,persist,save} from './frames.js'
 import {lift,separate,light} from './model/plates.js'
+import {paper} from './model/paper.js'
 
 export function rgb(s){
   if(!/^#?(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(s))throw Error('Use a hex colour such as #153073.')
@@ -37,7 +38,7 @@ export async function printArt(lib,files,{ground='auto',ink='#152237',out,fields
   if(files.length<1||files.length>8)throw Error('Choose one to eight local files after --art.')
   const color=rgb(ink)
   if(out!==undefined&&(!out.trim()||await lstat(resolve(out)).catch(()=>null)))throw Error('Use a new directory for --out.')
-  if(!['keep','auto'].includes(ground))ground=rgb(ground)
+  if(!['keep','auto','paper'].includes(ground))ground=rgb(ground)
   const {dir,id}=await newRun(lib,'a')
   const dest=out===undefined?dir:resolve(out)
   const board=join(dir,'proof.webp'),path=join(dir,'art.json')
@@ -46,7 +47,7 @@ export async function printArt(lib,files,{ground='auto',ink='#152237',out,fields
   const tiles=[],items=[],exports=[]
   for(const [index,file] of files.entries()){
     const src=await source(buffers?.[index]??await input(file))
-    const cut=lift(src.data,src.width,src.height,ground,src.jpeg)
+    const cut=ground==='paper'?paper(src.data,src.width,src.height):lift(src.data,src.width,src.height,ground,src.jpeg)
     const subject=cut||src
     const {left=0,top=0,width,height}=subject
     const reverse=cut?.ground&&light(cut.ground)<122

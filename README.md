@@ -55,6 +55,10 @@ Only the sketch runs. The app can be closed. Try a new arrangement and repeat th
 
 [See an example](bench/design/REDESIGN.md) where the visitor’s pattern becomes the endpaper of an open book. Compare the sites, the drawings people saved and the cost of revisiting both designs.
 
+## Work with scanned illustrations
+
+For a single, connected illustration on pale paper, try `magpie direction --art scan.jpg --ground paper --out studies`. This estimates the colour and uneven lighting of the page and finds the main connected drawing. Compare it at full size with the original, especially thin strokes, enclosed white space and details separated from the main subject. Add `--svg` for editable single-colour artwork. Use licensed scans, keep the source and retain the credit.
+
 ## Let one drawing do the work
 
 Try a structural change across a pair of real choices before you build the page. For example, a diagram can be a legend next to the controls or it can be the control.
