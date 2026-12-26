@@ -324,3 +324,21 @@ test('sketch a decision and its outcome in one visit, with the same blind letter
   await writeFile(file,head+a+b+part('green','rack',0)+part('green','third',0))
   await assert.rejects(run('--ideas'),/Too many scenes/)
 })
+
+test('one local project can request a critique of an actual journey with no invented opponent',async t=>{
+  const {store,close}=await workbench()
+  const server=createServer((req,res)=>res.writeHead(200,{'content-type':'text/html'}).end('<button>Choose</button>')).listen(0,'127.0.0.1')
+  t.after(async()=>{server.close();await close()})
+  await once(server,'listening')
+  const url='http://127.0.0.1:'+server.address().port
+  const r=await invoke(['review',url,'--route','/','--widths','390','--panel','1','--goal','Choose a time'],store)
+  const [dir]=r.packets
+  assert.deepEqual(await readdir(join(dir,'A')),['390-1.png'])
+  const task=await readFile(join(dir,'task.txt'),'utf8')
+  assert.doesNotMatch(task,/127\.0|B\//)
+  await writeFile(join(dir,'ballot.json'),JSON.stringify({check:'tie',rating:3,keep:'Large name',reason:'Fits the bill',test:null}))
+  const d=await invoke(['decide',r.id],store)
+  assert.deepEqual(d.ratings,[3])
+  assert.deepEqual(d.inspect,[])
+  assert.equal(d.leave,1)
+})

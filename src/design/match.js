@@ -3,6 +3,7 @@ import {resolve,join} from 'node:path'
 import {lstat,readdir,readFile} from 'node:fs/promises'
 import sharp from 'sharp'
 import {sheet} from '../core/image.js'
+import * as inspection from './model/inspection.js'
 import {across,folder,newRun,readRecord,persist,save} from './frames.js'
 import {criteria,ranking,compareRanks,task as rankTask,develop,sketchQuestion,sketchBallot} from './model/ranking.js'
 
@@ -46,7 +47,7 @@ async function read(dir,file,columns,budget) {
   // same decode. Re-encoding protects the blind packet from source tags.
   const {data:pixels,info:raster}=await raw.toColourspace('srgb').raw().toBuffer({resolveWithObject:true})
   const image=()=>sharp(pixels,{raw:{width,height,channels:raster.channels}})
-  const w=Math.min(width,columns===2?740:516),h=Math.min(height,width<=500?844:900)
+  const w=Math.min(width,columns===3?516:740),h=Math.min(height,width<=500?844:900)
   const tile=image().extract({left:0,top:0,width,height:h}).resize({width:w})
   // Never enlarge. Charge the full crop height before the asynchronous
   // resize, so all concurrent decodes share one upper bound for raw tiles.
@@ -72,10 +73,10 @@ function shuffle(items){
 export async function match(lib,inputs,options,connect) {
   const {goal,panel=1,ref=[]}=options,count=inputs.length
   const ideas=connect&&options.ideas
-  if((ideas?count!==1:![2,3].includes(count))||inputs.some(s=>!s)||!goal?.trim()||goal.length>4000||!/^[1-9]$/.test(panel))
+  if((ideas?count!==1:![1,2,3].includes(count))||inputs.some(s=>!s)||!goal?.trim()||goal.length>4000||!/^[1-9]$/.test(panel))
     throw Error(ideas?'Choose one sketch with two or three ideas, --goal and --panel 1–9.':
-      connect?'Choose two or three local builds, --goal and --panel 1–9.':
-      'Choose two or three tours or folders, --goal and optionally --panel 1–9.')
+      connect?'Choose one to three local builds, --goal and --panel 1–9.':
+      'Choose one to three tours or folders, --goal and optionally --panel 1–9.')
   if(ref.length>3)throw Error('Include at most three saved studies in the review.')
   const studies=[]
   if(ref.length) {
@@ -162,10 +163,10 @@ async function packetSet(lib,inputs,dirs,{goal,panel,studies,sketches}) {
     const check=await sheet([sample,sample],{width:1152,bg:'#777',webp:{lossless:true,effort:1}})
     await write('check.webp',check)
     for(const [index,data] of studies.entries())await write('reference-'+(index+1)+'.png',data)
-    await write('task.txt',(ranked?rankTask:task)(goal,sketches)+'\nSave your answer as ballot.json in this folder.'+
+    await write('task.txt',(count===1?inspection.task:ranked?rankTask:task)(goal,sketches)+'\nSave your answer as ballot.json in this folder.'+
       (studies.length?'\nInspect the reference PNGs for context. They are outside the ranking.':''))
   },slots)
-  await persist(join(dir,'record.json'),{format:ranked?'magpie/match@2':'magpie/match@1',id,goal,inputs,hashes,key,...(sketches&&{sketches})})
+  await persist(join(dir,'record.json'),{format:count===1?'magpie/inspection@1':ranked?'magpie/match@2':'magpie/match@1',id,goal,inputs,hashes,key,...(sketches&&{sketches})})
   return {id,goal,packets,next:'magpie decide '+id}
 }
 
@@ -180,7 +181,8 @@ export async function decideMatch(lib,id,votes) {
   const dir=join(lib.root,'reviews',id)
   const record=await readRecord(join(dir,'record.json'))
   const ranked=record.format==='magpie/match@2'
-  if((!ranked&&record.format!=='magpie/match@1')||record.id!==id||record.inputs.length!==(ranked?3:2))
+  const solo=record.format==='magpie/inspection@1'
+  if((!solo&&!ranked&&record.format!=='magpie/match@1')||record.id!==id||record.inputs.length!==(solo?1:ranked?3:2))
     throw Error('Expected a whole-site match.')
   if(votes===undefined){
     votes=[]
@@ -202,14 +204,14 @@ export async function decideMatch(lib,id,votes) {
         throw Error('A review board has changed. Prepare a fresh match.')
     }
     for(const [name,hashes] of Object.entries(record.hashes)) {
-      for(const [k,letter] of [...(ranked?'ABC':'AB')].entries()){
+      for(const [k,letter] of [...'ABC'.slice(0,record.inputs.length)].entries()){
         if(!parseName(name)||digest(await readFile(join(blind,letter,name)))!==hashes[order[k]])
           throw Error('A reviewed frame has changed. Prepare a fresh match.')
       }
     }
     const v=votes[i]
-    if(ranked){
-      results.push(ranking(v,order,i+1,record.hashes))
+    if(solo||ranked){
+      results.push(solo?inspection.inspect(v,i+1,record.hashes):ranking(v,order,i+1,record.hashes))
       continue
     }
     const scores=a=>Array.isArray(a)&&a.length===5&&a.every(n=>Number.isInteger(n)&&n>=0&&n<=4)
@@ -220,10 +222,15 @@ export async function decideMatch(lib,id,votes) {
     const winner=valid&&v.pick!=='tie'?order[v.pick==='A'?0:1]:null
     results.push({reviewer:i+1,valid,winner,order,scores:order.map(k=>k?v.B:v.A),because:v.because,cost:v.cost})
   }
+  const path=join(dir,'decision-'+randomInt(1e9)+'.json')
+  if(solo){
+    const result={id,goal:record.goal,inputs:record.inputs,results,...inspection.summarize(results),excluded:results.filter(r=>!r.valid).length,path}
+    await persist(path,result)
+    return result
+  }
   if(record.sketches)results.forEach((r,i)=>develop(votes[i],r,record.hashes))
   const eligible=results.filter(v=>v.valid)
   const ideas=eligible.map(r=>r.develop).filter(v=>v?.valid)
-  const path=join(dir,'decision-'+randomInt(1e9)+'.json')
   const result={id,goal:record.goal,inputs:record.inputs,axes:ranked?criteria:dimensions(record.sketches),results,
     ...count(record.inputs,eligible),excluded:results.length-eligible.length,...(ranked&&{pairwise:compareRanks(eligible)}),
     ...(record.sketches&&{develop:{...count(record.inputs,ideas,eligible.length),missing:eligible.length-ideas.length}}),path}

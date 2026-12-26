@@ -121,6 +121,7 @@ export async function execute(name,ctx) {
       if(f.remember)throw Error('Use --remember with CSS comparisons.')
       const {decideMatch}=await import('./match.js')
       const d=await decideMatch(lib,arg,f.votes===undefined?undefined:await input(f.votes,true))
+      if(d.ratings)return print(d,(await import('./model/inspection.js')).describe(d))
       const pairs=(d.pairwise||[]).map(p=>p.inputs.map(n=>n+1).join(' v ')+'   '+
         d.axes.map(k=>k+' '+p[k].first+'–'+p[k].second+' ('+p[k].ties+' tied)').join(' · '))
       const ideas=d.develop?[

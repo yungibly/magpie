@@ -109,3 +109,26 @@ test('repeated rotations share encoded boards but keep independent reviewer file
     assert.ok(original.equals(await readFile(join(b,name))))
   }
 })
+
+test('one build receives independent criticism anchored to the actual frames',async t=>{
+  const {run,dirs,vote}=await setup(t)
+  const r=await run('match',dirs[0],'--goal','Select one print','--panel','4')
+  const text=await readFile(join(r.packets[0],'task.txt'),'utf8')
+  assert.match(text,/one high-value experiment/)
+  assert.doesNotMatch(text,/version-0|A and B|Rank separately|develop.pick/)
+  const issue={frame:'390-1.png',cost:'The button competes with the print.',change:'Set the label in ink.',risk:'Lose the entry point.'}
+  const ballot={check:'tie',rating:3,keep:'Type crossing the print',reason:'The silhouette survives.',test:issue}
+  const votes=[ballot,{...ballot,rating:2},{...ballot,rating:4,test:null},{...ballot,check:'left'}]
+  const d=await vote(r.id,votes)
+  assert.deepEqual(d.ratings,[3,2,4])
+  assert.equal(d.excluded,1)
+  assert.equal(d.leave,1)
+  assert.deepEqual(d.inspect,[{frame:'390-1.png',reviewers:[1,2]}])
+  assert.equal(d.wins,undefined)
+  assert.deepEqual(d.results[0].test,issue)
+  for(const invalid of [{test:{...issue,frame:'390-2.png'}},{test:{...issue,risk:''}},{rating:5},{rating:2.5},{keep:''}]){
+    await assert.rejects(vote(r.id,[{...ballot,...invalid},...votes.slice(1)]),/Reviewer 1/)
+  }
+  await writeFile(join(r.packets[2],'A','390-1.png'),'edited')
+  await assert.rejects(vote(r.id,votes),/frame has changed/)
+})

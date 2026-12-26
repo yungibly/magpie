@@ -343,6 +343,21 @@ magpie match TOUR_A TOUR_B --goal "Choose a print and revise its price" --panel 
 magpie decide MATCH --votes panel.json --json
 ```
 
+### One working site
+
+You can ask for independent criticism before you have a second build.
+
+```sh
+magpie review :5173 --flow seats.json --mobile --full --panel 3 --goal "Choose a date and two seats together"
+magpie decide RUN
+```
+
+Or run `magpie match TOUR --goal "Choose seats" --panel 3` on an existing tour. Use the tour's `fullDir` for its full-page images. Each reviewer gets an independent folder with the goal, boards and the original views in `A/`. Give each reviewer only their folder and ask for `ballot.json` there. Magpie does not contact a model. Reviewers see the design itself, so the branding may still be recognizable.
+
+Ask what they would protect. Each reviewer rates the work from 0 to 4, cites evidence and can propose **one** experiment on a specific frame with the risk it introduces. A reviewer can leave the work as drawn. `decide` checks the image hashes, excludes failed duplicate checks and lists the frames reviewers would revisit. Several people can notice the same frame for different reasons. Read the dissent, run a small reversible trial and check the entire interaction again. These are individual judgments, not a calibrated score.
+
+### Comparing builds
+
 If the builds are running locally, prepare the same blind folders in one command.
 
 ```sh
@@ -352,11 +367,11 @@ magpie review :5173 :5174 :5175 --flow seats.json --mobile --full \
 
 Before a server exists, try `magpie review a.html b.html --panel 3 --goal "Choose a print"`. You can include a third sketch. Local HTML files load with their sibling assets and support a single opening view per width.
 
-Without `--flow` or `--route`, a live panel treats the entries as sketches. It asks which idea deserves a design pass and then which execution works today. Reviewers can choose the same design, different designs or a tie. Each names a relationship to keep. Set `develop.test` to null to leave it as drawn, or propose a change with a clear benefit for the visitor. A deliberate overlap can give an illustration depth. Compare what the visitor sees with the boxes the browser measures.
+Without `--flow` or `--route`, a live panel of multiple entries treats them as sketches. It asks which idea deserves a design pass and then which execution works today. Reviewers can choose the same design, different designs or a tie. Each names a relationship to keep. Set `develop.test` to null to leave it as drawn, or propose a change with a clear benefit for the visitor. A deliberate overlap can give an illustration depth. Compare what the visitor sees with the boxes the browser measures.
 
 Read `magpie decide RUN --fields 'inputs,preferred,develop,results.*.develop'`. The top-level preference is the execution vote. The separate `develop` object reports votes in original input order. Each reviewer's `develop.winner` is a zero-based input index or null for a tie. Missing idea votes, including older ballots, cannot create a majority. A choice between identical pictures is invalid. Check `valid` before using a reviewer's notes. Review the repair with real content and retest the entire task.
 
-For journeys use two or three loopback URLs. Run only trusted steps on resettable test data. Each build executes the shared steps in a fresh context for each width. A form submission still reaches the application. `--route` can replace `--flow`. With neither, each build opens its own URL. Magpie reads the script once, checks every route against its origin and prepares any requested reference boards before starting. A later interaction failure stops the run. Earlier actions may already have completed.
+For journeys use one to three loopback URLs. Run only trusted steps on resettable test data. Each build executes the shared steps in a fresh context for each width. A form submission still reaches the application. `--route` can replace `--flow`. With neither, each build opens its own URL. Magpie reads the script once, checks every route against its origin and prepares any requested reference boards before starting. A later interaction failure stops the run. Earlier actions may already have completed.
 
 This path keeps only the anonymous packets and a private record. It skips per-site reports and extra sheets. With `--full` a page beyond the usual height or pixel limit stops the comparison. Omit `--full` for viewports. On a scaled phone, short pages keep the device screenshot. A longer page is captured across the visible CSS width and resampled to the device width. Warnings flag overflow and resampling. Check them before sharing the individual folders and run `magpie decide RUN` after the ballots arrive. The goal and rendered pages can still give away identities. Use neutral content. For different steps per build, collect independent journeys first.
 

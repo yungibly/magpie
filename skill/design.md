@@ -59,9 +59,14 @@ Put the opening beside the populated result. Change one detail and look again. W
 
     magpie review :5173 --flow steps.json --mobile --cut .promo --try closer.css --fields board,edits.board
 
-Each test starts from the same final state. Keep the original unless the change earns its place. For independent eyes, send each reviewer only their own folder, ask for ballot.json and read the dissent.
+Each test starts from the same final state. Keep the original unless the change earns its place.
+
+Where independent reviewers are available, use them while a change is still possible. Use --ideas for sketches or send the actual journey. Send each reviewer only their own folder and ask for ballot.json. Read the dissent.
 
     magpie review studies/rough.html --ideas --mobile --panel 3 --goal "Choose a print"
+    magpie match TOUR --panel 3 --goal "Choose and download a print"
     magpie decide RUN
+
+What would a visitor lose in the proposed revision? Try the most consequential change against the unmodified work. Check both widths and the outcome.
 
 Use trusted local builds. For syntax use magpie help review. Finish with magpie close.
