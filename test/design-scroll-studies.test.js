@@ -150,3 +150,38 @@ test('keep both pictures when an early retry with script errors actually reaches
   assert.ok(JSON.stringify(result).includes('390-settled.webp'))
   assert.equal(v.settledImage,undefined)
 })
+
+test('one deep scroll can keep the early target through a shrinking page without another scroll',async t=>{
+  const {launchBrowser,longJump,measureStop}=await import('../src/design/capture.js')
+  assert.equal(longJump([20,55,75],10000,800),55)
+  assert.equal(longJump([20,55,75],3000,800),null)
+  const browser=await launchBrowser()
+  t.after(()=>browser.close())
+  const page=await browser.newPage({viewport:{width:390,height:800}})
+  await page.setContent('<style>body{margin:0;height:10800px;background:linear-gradient(red,blue)}</style><script>let steps=0;addEventListener("scroll",()=>steps++)</script>')
+  const cdp=await page.context().newCDPSession(page)
+  const options={stop:60,maxWidth:390,maxHeight:800,saveFrame:true}
+  let images=0
+  const helpers={
+    standby:true,height:800,initial:10800,errors:()=>0,
+    shoot:async()=>{
+      images++
+      return page.screenshot()
+    },
+    snapshot:(frame,image)=>({...frame,image})
+  }
+  // Schedule after the metrics so the early geometry is stable.
+  const session={send:async(...args)=>{
+    const result=await cdp.send(...args)
+    if(args[0]==='Page.getLayoutMetrics')await page.evaluate(()=>document.body.style.height='8800px')
+    return result
+  }}
+  const {first,next}=await measureStop(session,options,helpers)
+  assert.equal(images,1)
+  assert.equal(first.offset,6000)
+  assert.equal(next.offset,6000)
+  assert.equal(next.requestedY,6000)
+  assert.equal(first.pageHeight,10800)
+  assert.equal(next.pageHeight,8800)
+  assert.equal(await page.evaluate(()=>steps),1)
+})
