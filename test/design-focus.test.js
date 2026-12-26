@@ -61,3 +61,22 @@ test('a local edit keeps the original even with a subsequent explicit cut',async
   const simple=await run('--sheet','--try','one=p{display:none}')
   assert.equal(simple.focus,undefined)
 })
+
+
+test('a change of colour and material can leave the headline and artwork in the same positions',async t=>{
+  const {file,run}=await setup(t)
+  await writeFile(file,`<!doctype html><meta name=viewport content="width=device-width"><style>
+    body{margin:0}
+    h1{font:52px/1 sans-serif;position:absolute;top:12%;left:6%;width:90%;margin:0}
+    canvas{position:absolute;width:310px;height:340px;top:36%;left:8%;background:green}
+    [data-form=dark] body{background:navy;color:white}
+    [data-form=dark] canvas{border-radius:50%;background:yellow}
+    [data-form=over] h1{top:44%}
+  </style><canvas></canvas><h1>Flora</h1>`)
+  const r=await run('--vary','form=plain,dark,over','--edit','--mobile')
+  const notes=r.warnings.filter(w=>w.includes('same split'))
+  assert.equal(notes.length,1)
+  assert.match(notes[0],/1 and 2 .*above the image at 390px/)
+  assert.equal(r.variants[2].states[0].views[0].layout,undefined)
+  assert.equal(r.focus,undefined)
+})
