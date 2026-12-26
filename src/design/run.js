@@ -47,8 +47,9 @@ function route(cmd,{args,flags:f}) {
   }
   if(cmd==='direction'&&f.svg&&!f.art&&f.type){
     if(args.length||any('widths'))throw Error('Use --svg lettering with a local font and without studies or --widths.')
-    return mode('lettering','type font weights tracks ink svg out')
+    return mode('lettering','type font weights tracks ink svg out shape')
   }
+  if(cmd==='direction'&&f.shape)throw Error('Use --shape with --type, --font and --svg.')
   if(cmd==='direction'&&any('art ink ground out svg')){
     if(!f.art||f.widths!==undefined)throw Error('Use --art with local files and no --widths.')
     if(f.type)return mode('compose','art ink ground out type font weights')

@@ -35,5 +35,8 @@ magpie direction --type "Small Hours" --font face.woff2 --svg --out lettering
 Compare flat, arch, wave and waist lettering as self-contained SVG paths. Use up to four
 --type titles, one --weights value (default 800), one --tracks value and an optional --ink HEX.
 Check spacing, fine strokes and the font licence. Keep the words accessible in the page.
+To draw your own space instead, put the top and bottom SVG paths in reading order.
+  --shape 'M0 60 Q300 -60 600 60 / M0 160 Q300 80 600 160'
+Repeat up to four times. Each result keeps your drawing coordinates and corresponding path points.
 
-${typeOptions.usage}`, {multi:['take','crop',...typeOptions.flags.multi],bool:['board','art','svg',...typeOptions.flags.bool]})
+${typeOptions.usage}`, {multi:['take','crop','shape',...typeOptions.flags.multi],bool:['board','art','svg',...typeOptions.flags.bool]})
