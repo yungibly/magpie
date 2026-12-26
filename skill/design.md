@@ -24,9 +24,10 @@ For original art try this early. Open the sheet. Read the module you need.
 
 First sketch just the subject, the name in a display cut and one obvious way in. Make them a single composition. Let a feature of the subject determine the placement, scale or shape of the type. Try making the subject itself the action. Give the phone its own composition.
 
-    magpie direction --type "Small Hours" --font face.woff2 --live --out words
+    magpie direction --type "Small Hours" --font assets/fonts
+    magpie direction --type "Small Hours" --font assets/fonts/face.woff2#2 --live --out words
 
-Use your words and face. For shaped type import `{lettering,aspect}` from `./words/lettering.js`. Map `lettering((u,v)=>[u*900,v*900/aspect[0]+lift(u)])` with evenodd fill. Keep accessible text.
+Use your own name and font directory. Open the sheet to compare cuts. For live outlines copy your chosen filename including its # number. For shaped type import `{lettering,aspect}` from `./words/lettering.js`. Map `lettering((u,v)=>[u*900,v*900/aspect[0]+lift(u)])` with evenodd fill. Keep accessible text.
 
 Show two genuinely different ideas in a small local HTML sketch. Use real art, viewport metadata and your own axes via `new URLSearchParams(location.search)` or `html[data-idea=one]`.
 

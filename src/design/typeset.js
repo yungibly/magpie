@@ -1,4 +1,4 @@
-import {readFile,stat} from 'node:fs/promises'
+import {readFile,stat,lstat} from 'node:fs/promises'
 import {basename,extname,join} from 'node:path'
 import {newRun,save} from './frames.js'
 import {fit} from './typeset-fit.js'
@@ -101,7 +101,8 @@ export async function loadFaces(page,faces,{copy,weights},warnings) {
     const actual=range?[...new Set(weights.map(n=>Math.min(range[1],Math.max(n,range[0]))))]:info?[400]:weights
     if(!info)warnings.push(name+' · weight range unavailable. Check the requested weights.')
     else if(String(actual)!==String(weights))warnings.push(name+' · '+(range?'weight range '+range.join('–')+'. Showing '+actual.join(', ')+'.':'fixed cut. Showing once with synthesis disabled.'))
-    return {name,family,weights:actual,range:range??(info?[400]:undefined),missing}
+    const axes=(info?.fontVariationAxes||[]).filter(a=>['wght','wdth','opsz'].includes(a.tag))
+    return {name,family,weights:actual,range:range??(info?[400]:undefined),missing,axes}
   })
 }
 
@@ -119,7 +120,14 @@ function describe({board,specimens,warnings,source}) {
 export async function typeset(lib,ctx,connect) {
   const input=ctx.study?await (await import('./type-source.js')).fromStudy(lib,ctx.study,ctx.flags):ctx
   const {source}=input
-  const opts=settings({args:ctx.args,flags:input.flags}),files=await readFaces(opts.fonts)
+  const opts=settings({args:ctx.args,flags:input.flags})
+  const [path]=opts.fonts
+  if(opts.fonts.length===1&&!/^(?:[a-z]+:)?[\\/]{2}|^file:|=/i.test(path)&&
+    (await lstat(path).catch(()=>null))?.isDirectory()){
+    const {display}=await import('./display.js')
+    return display(lib,ctx,opts,path,connect)
+  }
+  const files=await readFaces(opts.fonts)
   const warnings=source?.flatMap(s=>s.warnings.map(w=>s.viewport+'px · '+w))||[]
   if(source)opts.boxes.forEach((b,i)=>b.stencil=source[i].lines)
   const {browser}=await connect()
