@@ -82,3 +82,24 @@ export function compareRanks(eligible) {
     return {inputs:[a,b],...counts}
   })
 }
+
+// Isolating an improvement can hide its cost to the whole experience.
+// Require an outright majority on both questions, including tied ballots
+// in the denominator. Point to the people who saw both sides of it.
+export function conflicts(eligible,pairwise) {
+  const out=[]
+  for(const pair of pairwise){
+    const [a,b]=pair.inputs
+    const majority=({first,second})=>first>eligible.length/2?a:second>eligible.length/2?b:null
+    const overall=majority(pair.overall)
+    if(overall===null)continue
+    for(const axis of ['craft','restraint']){
+      const preferred=majority(pair[axis])
+      if(preferred===null||preferred===overall)continue
+      const reviewers=eligible.filter(({scores:s})=>s[axis][preferred]<s[axis][overall]&&
+        s.overall[overall]<s.overall[preferred]).map(v=>v.reviewer)
+      out.push({axis,preferred,overall,reviewers})
+    }
+  }
+  return out
+}

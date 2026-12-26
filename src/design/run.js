@@ -133,6 +133,8 @@ export async function execute(name,ctx) {
       if(d.ratings)return print(d,(await import('./model/inspection.js')).describe(d))
       const pairs=(d.pairwise||[]).map(p=>p.inputs.map(n=>n+1).join(' v ')+'   '+
         d.axes.map(k=>k+' '+p[k].first+'–'+p[k].second+' ('+p[k].ties+' tied)').join(' · '))
+      const conflicts=(d.conflicts||[]).map(c=>d.inputs[c.preferred]+' led on '+c.axis+
+        ' · '+d.inputs[c.overall]+' won overall in this pair · see '+(c.reviewers.length===1?'reviewer ':'reviewers ')+c.reviewers.join(', '))
       const ideas=d.develop?[
         'Develop next · '+(d.develop.preferred||'No majority'),
         ...d.results.filter(r=>r.develop?.valid).map(({develop:v})=>
@@ -141,7 +143,7 @@ export async function execute(name,ctx) {
       ]:[]
       return print(d,[d.goal,...d.inputs.map((s,i)=>s+' · '+d.wins[i]+' wins'),
         ...pairs,d.ties+' ties · '+d.excluded+' excluded',(d.develop?'As shown · ':'')+(d.preferred||'No majority'),
-        ...ideas,d.path].join('\n'))
+        ...conflicts,...ideas,d.path].join('\n'))
     }
     const {decide}=await import('./compare.js')
     const {describeDecision}=await import('./model/ballot.js')

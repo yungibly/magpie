@@ -5,7 +5,7 @@ import sharp from 'sharp'
 import {sheet} from '../core/image.js'
 import * as inspection from './model/inspection.js'
 import {across,folder,newRun,readRecord,persist,save} from './frames.js'
-import {criteria,ranking,compareRanks,task as rankTask,develop,sketchQuestion,sketchBallot} from './model/ranking.js'
+import {criteria,ranking,compareRanks,conflicts,task as rankTask,develop,sketchQuestion,sketchBallot} from './model/ranking.js'
 
 const axes=['craft and specificity','hierarchy and comprehension','coherence across routes',
   'responsive usability','original adaptation of references or client identity']
@@ -236,6 +236,7 @@ export async function decideMatch(lib,id,votes) {
   const result={id,goal:record.goal,inputs:record.inputs,axes:ranked?criteria:dimensions(record.sketches||record.edits),results,
     ...count(record.inputs,eligible),excluded:results.length-eligible.length,...(ranked&&{pairwise:compareRanks(eligible)}),
     ...(record.sketches&&{develop:{...count(record.inputs,ideas,eligible.length),missing:eligible.length-ideas.length}}),path}
+  if(ranked)result.conflicts=conflicts(eligible,result.pairwise)
   await persist(path,result)
   return result
 }

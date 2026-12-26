@@ -414,6 +414,8 @@ For three inputs, each reviewer ranks craft, restraint and overall separately. G
 
 `wins` counts outright first places, `ties` counts shared first places, and `preferred` requires more than half of eligible first-place votes. In `pairwise`, each pair of zero-based input indices has separate counts for the first site, second site and ties on each criterion. A joint first place still beats a third site. Evidence and rank positions are returned in input order. The two-input ballot and scores remain unchanged.
 
+Check `conflicts` before applying a cut. If a strict majority prefers one entry on craft or restraint and another overall in the same pair, you get the `axis`, zero-based `preferred` and `overall` input indices and the reviewer numbers who saw both sides. Read their evidence. For example, removing repeated names might make the page quieter while forcing the visitor to scroll to compare options. Ties still count towards the majority threshold. An excluded vote never counts. No scores or winners change.
+
 ## Keep the agent loop small
 
 `magpie help` shows the three starting commands. Use `magpie help all --json` for discovery or `magpie help direction --json` for one command. Inside `batch` use `["help","review"]`. `review --route` and `review --flow` use the same engine and saved run format as `tour`. Include `--ref print` to see the study above the stops. If the usual phone and desktop pair is unavailable, Magpie uses the widths shared by the studies. Add `--trace` for the composition sheet. Saved studies keep their stop numbers. Add `--ref` to `match` or `review --panel` only when the reviewers may see those private studies.
