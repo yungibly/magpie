@@ -19,6 +19,8 @@
 
 Substitute your URL, local files, selectors and routes. Open the image paths it prints. For a small machine reply, append `--fields board` to the sketch comparison. Add `--trace --fields board,map` to include the layout map. Use `magpie help review` for options, `magpie guide` for the design process or `magpie help all` for the full command list. Existing command names work in scripts. You can also put shared options first, as in `magpie --home .work --fields board direction print --board`.
 
+If someone has already collected the references, start with `magpie guide --board`. This prints the guide with the actual sheets from the project. Pass up to four saved names to select studies, as in `magpie guide print studio --board --fields boards`. It works offline and includes the saved scroll positions.
+
 ## Start with the thing someone gets to do
 
 For a plant guide, try choosing a tree by its leaves. Use photographs you own or have permission to use. Give each photo its name, in order.

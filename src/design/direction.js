@@ -1,7 +1,7 @@
 import {join} from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
-import {readdir, lstat,rename} from 'node:fs/promises'
-import {parseWidths,safeId,studyId,screenshot} from './library.js'
+import {lstat,rename} from 'node:fs/promises'
+import {parseWidths,safeId,studyId,studyNames,screenshot} from './library.js'
 import {across,folder,readRecord,persist,newRun,save} from './frames.js'
 
 const facets=['type','layout','media','palette']
@@ -54,8 +54,7 @@ export async function reference(lib,ctx,connect) {
   if(f.early&&(!f.as||!f.stops||f.stops.includes(',')))throw Error('Use --early on a fresh reference with one --stops percentage.')
   if(!url) {
     if(f.as)throw Error('Provide a URL to save a reference.')
-    const studies=(await readdir(lib.sources,{withFileTypes:true})).filter(s=>s.isDirectory()&&safeId(s.name)).map(s=>s.name).sort()
-    return {studies}
+    return {studies:await studyNames(lib.sources)}
   }
   if(f.as===undefined){
     const pair=/^([^:]+):(\d{3,4})$/.exec(url)

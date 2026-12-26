@@ -1,7 +1,10 @@
 import {join} from 'node:path'
-import {readFile, lstat, mkdtemp, mkdir, rename, writeFile, rm} from 'node:fs/promises'
+import {readFile, readdir, lstat, mkdtemp, mkdir, rename, writeFile, rm} from 'node:fs/promises'
 export const safeId=s=>typeof s==='string'&&/^[\w][\w-]{0,63}$/.test(s)
 export const studyId=s=>typeof s==='string'&&/^[\w][\w-]{0,63}(?:@(?:[1-9]\d?|100))?$/.test(s)
+export async function studyNames(path) {
+  return (await readdir(path,{withFileTypes:true})).filter(s=>s.isDirectory()&&safeId(s.name)).map(s=>s.name).sort()
+}
 export function parseWidths(value) {
   const widths = String(value ?? '1440,390').split(',').map(Number)
   if (widths.length>6 || new Set(widths).size!==widths.length || widths.some(n=>!Number.isInteger(n)||n<320||n>2560)) throw Error('Choose one to six distinct widths from 320 to 2560 px.')
