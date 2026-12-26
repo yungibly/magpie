@@ -14,11 +14,23 @@ export async function proofSpacing(rows,dir){
     for(const pair of spacing){
       const {png,axis,at:[x,y],add}=pair
       delete pair.png
-      if(seen.has(png)||tiles.length>=18||!png)continue
-      seen.add(png)
+      const key=axis==='edge'?[width,x,y,pair.side,pair.px].join(','):png
+      if(seen.has(key)||tiles.length>=18||!key)continue
+      seen.add(key)
       const w=Math.min(344,width),h=Math.min(218,height)
       const left=origin(x,w,width),top=origin(y,h,height)
       const crop=await sharp(image).extract({left,top,width:w,height:h}).png().toBuffer()
+      const label=(i+1)+' / '+width+'px · x'+left+' y'+top
+      if(axis==='edge'){
+        const x0=origin(x,164,width),y0=origin(y,106,height)
+        const detail=await sharp(image).extract({left:x0,top:y0,width:164,height:106})
+          .resize(328,212).png().toBuffer()
+        const line={create:{width:2,height:212,channels:4,background:'#e9370e'}}
+        const marked=await sharp(detail).composite([{input:line,top:0,left:Math.min(326,Math.max(0,2*(x-x0)))}]).png().toBuffer()
+        tiles.push({label,buf:crop},{label:'Detail at 2×',buf:detail},
+          {label:pair.side+' edge · '+pair.px+'px beyond',buf:marked})
+        continue
+      }
       const mask=sharp(Buffer.from(png,'base64'),{limitInputPixels:160000})
       const {data,info}=await mask.ensureAlpha().raw().toBuffer({resolveWithObject:true})
       const span=info.width/2
@@ -32,7 +44,7 @@ export async function proofSpacing(rows,dir){
       const sample=n=>mask.clone().extract({left:n*span+l,top:t,width:r-l+1,height:b-t+1})
         .resize(320,200,{fit:'contain',background:'#fff'}).flatten({background:'#fff'}).png().toBuffer()
       const delta=Number(add.toFixed(3))
-      tiles.push({label:(i+1)+' / '+width+'px · x'+left+' y'+top,buf:crop},
+      tiles.push({label,buf:crop},
         {label:'Shared ink in red',buf:await sample(0)},
         {label:'Try +'+delta+'em between '+axis,buf:await sample(1)})
     }

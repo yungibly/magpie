@@ -1,7 +1,7 @@
 // One isolated local tab, one original and several independent restyles.
 // Keep strings, selectors for individual controls and page URLs out of the
 // record. The screenshot itself is private and may contain sensitive content.
-export function makeProof(extract, scope, keepPosition=false, joins) {
+export function makeProof(extract, scope, keepPosition=false, joins, edges) {
   const original = [...document.adoptedStyleSheets]
   const css = new CSSStyleSheet(), still = new CSSStyleSheet()
   still.replaceSync('*,*::before,*::after{transition:none!important;animation-play-state:paused!important;caret-color:transparent!important;scroll-behavior:auto!important}')
@@ -153,7 +153,7 @@ export function makeProof(extract, scope, keepPosition=false, joins) {
       }else if(el.matches(controls)) actions.add(el)
     }
     const items=[...actions]
-    const sample=joins(onBox=>extract({minY:y,maxHeight:y+innerHeight,onBox}))
+    const sample=joins(onBox=>extract({minY:y,maxHeight:y+innerHeight,onBox}),edges)
     for (const box of sample.boxes) {
       box.y-=y
       delete box.href
@@ -167,7 +167,7 @@ export function makeProof(extract, scope, keepPosition=false, joins) {
     const moved=anchors.filter(el=>base.top.has(el)).map(el=>({
       at:hint(el),from:base.top.get(el),to:top(el)
     })).filter(v=>Math.abs(v.to-v.from)>=8).sort((a,b)=>Math.abs(b.to-b.from)-Math.abs(a.to-a.from))[0]
-    return {boxes:sample.boxes,spacing:sample.spacing,typeWarnings:sample.warnings.filter(s=>s.startsWith('Display letters')), pageHeight:sample.pageHeight, offset:y, controls:items.length,
+    return {boxes:sample.boxes,spacing:sample.spacing,typeWarnings:sample.warnings.filter(s=>s.startsWith('Display letters')||s.startsWith('Text may cross')), pageHeight:sample.pageHeight, offset:y, controls:items.length,
       ...(!first && {heightChange:sample.pageHeight-base.height,moved,gained:added.length}),
       ...(added.length && {entered:hints(added)}),
       destinations:sharedLinks(items),

@@ -1,9 +1,10 @@
 // Local display text only. Compare neighbouring ink profiles at the glyph
 // origins measured by Range. Box intersections alone misread pairs like AV.
 // Return pixels and measurements only. Never include words in a report.
-export function joins(sample){
+export function joins(sample,edges){
   const elements=new Map()
   const frame=sample((el,id)=>elements.set(id,el))
+  if(edges)edges(frame,elements)
   const candidates=frame.boxes.filter(({style:s})=>s.chars&&s.size>=36)
     .sort((a,b)=>b.style.size-a.style.size)
   if(!candidates.length)return frame
@@ -159,7 +160,7 @@ export function joins(sample){
     }
   }
   if(count<2)delete pairs.letters
-  if(pairs.lines||pairs.letters)frame.spacing=Object.entries(pairs).map(specimen).filter(Boolean)
+  if(pairs.lines||pairs.letters)frame.spacing=[...(frame.spacing||[]),...Object.entries(pairs).map(specimen).filter(Boolean)]
   if(count>=2)frame.warnings.push('Display letters may join in '+count+' places. Inspect the word at full size and try looser tracking if it is hard to read.')
   if(crossings)frame.warnings.push('Display letters may overlap across lines in '+crossings+(crossings===1?' place.':' places.')+' Inspect the line spacing at full size.')
   return frame

@@ -97,7 +97,7 @@ Open the sheet. Look at the phone immediately after the action. Can someone see 
     magpie review fold.html :5173 --ideas --flow steps.json --mobile
     magpie review :5173 --flow steps.json --mobile --full --crops --track result=.print
 
-Open `spacing` if present. Read the actual word at full size. Red shows estimated shared ink. Compare the shifted pair and try the change in CSS before deciding. Check the next line, width and action. Keep an intentional join if it helps the design and the words read well.
+Open `spacing` if present. Read the actual word at full size. Look for words crossing a boundary inside the page. On a pair of letters red shows estimated shared ink. Compare the shifted pair and try the change in CSS before deciding. Check the next line, width and action. Keep an intentional join if it helps the design and the words read well.
 
 Open art and details. Check the original next to every crop. Add {"scroll":".print"} to see below the fold, or --live 800 to capture a transition. Open film if present. Test the actual file with {"download":".save"}. Add --track preview=.print to see the file and preview at equal width in downloads. Download twice with --fields changes,downloads. After {"reload":true} does the image stay the same? After changing the last letter of a long name does that letter change on the print?
 
