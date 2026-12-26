@@ -17,7 +17,8 @@ magpie review rough.html [:PORT/path] --ideas [--mobile] [--ref NAME] [--trace]
 Mark each alternative in one sketch, e.g. <main data-idea="fold"> and <main data-idea="turn">.
 Use two to six short names. Unmarked content stays. Style shared elements with html[data-idea=fold].
 For a sequence, add data-scene="cover" or data-scene="result" on each marked element.
-Show the same scenes for each idea. One row per pair. Keep up to eight rows and sixteen frames.
+Show the same scenes for each idea. Read across for alternatives and down for scenes.
+Use up to twelve pairs and 24 frames including references. With --trace keep to 16 frames.
 Compare whole compositions in a single visit per width. Use --fields board for a quick look.
 Use --keep fold on one static HTML sketch to write a new sibling fold.html with that group,
 shared markup and styles. This keeps the original source intact. Check relative assets and script behaviour.
