@@ -104,7 +104,7 @@ function readFrame(extract,inspect,labels,joins) {
   return {sample,findings,copy,extra}
 }
 
-async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings,checkLabels,crops,trace,full,editPlan,panel},dir) {
+async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings,checkLabels,crops,trace,full,editPlan,panel,quick},dir) {
   const height=width<=500?844:900
   const limit=Math.min(12000,Math.floor(12000000/width))
   const phone=!!mobile&&width<768
@@ -144,7 +144,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
     const frames=[]
     const viewport=camera(page)
     let frozen,tapUntil=0
-    const read=panel?null:`(${readFrame})(${extract},${inspect},${checkLabels?labels:null},${joins})`
+    const read=panel||quick?null:`(${readFrame})(${extract},${inspect},${checkLabels?labels:null},${joins})`
     for(const [i,{action,arg,show,value,expect,label}] of steps.entries()) {
       let stop
       try {
@@ -191,6 +191,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           // settles. Count the navigation and media wait toward that window.
           const tint=tapUntil-performance.now()
           if(tint>0)await page.waitForTimeout(tint)
+          if(quick)return {image:await viewport(null,true)}
           // Blind packets only need the requested pixels. Keep the same
           // navigation checks and readiness, but skip unused measurements,
           // duplicate screenshots, per-site reports and contact sheets.
@@ -245,6 +246,8 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
         const shots=await stop?.()
         stop=undefined
         const {ready,motion,sample,findings,tracks,coverage,extra,image,copy}=captured
+        const tile={width,height,image,label:(i+1)+' / '+width}
+        if(quick){frames.push({tile});continue}
         const file=join(dir,width+'-'+(i+1)+'.png')
         if(panel&&editPlan)frozen.image=image
         else await save(file,image)
@@ -302,7 +305,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
         const view={...await structure(sample,image),...extra,phone,motion,tracks,coverage,pageHeight:sample.pageHeight,offset:sample.offset,image:file,warnings,findings}
         const art=captured.framing&&!captured.framing.changed&&sample.boxes.length?captured.framing.art:undefined
         const gesture=shots&&await (await import('./gesture.js')).choose(shots,image)
-        frames.push({view,label,copy,art,gesture,tile:{width,height,image,label:(i+1)+' / '+width,...(trace&&{boxes:sample.boxes})}})
+        frames.push({view,label,copy,art,gesture,tile:trace?{...tile,boxes:sample.boxes}:tile})
       } catch(e) {throw Error(width+'px, step '+(i+1)+' ('+action+') · '+e.message.split('\n')[0])}
       finally{await stop?.()}
     }
@@ -446,13 +449,18 @@ export async function journey(lib,options,{browser}) {
     const {reference}=await import('./proof.js')
     for(const id of refs)studies.push(await across(widths,w=>reference(lib,id,w)))
   }
-  const {dir,id}=await newRun(lib,'t')
+  // A board-only pass is for looking, before deciding what to inspect.
+  // Keep all the usual actions, waits, width isolation and validation.
+  const quick=options.fields==='board'&&!options.editPlan&&!options.live&&!options.trace&&!options.crops&&
+    !options.full&&!options.track&&!steps.some(s=>s.action==='download')
+  const {dir,id}=await newRun(lib,quick?'b':'t')
   const fullDir=options.full?await folder(dir,'full'):undefined
-  const runs=await across(widths,w=>run(browser,url,steps,w,options,dir),2)
+  const runs=await across(widths,w=>run(browser,url,steps,w,{...options,quick},dir),2)
   const rows=runs.map(r=>r.frames)
-  const sources=rows[0].map(({label},i)=>({id:label,views:rows.map(row=>row[i].view)}))
   const tiles=[...studies,...rows[0].map((_,i)=>rows.map(row=>row[i].tile))]
-  const pictures=await board(browser,tiles,dir)
+  const pictures=await board(browser,tiles,dir,quick)
+  if(quick)return pictures
+  const sources=rows[0].map(({label},i)=>({id:label,views:rows.map(row=>row[i].view)}))
   if(steps.some(s=>s.action==='download'))
     pictures.downloads=await (await import('./handoff.js')).outputs(rows,dir)
   if(options.live)pictures.film=await (await import('./gesture.js')).film(rows,dir)
