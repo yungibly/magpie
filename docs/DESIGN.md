@@ -173,6 +173,8 @@ The first saved study supplies colour samples, with defaults for missing contras
 
 Use one short title and one local font. `|` splits a word across lines. `\n` separates words. Use `--weights 600` for another weight. `--out` copies the font, local WebP assets and sketch to a new folder. Keep any licences if you use these assets in your project. Without it the sketch lives with the private artwork. These are rough compositions. Check cropping, reading order and font coverage before reusing anything.
 
+When you change the lettering, Magpie can reuse an unchanged set of photo plates from this project. It checks the source bytes, file order, names, ink, background treatment and image library version, then verifies the private art files before copying them into a fresh sketch directory. Changed or missing files trigger a rebuild. The index contains a run ID and checksums. It does not keep a second set of images. Large sets over 24 MiB of compressed inputs or 48 MiB of outputs skip reuse. The page, font measurements and pictures of the new layout are rendered again.
+
 ## Set your own type
 
 ```sh

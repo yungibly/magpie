@@ -4,7 +4,7 @@ import sharp from 'sharp'
 import {studyId,screenshot} from './library.js'
 import {persist,save} from './frames.js'
 import {readFaces,loadFaces} from './typeset.js'
-import {printArt} from './print.js'
+import {composeArt} from './reprint.js'
 import {light} from './model/plates.js'
 import {contour} from './model/fit.js'
 import {arrange} from './model/arrange.js'
@@ -155,7 +155,7 @@ export async function compose(lib,args,f,connect){
   }finally{await page.close().catch(()=>{})}
   if(files.length===1)for(const [,m] of stats)m.edge=contour(Buffer.from(m.edge,'base64'),30)
   if(stats.some(([,m])=>!(m.w>0&&m.h>0&&m.advance>0)))throw Error('Choose visible lettering.')
-  const {report}=await printArt(lib,files,{ink:f.ink??colours.ink,ground:f.ground,compose:true})
+  const report=await composeArt(lib,files,{ink:f.ink??colours.ink,ground:f.ground})
   const images=interactive?report.items.map(i=>({photo:basename(i.outputs.cut||i.outputs.photo),cut:!!i.outputs.cut})):await Promise.all(report.items.map(i=>measure(i,files.length===1)))
   const dir=dirname(report.path),face='display'+extname(f.font[0]).toLowerCase()
   if(f.ink){
