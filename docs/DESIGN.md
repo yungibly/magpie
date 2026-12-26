@@ -110,6 +110,15 @@ To aim inside a panel, try `magpie sequence :5173 --scroll 600 --wheel --selecto
 
 ## Work with your own photographs
 
+For a short title that needs to work without a webfont, make lettering studies. Try the actual words in context before committing to a treatment.
+
+```sh
+magpie direction --font display.woff2 --type "Small Hours" --type "Night walk" \
+  --svg --weights 750 --tracks=-.02 --ink '#152237' --out lettering
+```
+
+Chromium shapes each title as a whole. Magpie traces the rendered ink and draws four versions in self-contained SVG paths. There is no font in the exported drawing. The outlines are approximate, particularly on fine strokes and long words. Inspect the flat setting alongside the arch, wave and waist versions at their actual display size. Supply one font, one weight, one tracking value and at most four short single-line titles up to 42 characters each. Platform fallback is rejected. Use in accordance with the font licence. Keep text for reading, search and accessibility. An image alone needs an accessible name.
+
 Try one or two images from the project. Put a treatment beside the original before building around it.
 
 ```sh

@@ -45,6 +45,10 @@ function route(cmd,{args,flags:f}) {
     }
     return mode('points','at board')
   }
+  if(cmd==='direction'&&f.svg&&!f.art&&f.type){
+    if(args.length||any('widths'))throw Error('Use --svg lettering with a local font and without studies or --widths.')
+    return mode('lettering','type font weights tracks ink svg out')
+  }
   if(cmd==='direction'&&any('art ink ground out svg')){
     if(!f.art||f.widths!==undefined)throw Error('Use --art with local files and no --widths.')
     if(f.type)return mode('compose','art ink ground out type font weights')
@@ -85,6 +89,11 @@ export async function execute(name,ctx) {
   if(args.length&&!['direction','print','compose','proof','typeset','match','panel'].includes(cmd)) throw Error('Unexpected arguments. See magpie '+cmd+' --help.')
   const lib=await workspace(ctx.store)
   const connect=async()=>({browser:(await ctx.browser()).context.browser()})
+  if(cmd==='lettering'){
+    const {lettering}=await import('./lettering.js')
+    const result=await lettering(lib,f,connect)
+    return print(result,result.summary)
+  }
   if(cmd==='compose'){
     const {compose}=await import('./compose.js')
     const result=await compose(lib,ctx.args,f,connect)

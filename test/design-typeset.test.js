@@ -210,3 +210,29 @@ test('direction pairs photographs and measured names as editable keyboard and to
     await page.close()
   }
 })
+
+test('draw short words in a local face as self-contained one-ink illustrations',{skip:!file},async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const output=join(store.home,'logos')
+  const args=['direction','--font',file,'--type','O','--type','For Kit','--svg','--ink','#b20','--tracks=-.01']
+  const r=await invoke([...args,'--out',output],store)
+  assert.equal(r.outputs.length,8)
+  assert.equal(r.outputs[0],join(output,'1-flat.svg'))
+  for(const path of r.outputs){
+    const source=await readFile(path,'utf8')
+    assert.match(source,/^<svg [^>]* fill="#bb2200"><path fill-rule="evenodd" d="M[-0-9 Mlz]+"\/><\/svg>$/)
+    assert.doesNotMatch(source,/For Kit|font|<image|NaN|undefined/)
+    const ink=await sharp(path).resize({width:178}).ensureAlpha().extractChannel(3).raw().toBuffer()
+    assert.ok(ink.some(v=>v>170))
+    assert.ok(ink.some(v=>!v))
+  }
+  const ring=await sharp(r.outputs[0]).resize(150,150,{fit:'fill'}).ensureAlpha().raw().toBuffer()
+  assert.equal(ring[4*(75*150+75)+3],0)
+  assert.equal(new Set(await Promise.all(r.outputs.slice(4).map(p=>readFile(p,'utf8')))).size,4)
+  await assert.rejects(invoke([...args,'--out',output],store),/new directory/)
+  await assert.rejects(invoke([...args,'--type','One\nTwo'],store),/single-line/)
+  await assert.rejects(invoke([...args,'--font',file],store),/one local/)
+  await assert.rejects(invoke([...args,'--widths','390'],store),/--widths/)
+  await assert.rejects(invoke([...args,'--weights','400,600'],store),/one --weights/)
+})

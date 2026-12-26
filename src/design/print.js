@@ -5,7 +5,7 @@ import {labelSvg,opaqueGrid} from '../core/image.js'
 import {across,newRun,persist,save} from './frames.js'
 import {lift,separate,light} from './model/plates.js'
 
-function rgb(s){
+export function rgb(s){
   if(!/^#?(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(s))throw Error('Use a hex colour such as #153073.')
   const code=s.replace('#','')
   return (code.length===3?code.replace(/./g,c=>c+c):code).match(/../g).map(c=>parseInt(c,16))
