@@ -67,3 +67,26 @@ test('a tour shows actual joins, preserving private text, controls and the subse
   assert.equal(r.sources[1].views[0].spacing,undefined)
   assert.doesNotMatch(await readFile(r.path,'utf8'),/BOOBERRY|iVBOR/)
 })
+
+test('overflow through a painted container is visible even when the page fits',async t=>{
+  const r=await review(t,`<style>
+    body{margin:55px}
+    article{width:118px;border:1px solid black;font:21px monospace}
+    span{display:block;white-space:nowrap}
+    .cut{overflow:hidden;text-overflow:ellipsis}
+    .scroll{overflow:auto}
+    .spin{transform:rotate(8deg)}
+    [data-idea="room"] article{width:320px}
+  </style>`+['plain','cut','scroll','spin','room'].map(name=>
+    `<section data-idea="${name}"><article><span class="${name}">Butterscotch</span></article></section>`).join(''),
+    '--ideas')
+  const hit=r.rows.filter(row=>row.views[0].spacing?.some(v=>v.axis==='edge'))
+  assert.deepEqual(hit.map(row=>row.label),['plain'])
+  const [view]=hit[0].views
+  assert.equal(view.overflow,0)
+  assert.equal(view.spacing[0].side,'right')
+  assert.ok(view.spacing[0].px>8)
+  assert.match(view.warnings.join(),/right edge/)
+  assert.equal((await sharp(r.spacing).metadata()).format,'webp')
+  assert.doesNotMatch(JSON.stringify(r),/Butterscotch/)
+})

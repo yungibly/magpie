@@ -11,6 +11,7 @@ import {pageReady,prepareViewport} from './capture.js'
 import {camera} from './viewport.js'
 import {extract} from './model/extract.js'
 import {joins} from './model/joins.js'
+import {textEdges} from './model/edges.js'
 import {structure} from './model/structure.js'
 import {inspect} from './fastshot.js'
 import {labels,omissions,unnamedLinks} from './content.js'
@@ -88,9 +89,9 @@ async function observeStep(page,read) {
 
 // Collect layout, labels and document details in one turn. A running page
 // can change between browser calls. Keep unused diagnostics in the page.
-function readFrame(extract,inspect,labels,joins) {
+function readFrame(extract,inspect,labels,joins,edges) {
   const y=scrollY
-  const {width,pageHeight,boxes,warnings,spacing}=joins(onBox=>extract({minY:y,maxHeight:y+innerHeight,onBox}))
+  const {width,pageHeight,boxes,warnings,spacing}=joins(onBox=>extract({minY:y,maxHeight:y+innerHeight,onBox}),edges)
   for(const box of boxes)box.y-=y
   const sample={width,height:innerHeight,pageHeight,boxes,warnings,offset:y}
   const findings=inspect().findings.slice(0,10).map(({kind,el,at,ratio})=>({kind,el,at,ratio}))
@@ -145,7 +146,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
     const frames=[]
     const viewport=camera(page)
     let frozen,tapUntil=0
-    const read=panel||quick?null:`(${readFrame})(${extract},${inspect},${checkLabels?labels:null},${joins})`
+    const read=panel||quick?null:`(${readFrame})(${extract},${inspect},${checkLabels?labels:null},${joins},${textEdges})`
     for(const [i,{action,arg,show,value,expect,label}] of steps.entries()) {
       let stop
       try {

@@ -111,14 +111,16 @@ Call `view.paint(artwork)` after changing the texture, then draw again. After re
 
 ## Check the ink where two letters meet
 
-On a measured review of a sketch or local journey, open `spacing.webp` if present. Each row shows the actual page crop, the glyphs at measured positions and an experiment with more space. Red marks shared ink. The em value describes the shift of that pair. Test it at page scale with `--try` since a whole line may reflow.
+On a measured review of a sketch or local journey, open `spacing.webp` if present. For touching letters the sheet shows the actual page crop, the glyphs at measured positions and an experiment with more space. Red marks shared ink. The em value describes the shift of that pair. Test it at page scale with `--try` since a whole line may reflow.
 
 ```sh
 magpie review :5173 --route / --mobile --fields board,spacing
 magpie review :5173 --sheet --mobile --try 'space=h1 { line-height: .96 }'
 ```
 
-This samples large Latin letters and digits in the visible DOM. It can miss transformed text, custom font settings, drawn letters, mixed sizes, shaping and collisions outside the sample. A deliberate join may be right. Fast board-only previews skip text measurement.
+A separate check looks for text crossing the side of a button or painted container. The sheet shows the crop, a magnified detail and the measured edge in red. The page itself may still fit perfectly. Inspect the result before changing your layout. This uses browser text ranges and skips some transformed, scrolling and deliberately truncated content.
+
+The letter comparison samples large Latin letters and digits in the visible DOM. It can miss transformed text, custom font settings, drawn letters, mixed sizes, shaping and collisions outside the sample. A deliberate join may be right. Fast board-only previews skip text measurement.
 
 ## Draw the space for a title
 
