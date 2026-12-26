@@ -97,15 +97,28 @@ export async function lettering(lib,f,connect){
     throw Error('Use one --weights value from 1 to 1000 and one --tracks value from -.12 to .25.')
   if(f.out!==undefined&&(!f.out.trim()||await lstat(resolve(f.out)).catch(()=>null)))throw Error('Use a new directory for --out.')
   const color=rgb(f.ink??'#141C2A'),ink='#'+Buffer.from(color).toString('hex')
-  const faces=await readFaces(f.font)
+  const choice=/^(.+\.(?:otf|ttf|woff2))#(\d+)$/i.exec(f.font[0])
+  if(choice&&f.weights!==undefined)throw Error('A display cut includes its weight. Omit --weights or use the original font file.')
+  const faces=await readFaces(choice?[choice[1]]:f.font)
   const page=await (await connect()).browser.newPage({offline:true,serviceWorkers:'block',acceptDownloads:false})
   const warnings=[],tiles=[],files=[],live=f.live?[]:null
   try{
     const shapes=f.shape&&await page.evaluate(envelope,f.shape)
-    const [face]=await loadFaces(page,faces,{copy,weights:[+weight]},warnings)
+    const [face]=await loadFaces(page,faces,{copy,weights:[choice?400:+weight]},warnings)
     if(face.missing.some(row=>row.length))throw Error('Choose a font that covers all the lettering.')
+    let value=face.weights[0]
+    if(choice){
+      const {cuts}=await import('./display.js')
+      const cut=cuts(face,choice[1],+tracks)[Number(choice[2])-1]
+      if(!cut)throw Error('No such display cut. Check the path and # number on the folder sheet.')
+      value=cut.weight
+      if(cut.settings)await page.evaluate(settings=>{
+        const [font]=document.fonts
+        font.variationSettings=settings
+      },cut.settings)
+    }
     for(const [i,text] of copy.entries()){
-      const data=await page.evaluate(paint,{text,weight:face.weights[0],track:+tracks})
+      const data=await page.evaluate(paint,{text,weight:value,track:+tracks})
       const set=await drawings(Buffer.from(data,'base64'),ink,shapes,live)
       for(const [key,svg] of set){
         const name=(i+1)+'-'+key
