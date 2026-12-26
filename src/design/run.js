@@ -50,6 +50,7 @@ function route(cmd,{args,flags:f}) {
   }
   if(cmd==='review') {
     const shared='theme wait ref '
+    if(f.ideas)return mode('proof',shared+'ideas sheet trace png mobile')
     if(f.panel!==undefined)return mode('panel',shared+'panel goal route flow mobile full')
     // A single running app with --mobile is still a journey. Local files,
     // competing drafts and explicit sheets can request the same emulation.

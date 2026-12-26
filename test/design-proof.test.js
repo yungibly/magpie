@@ -123,3 +123,49 @@ test('mode mistakes and bad inputs fail before the agent runs the wrong experime
   await assert.rejects(run('review',url,'--widths','390','--scope','main','--cut','header'),/outside the scope/)
   await assert.rejects(run('review',url,'--widths','390','--cut','.absent'),/matched no element/)
 })
+
+test('one sketch shows independent compositions, preserving styles with one visit per width',async t=>{
+  const {store,run}=await site(t)
+  const file=join(store.home,'ideas.html')
+  const doc=`<!doctype html><meta name="viewport" content="width=device-width">
+    <style>html[data-idea="fold"]{background:red}html[data-idea="turn"]{background:blue}
+    @media(max-width:600px){html[data-idea="turn"]{background:green}}</style>
+    <header><a href="/">Shared</a></header>
+    <main data-idea="fold" style="display:flex!important"><button>Start</button></main>
+    <main data-idea="turn"><h1>Other</h1></main>
+    <footer data-idea="fold"><button>Finish</button></footer>`
+  await writeFile(file,doc)
+  const args=['review',file,'--ideas','--mobile','--png']
+  const r=await run(...args)
+  assert.equal(r.visits,2)
+  assert.deepEqual(r.rows.map(row=>row.label),['fold','turn'])
+  assert.deepEqual(r.rows.flatMap(row=>row.views.map(v=>v.controls)),[3,3,1,1])
+  for(const {views} of r.rows)for(const v of views){
+    assert.equal(v.lost,0)
+    assert.equal(v.heightChange,undefined)
+    assert.ok(!v.warnings.length)
+  }
+  const pixel=v=>sharp(v.image).extract({left:40,top:600,width:1,height:1}).removeAlpha().raw().toBuffer()
+  assert.deepEqual([...await pixel(r.rows[0].views[1])],[255,0,0])
+  assert.deepEqual([...await pixel(r.rows[1].views[0])],[0,0,255])
+  assert.deepEqual([...await pixel(r.rows[1].views[1])],[0,128,0])
+  const {board}=await run(...args,'--fields','board')
+  assert.deepEqual(await readFile(board),await readFile(r.board))
+  assert.equal(await readFile(file,'utf8'),doc)
+})
+
+test('sketch groups reject ambiguous content, modes, widths and combinations',async t=>{
+  const {store,run}=await site(t)
+  const file=join(store.home,'ideas.html')
+  const check=async(html,re)=>{
+    await writeFile(file,'<!doctype html>'+html)
+    await assert.rejects(run('review',file,'--ideas','--widths','390'),re)
+  }
+  await assert.rejects(run('review',file,file,'--ideas'),/one sketch/)
+  await assert.rejects(run('review',file,'--ideas','--cut','main'),/--cut/)
+  await check('<main data-idea="alone"></main>',/data-idea/)
+  await check('<main data-idea="a"><p data-idea="b"></p></main>',/nest/)
+  await check('<main data-idea="a"></main><b data-idea="x\\y"></b>',/data-idea/)
+  await writeFile(file,'<!doctype html><p data-idea="one"></p><p data-idea="two"></p><script>if(innerWidth<700) document.querySelector("p").dataset.idea="other"</script>')
+  await assert.rejects(run('review',file,'--ideas'),/same ideas/)
+})
