@@ -3,6 +3,7 @@ import {readRecord,newRun,persist,save,board,across,targets,folder} from './fram
 import {commonWidths} from './common-widths.js'
 import {localURL} from './prove.js'
 import {pageReady,prepareViewport} from './capture.js'
+import {camera} from './viewport.js'
 import {extract} from './model/extract.js'
 import {structure} from './model/structure.js'
 import {inspect} from './fastshot.js'
@@ -130,6 +131,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
     }
     if(steps[0].action!=='route')await load(url.href)
     const frames=[]
+    const viewport=camera(page)
     let frozen
     const read=`(${readFrame})(${extract},${inspect},${checkLabels?labels:null})`
     for(const [i,{action,arg,show,value,expect,label}] of steps.entries()) {
@@ -177,7 +179,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           }
           const scan=crops?(await import('./crops.js')).cropScript:null
           const before=scan?await page.evaluate(scan()):null
-          const image=await page.screenshot({type:'png',timeout:8000})
+          const image=await viewport(!live&&action==='route'?sample:null)
           const framing=scan?await page.evaluate(scan(true)):null
           if(framing)framing.changed=JSON.stringify(before.crops)!==
             JSON.stringify(framing.crops.map(({preview,...geometry})=>geometry))

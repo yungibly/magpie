@@ -2,6 +2,7 @@
 import {mkdir,mkdtemp,writeFile,lstat,readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {setup,localURL} from './prove.js'
+import {camera} from './viewport.js'
 import {instrumentJob,guard} from './measure.js'
 import {validateCases} from './library.js'
 import {safeId} from './library.js'
@@ -84,6 +85,7 @@ export async function captureWidth(browser,config,width,consume) {
   const job=await setup(browser,target,width,scope,theme,waitMs)
   try {
     const take=await instrumentJob(job,{scope,bindings,cases,viewport:true})
+    const viewport=camera(job.page)
     let base
     const read=async(css='',shot=true)=>{
       const settled=await prepare(job,scope,css)
@@ -102,7 +104,7 @@ export async function captureWidth(browser,config,width,consume) {
       if(checks[0].findings.some(({kind,at:[x,y,w,h]})=>kind==='loading'&&x<width&&x+w>0&&y<offset+job.height&&y+h>offset))
         warnings.push('A loading indicator is still visible. Retry with --wait MS before judging this frame.')
       return {width,height:job.height,checks,warnings,pins,sample,offset,pageHeight,
-        ...(shot?{image:await job.page.screenshot({type:'png',timeout:8000})}:{})}
+        ...(shot?{image:await viewport(sample)}:{})}
     }
     return await consume(read,job.page)
   } finally {await job.page.close().catch(()=>{})}
@@ -116,36 +118,6 @@ export async function across(items,fn,slots=3) {
     replies.push(...batch.map(r=>r.value))
   }
   return replies
-}
-export const imageURI=image=>'data:image/'+(image[0]===137?'png':'webp')+';base64,'+image.toString('base64')
-
-// Subpixel corner rasterization can change a single channel by 1 on
-// an otherwise static replay. Retain the count and test actual amplitude.
-export async function drift(browser,a,b) {
-  if (a.equals(b)) return {pixels:0,max:0}
-  const page=await browser.newPage({offline:true,serviceWorkers:'block'})
-  try {
-    return await page.evaluate(async uris=>{
-      const [aa,bb]=await Promise.all(uris.map(async src=>{
-        const img=new Image()
-        img.src=src
-        await img.decode()
-        const c=document.createElement('canvas')
-        c.width=img.naturalWidth
-        c.height=img.naturalHeight
-        const ctx=c.getContext('2d')
-        ctx.drawImage(img,0,0)
-        return ctx.getImageData(0,0,c.width,c.height).data
-      }))
-      let pixels=0,max=0
-      for(let i=0;i<aa.length;i+=4) {
-        const d=Math.max(Math.abs(aa[i]-bb[i]),Math.abs(aa[i+1]-bb[i+1]),Math.abs(aa[i+2]-bb[i+2]))
-        if(d) pixels++
-        max=Math.max(max,d)
-      }
-      return {pixels,max}
-    },[imageURI(a),imageURI(b)])
-  }finally{await page.close()}
 }
 
 // Keep one scale per row, even when phone and desktop are shown together.

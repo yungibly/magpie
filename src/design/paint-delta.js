@@ -1,3 +1,5 @@
+import sharp from 'sharp'
+
 // Counterfactual paint is only as reliable as its replay. Keep full pixel
 // coordinates and never reinterpret a noisy screenshot as an empty effect.
 function dimensions(png) {
@@ -13,29 +15,45 @@ function dimensions(png) {
   return [width,height]
 }
 
-async function compareFrames({width,height,rect,frames,mask}) {
-  const canvas = document.createElement('canvas')
-  canvas.width = width; canvas.height = height
-  const ctx = canvas.getContext('2d',{willReadFrequently:true})
-  async function read(src) {
-    const image = new Image()
-    image.src = 'data:image/png;base64,'+src
-    await image.decode()
-    if (image.naturalWidth !== width || image.naturalHeight !== height) throw Error('Paint frame size mismatch.')
-    ctx.fillStyle = 'white'
-    ctx.fillRect(0,0,width,height)
-    ctx.drawImage(image,0,0)
-    return ctx.getImageData(0,0,width,height)
+function sameSize(images) {
+  const sizes=images.map(dimensions), [w,h]=sizes[0]
+  if(sizes.some(([x,y])=>x!==w||y!==h))throw Error('Paint frames must have the same dimensions.')
+  return [w,h]
+}
+
+// These are static compositor PNGs. Keep the comparison at full resolution
+// and reuse the baseline on exact replays, with the same paper as saved studies.
+async function read(image) {
+  const pixels=await sharp(image,{limitInputPixels:16000000}).flatten({background:'#fff'})
+    .toColourspace('srgb').ensureAlpha().raw().toBuffer()
+  return new Uint8ClampedArray(pixels.buffer,pixels.byteOffset,pixels.length)
+}
+
+const diff = (a,i,c,j) => Math.max(Math.abs(a[i]-c[j]),Math.abs(a[i+1]-c[j+1]),Math.abs(a[i+2]-c[j+2]))
+
+export async function drift(a,b) {
+  if(a.equals(b))return {pixels:0,max:0}
+  sameSize([a,b])
+  const [x,y]=await Promise.all([read(a),read(b)])
+  let pixels=0,max=0
+  for(let i=0;i<x.length;i+=4) {
+    const d=diff(x,i,y,i)
+    if(d)pixels++
+    if(d>max)max=d
   }
-  const before = (await read(frames[0])).data
-  const without = (await read(frames[1])).data
-  const map = await read(frames[2]), replay = map.data
+  return {pixels,max}
+}
+
+async function compareFrames({width,height,rect,frames,mask}) {
+  const first=read(frames[0])
+  const [before,without,replay]=await Promise.all([first,
+    frames[0].equals(frames[1])?first:read(frames[1]),
+    frames[0].equals(frames[2])?first.then(data=>data.slice()):read(frames[2])])
   const [l,t,r,b] = rect, area = (r-l)*(b-t), n = width*height
   const margin = Math.max(16, Math.min(80,Math.min(r-l,b-t)/3))
   let changed = 0, unstable = 0, unstableInside = 0, unstableNear = 0, noise = 0, faint = 0, inside = 0, far = 0
   let x0 = width, y0 = height, x1 = 0, y1 = 0
   const delta = new Uint8Array(n)
-  const diff = (a,i,c,j) => Math.max(Math.abs(a[i]-c[j]),Math.abs(a[i+1]-c[j+1]),Math.abs(a[i+2]-c[j+2]))
   for (let y = 0, p = 0; y < height; y++) {
     for (let x = 0; x < width; x++,p++) {
       const i = p*4
@@ -168,32 +186,17 @@ async function compareFrames({width,height,rect,frames,mask}) {
     if (!useCore) limits.push('Little solid interior. Edges and texture can influence the samples.')
   }
   if (faint) limits.push('Differences below 3 channel levels were excluded.')
-  ctx.putImageData(map,0,0)
-  let mask64
-  if(mask&&state==='observed'){
-    const chunks=[]
-    for(let i=0;i<delta.length;i+=16384)chunks.push(String.fromCharCode(...delta.subarray(i,i+16384)))
-    mask64=btoa(chunks.join(''))
-  }
-  return {report,map:canvas.toDataURL('image/webp',.94).split(',')[1],mask64}
+  const map=await sharp(replay,{raw:{width,height,channels:4}}).webp({quality:94,effort:1}).toBuffer()
+  return {report,map,...(mask&&state==='observed'&&{mask:Buffer.from(delta.buffer)})}
 }
 
-export async function paintDelta(browser,{before,without,after,rect,mask=false}) {
+export async function paintDelta({before,without,after,rect,mask=false}) {
   const images = [before,without,after]
-  const sizes = images.map(dimensions), [w,h] = sizes[0]
-  if (sizes.some(([x,y]) => x!==w || y!==h)) throw Error('Paint frames must have the same dimensions.')
+  const [w,h] = sameSize(images)
   if (!Array.isArray(rect) || rect.length!==4 || !rect.every(Number.isFinite)) throw Error('Invalid paint rectangle.')
   const [x,y,width,height] = rect
   const l = Math.max(0,Math.floor(x)), t = Math.max(0,Math.floor(y))
   const r = Math.min(w,Math.ceil(x+width)), b = Math.min(h,Math.ceil(y+height))
   if (width<=0 || height<=0 || l>=r || t>=b) throw Error('Choose a visible paint rectangle.')
-  const page = await browser.newPage({offline:true,serviceWorkers:'block',acceptDownloads:false})
-  try {
-    const {report,map,mask64} = await page.evaluate(compareFrames,{width:w,height:h,rect:[l,t,r,b],mask,frames:images.map(img=>img.toString('base64'))})
-    const bytes = Buffer.from(map,'base64')
-    if (bytes.toString('latin1',8,12)!=='WEBP') throw Error('Could not encode the paint map.')
-    return {report,map:bytes,...(mask64&&{mask:Buffer.from(mask64,'base64')})}
-  } finally {
-    await page.close()
-  }
+  return compareFrames({width:w,height:h,rect:[l,t,r,b],mask,frames:images})
 }

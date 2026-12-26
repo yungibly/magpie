@@ -93,7 +93,7 @@ export async function peel(lib,opts,{browser}){
     // Outer shadows can lie entirely beyond the border box. Measure those
     // on a bounded, padded region and keep the actual layout rect as well.
     const sampleRect=effect==='shadow'?crop(rect,width,height):rect
-    const {report,map,mask}=await paintDelta(browser,{before,without,after,rect:sampleRect,mask:!!near})
+    const {report,map,mask}=await paintDelta({before,without,after,rect:sampleRect,mask:!!near})
     if(sampleRect!==rect)report.sampleRect=sampleRect
     if(moved||!altered){
       report.state='unresolved'

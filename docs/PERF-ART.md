@@ -40,3 +40,20 @@ The live explorer now shares the decoded image between color analysis, crops, ed
 In three paired development runs on a 3,724 px static fixture, median `open` took 2.68 s after the change and 6.42 s before. A first `look` took 2.61 s and 10.94 s respectively. Overview, marked and plain PNGs matched, along with section and item data. The same shortcut offers little to a photographic gallery. In that case fresh visits changed little and the cached `look` median increased from 1.33 s to 1.83 s. Five paired runs on already captured photographs isolated CPU time for overlays, edge sampling and ten media crops. It fell from 881 to 400 ms on a 1440 × 900 image and from 867 to 353 ms on a 1440 × 2700 image.
 
 The standard local review tests a short paragraph ending with real wrapping in Chromium and reports a change only when the words and box survive. On 36 prior example pages at two widths it found six additional verified alternatives and replaced one prediction with a measurement. The other 65 views kept their typography findings. The paired runs on the shared host took 154.6 s before and 159.5 s after. The targeted extra measurement took 26–33 ms and a healthy fixture needed no extra browser call. A measured alternative can still be a poor editorial choice.
+
+## Isolating the cost of a photo and a paint test
+
+We tried a lossless fast PNG in the compositor. Keeping those files directly used substantially more disk. The selected path recompresses with Sharp before storing the PNG, and applies only to local viewport captures with a large image, canvas or video. Text pages, full document shots, after-action captures, live motion and focused text fields keep the Playwright screenshot path.
+
+In 16 alternating pairs against the earlier screenshot path at `34c5833` we saw 11 wins, 13.4% median paired time saved, 9.1% median CPU saved and 0.12% more output. This includes concurrent changes to the paint measurements. Each of four cases ran four times. The differences in host load were large relative to the smaller gains.
+
+| Local case | Median paired time saved | Median paired CPU saved |
+| --- | ---: | ---: |
+| Hoist, three routes | 18.1% | 4.2% |
+| Veld, three routes | 2.9% | −6.3% |
+| Rule of Three, home review | 32.9% | 28.5% |
+| Small text fixture, three routes | 0.2% | 3.5% |
+
+These were paired calls as above, with 1440 and 390 px for Hoist and Veld. Decoded RGB matched in 74 of 80 viewport pairs. Four Hoist pairs differed on six pixels of a rounded button, by at most four levels. Two Veld pairs differed on 19 pixels along a small image edge, by at most 14 levels. A CSS experiment still replays its baseline to check for drift.
+
+For `peel` we replayed the exact same 1440 × 900 input PNGs from [Stripe](https://stripe.com), [Casa Momo](https://www.casamomo.at/) and [Aardvark](https://aardvarkbookclub.com). Each site contributed one layer removal and one text ink removal, including restored baselines. All 24 paired runs agreed on every report value and every mask byte. After one warm-up per input, 18 alternating pairs had median times of 1,006 ms in a disposable tab and 147 ms in Node with Sharp. Median paired time fell 86.4%. WebP change maps grew 2.7% in the median pair. This times only analysis and map encoding, excluding loading the site and taking screenshots. Stripe warned of moving content even though the tested layers replayed cleanly.
