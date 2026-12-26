@@ -16,7 +16,7 @@
 | See what a cut costs | `magpie review :5173 --edit --cut .banner` |
 | Follow a complete local site | `magpie review :5173 --route / --route /work --ref print --mobile` |
 
-Substitute your URL, local files, selectors and routes. Open the image paths it prints. For a small machine reply, append `--fields board,map` to the sketch comparison. Use `magpie help review` for options, `magpie guide` for the design process or `magpie help all` for the full command list. Existing command names work in scripts. You can also put shared options first, as in `magpie --home .work --fields board direction print --board`.
+Substitute your URL, local files, selectors and routes. Open the image paths it prints. For a small machine reply, append `--fields board` to the sketch comparison. Add `--trace --fields board,map` to include the layout map. Use `magpie help review` for options, `magpie guide` for the design process or `magpie help all` for the full command list. Existing command names work in scripts. You can also put shared options first, as in `magpie --home .work --fields board direction print --board`.
 
 ## Start with the thing someone gets to do
 
@@ -56,7 +56,7 @@ magpie direction --take type=print --take media=studio@40 --against TOUR:2 --boa
 
 Replace `TOUR` with the printed run ID. The second command compares the second recorded view with the sources at matching widths. Inspect any place where the design changes in opposite directions on a phone. Open the crop sheets to see which parts of your images still fit. Keep a difference if it helps your visitor.
 
-Use `review --flow` to test a filled estimate or an edited order. A single `review` without a journey or alternatives inspects reading order and clipping. For a promising sketch with a fixable flaw, try `magpie review a.html b.html --try repair.css --mobile`. It shows both originals and the second sketch with the CSS applied. For a blind comparison, give `review --panel 3` two or three builds. Sketch reviewers can choose which idea to develop separately from which execution works today. [Walk through a complete example](docs/DESIGN.md).
+Use `review --flow` to test a filled estimate or an edited order. Use `review small.html --bind title=h1 --widths 390` for reading order and clipping. With `--mobile`, a single file opens a comparison sheet and a running app starts a journey. Use `--track title=h1` on the journey to follow an element. For a promising sketch with a fixable flaw, try `magpie review a.html b.html --try repair.css --mobile`. It shows both originals and the second sketch with the CSS applied. For a blind comparison, give `review --panel 3` two or three builds. Sketch reviewers can choose which idea to develop separately from which execution works today. [Walk through a complete example](docs/DESIGN.md).
 
 ## Keep a reusable decision
 

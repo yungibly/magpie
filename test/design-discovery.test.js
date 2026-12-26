@@ -46,7 +46,7 @@ test('false switches neither select a design mode nor conflict with it', async (
     ['review',':5173','--route','/','--no-edit'],
     ['direction','print','--no-clamp','--board'],
   ]) await assert.rejects(invoke(args,store), /Reached workspace/)
-  await assert.rejects(invoke(['review',':5173','--mobile=true','--bind','hero=.hero'],store), /--bind/)
+  await assert.rejects(invoke(['review',':5173','--mobile=true','--bind','hero=.hero'],store), /--bind.*without --mobile.*--track/)
 })
 
 test('agents can set globals once before a command or a help topic', async () => {

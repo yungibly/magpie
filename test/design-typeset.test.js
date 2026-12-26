@@ -187,6 +187,7 @@ test('direction pairs photographs and measured names as editable keyboard and to
   const kept=await invoke(['review',r.sketch,'--keep','spread','--mobile'],store)
   assert.equal(kept.visits,2)
   assert.deepEqual(kept.rows.map(r=>r.label),['index / first','spread / first','index / last','spread / last'])
+  assert.deepEqual(kept.rows.flatMap(r=>r.views.map(v=>v.controls)),Array(8).fill(3))
   assert.deepEqual(await readFile(kept.board),await readFile(r.board))
   const {openFile}=await import('../src/design/local-file.js')
   const browser=await privateBrowser()
