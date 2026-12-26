@@ -1,0 +1,2321 @@
+{
+  "conditions": [
+    "plain",
+    "prior",
+    "current"
+  ],
+  "ballot": [
+    "valid",
+    "craft",
+    "restraint",
+    "overall"
+  ],
+  "qualified": [
+    "02",
+    "03",
+    "04",
+    "05"
+  ],
+  "cases": [
+    {
+      "brief": "Hoist",
+      "id": "01",
+      "ranks": [
+        [
+          true,
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            3,
+            1,
+            2
+          ],
+          [
+            3,
+            2,
+            1
+          ]
+        ],
+        [
+          true,
+          [
+            3,
+            1,
+            2
+          ],
+          [
+            3,
+            1,
+            2
+          ],
+          [
+            3,
+            1,
+            2
+          ]
+        ],
+        [
+          true,
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            3,
+            1,
+            2
+          ],
+          [
+            3,
+            2,
+            1
+          ]
+        ]
+      ],
+      "sites": {
+        "plain": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              29,
+              8
+            ],
+            [
+              23,
+              5
+            ],
+            [
+              38,
+              14
+            ],
+            [
+              39,
+              14
+            ]
+          ],
+          "desktop": [
+            [
+              29,
+              8
+            ],
+            [
+              23,
+              7
+            ],
+            [
+              38,
+              14
+            ],
+            [
+              39,
+              14
+            ]
+          ]
+        },
+        "prior": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              31,
+              8
+            ],
+            [
+              22,
+              5
+            ],
+            [
+              40,
+              11
+            ],
+            [
+              41,
+              11
+            ]
+          ],
+          "desktop": [
+            [
+              31,
+              8
+            ],
+            [
+              35,
+              7
+            ],
+            [
+              40,
+              11
+            ],
+            [
+              41,
+              11
+            ]
+          ]
+        },
+        "current": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              22,
+              3
+            ],
+            [
+              22,
+              6
+            ],
+            [
+              39,
+              11
+            ],
+            [
+              40,
+              11
+            ]
+          ],
+          "desktop": [
+            [
+              22,
+              3
+            ],
+            [
+              22,
+              6
+            ],
+            [
+              39,
+              11
+            ],
+            [
+              40,
+              11
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "brief": "Veld",
+      "id": "02",
+      "ranks": [
+        [
+          true,
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            3,
+            1,
+            2
+          ]
+        ],
+        [
+          true,
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            1,
+            3,
+            2
+          ],
+          [
+            2,
+            1,
+            3
+          ]
+        ],
+        [
+          true,
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            3,
+            2,
+            1
+          ]
+        ]
+      ],
+      "sites": {
+        "plain": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              15,
+              2
+            ],
+            [
+              22,
+              3
+            ],
+            [
+              67,
+              20
+            ],
+            [
+              68,
+              20
+            ]
+          ],
+          "desktop": [
+            [
+              16,
+              2
+            ],
+            [
+              47,
+              4
+            ],
+            [
+              69,
+              20
+            ],
+            [
+              70,
+              20
+            ]
+          ]
+        },
+        "prior": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              13,
+              2
+            ],
+            [
+              22,
+              3
+            ],
+            [
+              66,
+              19
+            ],
+            [
+              68,
+              20
+            ]
+          ],
+          "desktop": [
+            [
+              13,
+              2
+            ],
+            [
+              45,
+              4
+            ],
+            [
+              67,
+              19
+            ],
+            [
+              69,
+              20
+            ]
+          ]
+        },
+        "current": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              13,
+              2
+            ],
+            [
+              36,
+              4
+            ],
+            [
+              60,
+              20
+            ],
+            [
+              61,
+              20
+            ]
+          ],
+          "desktop": [
+            [
+              13,
+              2
+            ],
+            [
+              44,
+              4
+            ],
+            [
+              60,
+              20
+            ],
+            [
+              61,
+              20
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "brief": "Common Kiln",
+      "id": "03",
+      "ranks": [
+        [
+          true,
+          [
+            2,
+            1,
+            3
+          ],
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            3
+          ]
+        ],
+        [
+          true,
+          [
+            1,
+            2,
+            3
+          ],
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            3
+          ]
+        ],
+        [
+          true,
+          [
+            1,
+            2,
+            3
+          ],
+          [
+            3,
+            1,
+            2
+          ],
+          [
+            1,
+            2,
+            3
+          ]
+        ]
+      ],
+      "sites": {
+        "plain": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              26,
+              6
+            ],
+            [
+              28,
+              9
+            ],
+            [
+              23,
+              7
+            ],
+            [
+              55,
+              14
+            ]
+          ],
+          "desktop": [
+            [
+              26,
+              6
+            ],
+            [
+              62,
+              14
+            ],
+            [
+              23,
+              7
+            ],
+            [
+              73,
+              15
+            ]
+          ]
+        },
+        "prior": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              23,
+              5
+            ],
+            [
+              55,
+              13
+            ],
+            [
+              20,
+              7
+            ],
+            [
+              51,
+              14
+            ]
+          ],
+          "desktop": [
+            [
+              27,
+              6
+            ],
+            [
+              57,
+              13
+            ],
+            [
+              25,
+              7
+            ],
+            [
+              66,
+              14
+            ]
+          ]
+        },
+        "current": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              17,
+              6
+            ],
+            [
+              51,
+              12
+            ],
+            [
+              15,
+              3
+            ],
+            [
+              51,
+              14
+            ]
+          ],
+          "desktop": [
+            [
+              21,
+              6
+            ],
+            [
+              52,
+              12
+            ],
+            [
+              16,
+              3
+            ],
+            [
+              52,
+              14
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "brief": "First Set",
+      "id": "04",
+      "ranks": [
+        [
+          true,
+          [
+            1,
+            3,
+            2
+          ],
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            3,
+            1,
+            2
+          ]
+        ],
+        [
+          true,
+          [
+            1,
+            3,
+            2
+          ],
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            3,
+            1,
+            2
+          ]
+        ],
+        [
+          true,
+          [
+            1,
+            3,
+            2
+          ],
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            3,
+            2,
+            1
+          ]
+        ]
+      ],
+      "sites": {
+        "plain": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              22,
+              4
+            ],
+            [
+              77,
+              11
+            ],
+            [
+              47,
+              4
+            ],
+            [
+              59,
+              6
+            ]
+          ],
+          "desktop": [
+            [
+              22,
+              4
+            ],
+            [
+              83,
+              11
+            ],
+            [
+              47,
+              4
+            ],
+            [
+              59,
+              6
+            ]
+          ]
+        },
+        "prior": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              22,
+              4
+            ],
+            [
+              87,
+              11
+            ],
+            [
+              45,
+              4
+            ],
+            [
+              67,
+              6
+            ]
+          ],
+          "desktop": [
+            [
+              22,
+              4
+            ],
+            [
+              92,
+              11
+            ],
+            [
+              45,
+              4
+            ],
+            [
+              69,
+              6
+            ]
+          ]
+        },
+        "current": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              19,
+              3
+            ],
+            [
+              58,
+              11
+            ],
+            [
+              42,
+              4
+            ],
+            [
+              64,
+              6
+            ]
+          ],
+          "desktop": [
+            [
+              19,
+              3
+            ],
+            [
+              80,
+              11
+            ],
+            [
+              42,
+              4
+            ],
+            [
+              66,
+              6
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "brief": "Nib",
+      "id": "05",
+      "ranks": [
+        [
+          true,
+          [
+            1,
+            1,
+            2
+          ],
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            3
+          ]
+        ],
+        [
+          true,
+          [
+            1,
+            1,
+            2
+          ],
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            3,
+            1,
+            2
+          ]
+        ],
+        [
+          true,
+          [
+            1,
+            2,
+            3
+          ],
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            3
+          ]
+        ]
+      ],
+      "sites": {
+        "plain": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              23,
+              4
+            ],
+            [
+              15,
+              4
+            ],
+            [
+              38,
+              12
+            ],
+            [
+              38,
+              12
+            ]
+          ],
+          "desktop": [
+            [
+              23,
+              4
+            ],
+            [
+              31,
+              6
+            ],
+            [
+              38,
+              12
+            ],
+            [
+              38,
+              12
+            ]
+          ]
+        },
+        "prior": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              16,
+              4
+            ],
+            [
+              30,
+              6
+            ],
+            [
+              30,
+              11
+            ],
+            [
+              30,
+              11
+            ]
+          ],
+          "desktop": [
+            [
+              16,
+              4
+            ],
+            [
+              30,
+              6
+            ],
+            [
+              30,
+              11
+            ],
+            [
+              30,
+              11
+            ]
+          ]
+        },
+        "current": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              17,
+              3
+            ],
+            [
+              28,
+              5
+            ],
+            [
+              30,
+              11
+            ],
+            [
+              30,
+              11
+            ]
+          ],
+          "desktop": [
+            [
+              17,
+              3
+            ],
+            [
+              28,
+              5
+            ],
+            [
+              30,
+              11
+            ],
+            [
+              30,
+              11
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "brief": "Near Earth",
+      "id": "06",
+      "ranks": [
+        [
+          true,
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            1,
+            3,
+            2
+          ],
+          [
+            2,
+            3,
+            1
+          ]
+        ],
+        [
+          true,
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            1,
+            3,
+            2
+          ],
+          [
+            3,
+            2,
+            1
+          ]
+        ],
+        [
+          true,
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            1,
+            3,
+            2
+          ],
+          [
+            2,
+            3,
+            1
+          ]
+        ]
+      ],
+      "sites": {
+        "plain": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              40,
+              6
+            ],
+            [
+              26,
+              8
+            ],
+            [
+              24,
+              4
+            ],
+            [
+              28,
+              9
+            ]
+          ],
+          "desktop": [
+            [
+              41,
+              7
+            ],
+            [
+              32,
+              13
+            ],
+            [
+              25,
+              5
+            ],
+            [
+              29,
+              10
+            ]
+          ]
+        },
+        "prior": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              37,
+              6
+            ],
+            [
+              46,
+              15
+            ],
+            [
+              25,
+              4
+            ],
+            [
+              27,
+              7
+            ]
+          ],
+          "desktop": [
+            [
+              37,
+              6
+            ],
+            [
+              46,
+              9
+            ],
+            [
+              25,
+              4
+            ],
+            [
+              27,
+              7
+            ]
+          ]
+        },
+        "current": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              24,
+              6
+            ],
+            [
+              26,
+              5
+            ],
+            [
+              23,
+              3
+            ],
+            [
+              19,
+              8
+            ]
+          ],
+          "desktop": [
+            [
+              25,
+              6
+            ],
+            [
+              31,
+              8
+            ],
+            [
+              23,
+              3
+            ],
+            [
+              25,
+              8
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "brief": "Common Kiln revision",
+      "id": "07",
+      "ranks": [
+        [
+          true,
+          [
+            2,
+            1,
+            3
+          ],
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            3,
+            2,
+            1
+          ]
+        ],
+        [
+          true,
+          [
+            1,
+            2,
+            3
+          ],
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            2,
+            1,
+            3
+          ]
+        ],
+        [
+          true,
+          [
+            2,
+            1,
+            3
+          ],
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            3,
+            1,
+            2
+          ]
+        ]
+      ],
+      "sites": {
+        "plain": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              28,
+              6
+            ],
+            [
+              58,
+              15
+            ],
+            [
+              25,
+              7
+            ],
+            [
+              57,
+              16
+            ]
+          ],
+          "desktop": [
+            [
+              28,
+              6
+            ],
+            [
+              68,
+              15
+            ],
+            [
+              29,
+              7
+            ],
+            [
+              75,
+              17
+            ]
+          ]
+        },
+        "prior": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              22,
+              5
+            ],
+            [
+              57,
+              14
+            ],
+            [
+              20,
+              7
+            ],
+            [
+              68,
+              14
+            ]
+          ],
+          "desktop": [
+            [
+              26,
+              6
+            ],
+            [
+              59,
+              14
+            ],
+            [
+              25,
+              7
+            ],
+            [
+              72,
+              16
+            ]
+          ]
+        },
+        "current": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              34,
+              4
+            ],
+            [
+              70,
+              10
+            ],
+            [
+              15,
+              3
+            ],
+            [
+              56,
+              14
+            ]
+          ],
+          "desktop": [
+            [
+              35,
+              4
+            ],
+            [
+              83,
+              12
+            ],
+            [
+              16,
+              3
+            ],
+            [
+              57,
+              14
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "brief": "Dog Ear",
+      "id": "09",
+      "ranks": [
+        [
+          true,
+          [
+            1,
+            3,
+            2
+          ],
+          [
+            2,
+            1,
+            3
+          ],
+          [
+            1,
+            2,
+            3
+          ]
+        ],
+        [
+          true,
+          [
+            1,
+            3,
+            2
+          ],
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            1,
+            3,
+            2
+          ]
+        ],
+        [
+          true,
+          [
+            1,
+            2,
+            3
+          ],
+          [
+            2,
+            1,
+            3
+          ],
+          [
+            1,
+            2,
+            3
+          ]
+        ]
+      ],
+      "sites": {
+        "plain": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              36,
+              8
+            ],
+            [
+              9,
+              6
+            ],
+            [
+              31,
+              11
+            ],
+            [
+              32,
+              11
+            ]
+          ],
+          "desktop": [
+            [
+              36,
+              8
+            ],
+            [
+              16,
+              7
+            ],
+            [
+              33,
+              11
+            ],
+            [
+              34,
+              11
+            ]
+          ]
+        },
+        "prior": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              33,
+              4
+            ],
+            [
+              15,
+              6
+            ],
+            [
+              37,
+              10
+            ],
+            [
+              38,
+              10
+            ]
+          ],
+          "desktop": [
+            [
+              33,
+              4
+            ],
+            [
+              20,
+              6
+            ],
+            [
+              42,
+              10
+            ],
+            [
+              43,
+              10
+            ]
+          ]
+        },
+        "current": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              22,
+              3
+            ],
+            [
+              13,
+              5
+            ],
+            [
+              24,
+              9
+            ],
+            [
+              25,
+              9
+            ]
+          ],
+          "desktop": [
+            [
+              22,
+              3
+            ],
+            [
+              13,
+              5
+            ],
+            [
+              24,
+              9
+            ],
+            [
+              25,
+              9
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "brief": "Dog Ear revision",
+      "id": "10",
+      "ranks": [
+        [
+          true,
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            2,
+            1,
+            3
+          ],
+          [
+            3,
+            2,
+            1
+          ]
+        ],
+        [
+          true,
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            2,
+            1,
+            3
+          ],
+          [
+            3,
+            2,
+            1
+          ]
+        ],
+        [
+          true,
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            2,
+            1,
+            3
+          ],
+          [
+            3,
+            2,
+            1
+          ]
+        ]
+      ],
+      "sites": {
+        "plain": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              18,
+              3
+            ],
+            [
+              13,
+              5
+            ],
+            [
+              29,
+              10
+            ],
+            [
+              30,
+              10
+            ]
+          ],
+          "desktop": [
+            [
+              19,
+              3
+            ],
+            [
+              13,
+              5
+            ],
+            [
+              29,
+              10
+            ],
+            [
+              30,
+              10
+            ]
+          ]
+        },
+        "prior": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              26,
+              3
+            ],
+            [
+              13,
+              5
+            ],
+            [
+              30,
+              9
+            ],
+            [
+              31,
+              9
+            ]
+          ],
+          "desktop": [
+            [
+              26,
+              3
+            ],
+            [
+              13,
+              5
+            ],
+            [
+              30,
+              9
+            ],
+            [
+              31,
+              9
+            ]
+          ]
+        },
+        "current": {
+          "first": true,
+          "visits": 17,
+          "phone": [
+            [
+              27,
+              3
+            ],
+            [
+              13,
+              5
+            ],
+            [
+              29,
+              9
+            ],
+            [
+              30,
+              9
+            ]
+          ],
+          "desktop": [
+            [
+              27,
+              3
+            ],
+            [
+              13,
+              5
+            ],
+            [
+              29,
+              9
+            ],
+            [
+              30,
+              9
+            ]
+          ]
+        }
+      },
+      "conditions": [
+        "browser tools",
+        "8c01c00",
+        "8c01c00 with the shorter guide"
+      ]
+    }
+  ],
+  "editions": {
+    "conditions": [
+      "original",
+      "chosen",
+      "revived"
+    ],
+    "sites": {
+      "original": {
+        "first": true,
+        "visits": 17
+      },
+      "chosen": {
+        "first": true,
+        "visits": 17
+      },
+      "revived": {
+        "first": true,
+        "visits": 17
+      }
+    },
+    "ranks": [
+      [
+        true,
+        [
+          3,
+          2,
+          1
+        ],
+        [
+          2,
+          3,
+          1
+        ],
+        [
+          3,
+          1,
+          2
+        ]
+      ],
+      [
+        true,
+        [
+          3,
+          2,
+          1
+        ],
+        [
+          2,
+          3,
+          1
+        ],
+        [
+          3,
+          2,
+          1
+        ]
+      ],
+      [
+        true,
+        [
+          3,
+          1,
+          2
+        ],
+        [
+          1,
+          2,
+          3
+        ],
+        [
+          3,
+          1,
+          2
+        ]
+      ]
+    ]
+  },
+  "ideas": [
+    {
+      "id": "05",
+      "conditions": [
+        "selected",
+        "discarded"
+      ],
+      "axes": [
+        "craft and specificity",
+        "hierarchy and comprehension",
+        "coherence of type, image and composition",
+        "responsive usability",
+        "original adaptation of references or client identity"
+      ],
+      "ratings": [
+        [
+          [
+            3,
+            4,
+            3,
+            4,
+            3
+          ],
+          [
+            4,
+            3,
+            4,
+            3,
+            4
+          ]
+        ],
+        [
+          [
+            3,
+            3,
+            3,
+            4,
+            3
+          ],
+          [
+            3,
+            4,
+            4,
+            3,
+            4
+          ]
+        ],
+        [
+          [
+            3,
+            4,
+            3,
+            4,
+            3
+          ],
+          [
+            3,
+            4,
+            4,
+            3,
+            4
+          ]
+        ],
+        [
+          [
+            3,
+            4,
+            3,
+            4,
+            3
+          ],
+          [
+            3,
+            4,
+            4,
+            3,
+            4
+          ]
+        ]
+      ],
+      "votes": [
+        [
+          true,
+          1,
+          true,
+          1
+        ],
+        [
+          true,
+          1,
+          true,
+          1
+        ],
+        [
+          true,
+          1,
+          true,
+          1
+        ],
+        [
+          true,
+          1,
+          true,
+          1
+        ]
+      ]
+    },
+    {
+      "id": "06",
+      "conditions": [
+        "selected",
+        "discarded"
+      ],
+      "axes": [
+        "craft and specificity",
+        "hierarchy and comprehension",
+        "coherence of type, image and composition",
+        "responsive usability",
+        "original adaptation of references or client identity"
+      ],
+      "ratings": [
+        [
+          [
+            4,
+            4,
+            4,
+            3,
+            4
+          ],
+          [
+            3,
+            3,
+            2,
+            3,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            4,
+            4,
+            3,
+            4
+          ],
+          [
+            3,
+            3,
+            2,
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            4,
+            4,
+            4,
+            3,
+            4
+          ],
+          [
+            3,
+            3,
+            3,
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            4,
+            4,
+            4,
+            3,
+            4
+          ],
+          [
+            3,
+            3,
+            3,
+            3,
+            2
+          ]
+        ]
+      ],
+      "votes": [
+        [
+          true,
+          0,
+          true,
+          0
+        ],
+        [
+          true,
+          0,
+          true,
+          0
+        ],
+        [
+          true,
+          0,
+          true,
+          0
+        ],
+        [
+          true,
+          0,
+          true,
+          0
+        ]
+      ]
+    }
+  ],
+  "mobile": [
+    {
+      "key": "05",
+      "input": "A",
+      "width": 1440,
+      "overflow": 0,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "05",
+      "input": "A",
+      "width": 390,
+      "overflow": 0,
+      "visibleWidth": 390,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "05",
+      "input": "B",
+      "width": 1440,
+      "overflow": 0,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "05",
+      "input": "B",
+      "width": 390,
+      "overflow": 9,
+      "visibleWidth": 399,
+      "pixels": 0,
+      "max": 0,
+      "warnings": [
+        "399px visible on a 390px device. Check scaling and viewport metadata.",
+        "9px overflow"
+      ]
+    },
+    {
+      "key": "06",
+      "input": "A",
+      "width": 1440,
+      "overflow": 0,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "06",
+      "input": "A",
+      "width": 390,
+      "overflow": 0,
+      "visibleWidth": 390,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "06",
+      "input": "B",
+      "width": 1440,
+      "overflow": 0,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "06",
+      "input": "B",
+      "width": 390,
+      "overflow": 0,
+      "visibleWidth": 390,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "01",
+      "input": "A",
+      "width": 1440,
+      "overflow": 0,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "01",
+      "input": "A",
+      "width": 390,
+      "overflow": 0,
+      "visibleWidth": 390,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "01",
+      "input": "B",
+      "width": 1440,
+      "overflow": 0,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "01",
+      "input": "B",
+      "width": 390,
+      "overflow": 0,
+      "visibleWidth": 390,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "02",
+      "input": "A",
+      "width": 1440,
+      "overflow": 0,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "02",
+      "input": "A",
+      "width": 390,
+      "overflow": 0,
+      "visibleWidth": 390,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "02",
+      "input": "B",
+      "width": 1440,
+      "overflow": 0,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "02",
+      "input": "B",
+      "width": 390,
+      "overflow": 0,
+      "visibleWidth": 390,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "03",
+      "input": "A",
+      "width": 1440,
+      "overflow": 0,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "03",
+      "input": "A",
+      "width": 390,
+      "overflow": 0,
+      "visibleWidth": 390,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "03",
+      "input": "B",
+      "width": 1440,
+      "overflow": 0,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "03",
+      "input": "B",
+      "width": 390,
+      "overflow": 0,
+      "visibleWidth": 390,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "04",
+      "input": "A",
+      "width": 1440,
+      "overflow": 0,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "04",
+      "input": "A",
+      "width": 390,
+      "overflow": 0,
+      "visibleWidth": 390,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "04",
+      "input": "B",
+      "width": 1440,
+      "overflow": 0,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    },
+    {
+      "key": "04",
+      "input": "B",
+      "width": 390,
+      "overflow": 0,
+      "visibleWidth": 390,
+      "pixels": 0,
+      "max": 0,
+      "warnings": []
+    }
+  ],
+  "storage": [
+    {
+      "id": "02",
+      "condition": "prior",
+      "runs": 7,
+      "types": {
+        "c": 4,
+        "d": 1,
+        "t": 2
+      },
+      "files": 82,
+      "bytes": 21972414
+    },
+    {
+      "id": "03",
+      "condition": "prior",
+      "runs": 6,
+      "types": {
+        "c": 1,
+        "d": 1,
+        "r": 1,
+        "t": 3
+      },
+      "files": 76,
+      "bytes": 20712656
+    },
+    {
+      "id": "04",
+      "condition": "prior",
+      "runs": 6,
+      "types": {
+        "c": 1,
+        "d": 1,
+        "r": 1,
+        "t": 3
+      },
+      "files": 67,
+      "bytes": 31217019
+    },
+    {
+      "id": "05",
+      "condition": "prior",
+      "runs": 5,
+      "types": {
+        "c": 2,
+        "d": 1,
+        "t": 2
+      },
+      "files": 70,
+      "bytes": 21478913
+    },
+    {
+      "id": "02",
+      "condition": "current",
+      "runs": 7,
+      "types": {
+        "p": 4,
+        "t": 1,
+        "type": 2
+      },
+      "files": 72,
+      "bytes": 19641104
+    },
+    {
+      "id": "03",
+      "condition": "current",
+      "runs": 9,
+      "types": {
+        "p": 6,
+        "t": 2,
+        "type": 1
+      },
+      "files": 96,
+      "bytes": 28074335
+    },
+    {
+      "id": "04",
+      "condition": "current",
+      "runs": 8,
+      "types": {
+        "p": 4,
+        "t": 2,
+        "type": 2
+      },
+      "files": 99,
+      "bytes": 55804133
+    },
+    {
+      "id": "05",
+      "condition": "current",
+      "runs": 8,
+      "types": {
+        "p": 5,
+        "t": 1,
+        "type": 2
+      },
+      "files": 72,
+      "bytes": 13516265
+    }
+  ],
+  "prints": {
+    "conditions": [
+      "plain",
+      "prior",
+      "current"
+    ],
+    "ranks": [
+      [
+        true,
+        [
+          1,
+          3,
+          2
+        ]
+      ],
+      [
+        true,
+        [
+          1,
+          3,
+          2
+        ]
+      ],
+      [
+        true,
+        [
+          1,
+          2,
+          3
+        ]
+      ]
+    ]
+  }
+}

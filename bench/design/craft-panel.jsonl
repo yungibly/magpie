@@ -1,0 +1,6 @@
+{"id":"02","order":["live","separate"],"live":{"ms":51640,"size":65861906,"calls":1},"separate":{"ms":71803,"size":98875565,"calls":4},"mismatch":[],"images":30}
+{"id":"02","order":["separate","live"],"separate":{"ms":66133,"size":99248169,"calls":4},"live":{"ms":31970,"size":65244120,"calls":1},"mismatch":[],"images":30}
+{"id":"03","order":["live","separate"],"live":{"ms":32290,"size":52443608,"calls":1},"separate":{"ms":38711,"size":77490594,"calls":4},"mismatch":[],"images":24}
+{"id":"03","order":["separate","live"],"separate":{"ms":32467,"size":77727923,"calls":4},"live":{"ms":27210,"size":53093632,"calls":1},"mismatch":[],"images":24}
+{"id":"04","order":["live","separate"],"live":{"ms":23218,"size":72332120,"calls":1},"separate":{"ms":24220,"size":106291990,"calls":4},"mismatch":[],"images":24}
+{"id":"04","order":["separate","live"],"separate":{"ms":23040,"size":106662060,"calls":4},"live":{"ms":20228,"size":72031124,"calls":1},"mismatch":[],"images":24}

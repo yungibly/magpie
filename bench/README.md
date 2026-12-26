@@ -1,6 +1,6 @@
 # Magpie benchmarks
 
-For the combined CLI see [reference measurements and startup cost](design/README.md) and [blind comparisons of complete websites](design/SITES.md).
+For the combined CLI see [the three-way craft study](design/CRAFT.md), [paired performance measurements](../docs/PERF-ART.md), [reference capture and startup cost](design/README.md) and [earlier site comparisons](design/SITES.md).
 
 On [one static page](fixture.html), the median repeat `open` took **5,003 ms upstream, 1,159 ms in this branch and 579 ms in a batch**. All 18 opens produced byte-identical overview PNGs and the same section handles and vertical positions. The preview timings below measure a different task.
 

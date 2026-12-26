@@ -101,4 +101,34 @@ A separate experiment started from `1ad2be3`. We used Veld, Common Kiln and Nib.
 
 Keeping up to 32 MiB of thumbnails as raw pixels saved 8.2% median elapsed time in a preliminary nine pairs, winning five. The selected implementation also changed the WebP encoder settings on the boards. It won 12 of 12 pairs with median savings of **34.9% elapsed and 29.3% process CPU**. The median paired directory size grew 0.7% including directories. These results describe the measured encoder and tile changes in isolation. Do not add them to the live panel figures.
 
-Each pair had identical normalized full-page PNG hashes, 288 comparisons. The overview boards use lossy WebP. To check the change, we took the first rotation with the first input on the left in each first-round run, at both widths. We reconstructed the uncompressed board for that layout and decoded both encodings. In all 12 comparisons the new encoding reduced mean absolute error. The median fell from 1.36 to 1.29 RGB levels out of 255. The sample check is lossless.
+Each pair had identical normalized full-page PNG hashes, 288 comparisons. The overview boards use lossy WebP. To check the change, we took the first rotation with the first input on the left in each first-round run, at both widths. We reconstructed the uncompressed board for that layout and decoded both encodings. The two runs happened to use the same order for each client, giving six distinct boards, each measured twice. The new encoding reduced mean absolute error on all six. The median fell from 1.36 to 1.29 RGB levels out of 255. The sample check is lossless.
+
+## Repeating the measurements near the end of the study
+
+We repeated the six warm local cases from the end-to-end comparison using the review and journey code from `dc32b07` against `1c5c037`. The shared host was also rendering other sites, so timing varied and absolute times were higher. The revised calls were faster in 23 of 24 pairs, with a median paired saving of **35.8% elapsed and 35.5% estimated CPU**. Median paired output grew 0.5%. One five-step text fixture took 5,391 ms against 4,937 ms previously. Across these six cases 72 of 128 PNGs matched byte for byte and 122 had identical RGB. Each of the four Hoist differences affected six pixels with a maximum channel difference of four. Each of the two Veld differences affected 19 pixels by up to 14 levels.
+
+The local timing keys use an earlier numbering scheme. `07:route` means Hoist, `08:route` means Veld and `09` means Common Kiln. `00:flow` is the five-step text fixture and `04:review` is Rule of Three. Round −1 is setup.
+
+We also repeated the installed CLI test using `c3eeb07` with the study README and the same baseline, comparing fresh processes after one warm-up. The archive grew from 720,459 to 771,691 bytes and the installed footprint from 26,068 to 26,244 KiB, excluding Chromium. The dependencies stayed the same. Round zero warms up each operation.
+
+| Warm operation | Faster pairs | Median paired time saved |
+| --- | ---: | ---: |
+| Default help | 7 / 7 | 86.4% |
+| Reopen a two-study board | 6 / 6 | 79.0% |
+| Reopen a saved reference with its board | 4 / 4 | 84.7% |
+| Review a saved study | 4 / 5 | 73.6% |
+| Review a saved study with its map | 4 / 5 | 29.3% |
+
+The output lengths in the earlier table were unchanged for both versions. Screen captures, browser launch and internet speed can dominate a first visit. These figures describe local repeat workloads. [Recompute the comparisons](../bench/design/CRAFT.md#recompute-the-comparisons).
+
+## How much of the report reaches the agent?
+
+We replayed 43 saved sketch reviews and 18 recorded journeys through the terminal formatters from `8c01c00` and `6eec0ee`. These were the revised builds from 01–07 and 09, plus both new Nib editions. For each journey with an edit we included its final sketch sheet once, in that journey's output. We used the original file paths, updated the wording of the type and limitations summaries and counted UTF-8 bytes including one final newline. We checked for the original frame warnings, reports and picture paths.
+
+| Replies | Before, total bytes | After, total bytes | Median paired reduction |
+| --- | ---: | ---: | ---: |
+| 43 sketch comparisons | 56,008 | 34,130 | 39.2% |
+| 18 journeys | 76,198 | 56,390 | 26.9% |
+| All 61 | 132,206 | 90,520 | 36.6% |
+
+Every reply was shorter. These are text summaries of saved work. The detailed JSON still carries the counts and measurements. Paths, warnings and command options affect the lengths. The changes say nothing about reasoning tokens, image cost or the time spent deciding.

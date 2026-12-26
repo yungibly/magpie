@@ -10,7 +10,7 @@
 | --- | --- |
 | Save a responsive study | `magpie reference https://example.org --as print --stops 40 --board` |
 | Try your own words in the measured space | `magpie direction print --type "Summer season" --font display.woff2` |
-| Put sketches beside the real page | `magpie review a.html b.html --ref print --trace` |
+| Put sketches beside the real page | `magpie review a.html b.html --ref print --mobile --trace` |
 | Measure the gap between two points in a saved frame | `magpie reference print:1440 --at 260,334 --at 254,540 --board` |
 | See what a cut costs | `magpie review :5173 --edit --cut .banner` |
 | Follow a complete local site | `magpie review :5173 --route / --route /work --ref print --mobile` |
@@ -37,7 +37,7 @@ magpie direction --take type=print --take media=studio@40 --against TOUR:2 --boa
 
 Replace `TOUR` with the printed run ID. The second command compares the second recorded view with the sources at matching widths. Inspect any place where the design changes in opposite directions on a phone. Open the crop sheets to see which parts of your images still fit. Keep a difference if it helps your visitor.
 
-Use `review --flow` to test a filled estimate or an edited order. A single `review` without a journey or alternatives inspects reading order and clipping. For independent criticism, `match` gives each reviewer an anonymous pair of whole sites and `decide` reveals the votes. [Walk through a complete example](docs/DESIGN.md).
+Use `review --flow` to test a filled estimate or an edited order. A single `review` without a journey or alternatives inspects reading order and clipping. For a promising sketch with a fixable flaw, try `magpie review a.html b.html --try repair.css --mobile`. It shows both originals and the second sketch with the CSS applied. For independent criticism, `review --panel 3` prepares anonymous folders for two or three builds. Sketch reviewers can choose which idea to develop separately from which execution works today. [Walk through a complete example](docs/DESIGN.md).
 
 ## Keep a reusable decision
 
@@ -144,9 +144,9 @@ magpie similar booking.html
 
 ## Does it lead to better pages?
 
-We gave pairs of agents the same brief, assets and screenshots from two Awwwards sites. One builder also used Magpie and its design guide. After two development pairs, blind reviewers preferred the assisted sites on **three of four new briefs, with nine of twelve votes**. All eight sites passed the workflows. The main difference was how easily a visitor could identify a choice and act on it. The assisted field journal lost all three votes when its phone layout hid the species names.
+In a [four-client comparison](bench/design/CRAFT.md), the revised workflow won **11 of 12 restraint votes** against browser tools and 11 of 12 against earlier Magpie. It split overall preference 6–6 against browser tools and lost 2–10 to earlier Magpie. It missed the craft goal. All twelve complete sites passed their functional checks. In one gift shop, the cleaner page left the visitor's greeting out of the gift preview.
 
-Builders and reviewers used the same model family. The study was small and included the extra design instructions. Craft scores were equal. Read the [site comparisons, phone tasks and limitations](bench/design/SITES.md) and the [performance and capture results](bench/design/README.md).
+We changed the guide, added ways to inspect work at the point of choice and ran follow-ups. The comparisons used one build per condition, extra design instructions and reviewers from the same model family. They tell us where to look when reviewing a design. See the [previous study](bench/design/SITES.md), [paired timings](docs/PERF-ART.md) and [reference capture tests](bench/design/README.md).
 
 Earlier experiments asked whether handing an agent references would improve a design from a brief.
 
