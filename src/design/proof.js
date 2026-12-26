@@ -1,4 +1,6 @@
-import {join} from 'node:path'
+import {dirname,join} from 'node:path'
+import {lstat,readFile} from 'node:fs/promises'
+import {fileURLToPath} from 'node:url'
 import {contact} from './board.js'
 import {across,newRun,persist,save} from './frames.js'
 import {safeId,screenshot} from './library.js'
@@ -16,6 +18,7 @@ export function planProof(args,options,sizes) {
   if (!['light','dark'].includes(theme) || waitMs>10000) throw Error('Use light or dark and wait up to 10000 ms.')
   if (scope!==undefined && (!args.length || !scope.trim() || scope.length>512)) throw Error('Choose a local scope up to 512 characters.')
   if (!args.length&&(options.wait!==undefined || options.theme || options.png))throw Error('Use --wait, --theme or --png with a local draft.')
+  const compare=options.ideas&&args.length===2
   const variants=[]
   if (edit) variants.push({kind:'edit',label:'edit'})
   for(const [i,value] of cut.entries()) {
@@ -25,16 +28,19 @@ export function planProof(args,options,sizes) {
   for(const {name,css} of styles) {
     if (!safeId(name) || !css?.trim() || css.length>100000 || /@import\b/i.test(css))
       throw Error('Use named self-contained CSS up to 100000 characters.')
-    variants.push({kind:'style',value:css,label:args.length>1?'draft '+args.length+' + '+name:name})
+    variants.push({kind:'style',value:css,label:compare?'current + '+name:args.length>1?'draft '+args.length+' + '+name:name})
   }
-  if (((edit||cut.length)&&args.length!==1) || (styles.length&&!args.length))
+  if (((edit||cut.length)&&args.length!==1&&!compare) || (styles.length&&!args.length))
     throw Error('For cuts and automatic edits choose one local target. Use --try with at least one draft.')
-  const ideaLimit=options.ideas?Math.min(options.panel?3:6,8-ref.length,Math.floor(16/sizes.length)-ref.length):0
-  if(options.ideas&&(args.length!==1||variants.length||scope||ideaLimit<2))
-    throw Error('Use --ideas with one sketch and room for at least two ideas.')
+  const reserved=ref.length+(compare?1+variants.length:0)
+  const ideaLimit=options.ideas?Math.min(options.panel?3:6,8-reserved,Math.floor(16/sizes.length)-reserved):0
+  if(options.ideas&&((!compare&&args.length!==1)||compare&&args[0]===args[1]||
+    !compare&&variants.length||scope||ideaLimit<2))
+    throw Error('Use --ideas with one sketch, optionally followed by the current page. Leave room for two ideas.')
   const rows=args.length+variants.length+ref.length
   if(rows>8||sizes.length*rows>16)throw Error('Choose up to eight rows and sixteen frames.')
   const drafts=args.map((a,i)=>({kind:'draft',target:localURL(a),label:args.length===1?'original':'draft '+(i+1)}))
+  if(compare)drafts[1].label='current'
   const names=[...drafts,...variants].map(v=>v.label)
   if(new Set(names).size!==names.length)throw Error('Use different names for alternatives.')
   return {ref,variants,drafts,theme,waitMs,scope,mobile:options.mobile,ideaLimit}
@@ -67,10 +73,26 @@ async function capture(browser,draft,width,plan,options) {
     isMobile:phone,hasTouch:phone,deviceScaleFactor:1,serviceWorkers:'block',acceptDownloads:false})
   try {
     const local=target.protocol==='file:', origin=local?fixtureOrigin:target.origin
+    if(options.selection?.width===width){
+      // Parse the original file in this still-blank tab. Never save a live
+      // page snapshot, injected browser styles, form state or runtime data.
+      options.selection.html=await page.evaluate(({source,name})=>{
+        const doc=new DOMParser().parseFromString(source,'text/html')
+        const groups=[...doc.body.querySelectorAll('[data-idea]')]
+        if(!groups.some(n=>n.dataset.idea===name))throw Error('No such data-idea in the static HTML.')
+        for(const n of groups)if(n.dataset.idea!==name)n.remove()
+        doc.documentElement.dataset.idea=name
+        return (doc.doctype?'<!doctype html>\n':'')+doc.documentElement.outerHTML+'\n'
+      },options.selection)
+    }
     await prepareViewport(page)
     page.setDefaultTimeout(8000)
     const errors=new Set()
     page.on('pageerror',()=>errors.add('Page script error'))
+    if(plan.ideaLimit)page.on('response',r=>{
+      const kind=r.request().resourceType()
+      if(r.status()>=400&&['font','stylesheet','image'].includes(kind))errors.add('Missing '+kind+'. Keep sketch assets in the sketch folder or below it.')
+    })
     page.context().on('page',p=>{if(p!==page)p.close().catch(()=>{})})
     await page.route('**/*',route=>{
       const req=route.request()
@@ -190,19 +212,24 @@ export async function traceSheet(rows,dir) {
 export async function collectProof(lib,args,options,connect) {
   const sizes=await commonWidths(lib,options)
   const plan=planProof(args,options,sizes), {ref,drafts}=plan
+  if(options.selection)options.selection.width=sizes[0]
   const rows=[]
   for(const name of ref) rows.push(await across(sizes,w=>reference(lib,name,w)))
   if(drafts.length) {
     const {browser}=await connect()
     const jobs=drafts.flatMap(draft=>sizes.map(width=>({draft,width})))
-    // The last draft owns all CSS trials. Keep its competitors untouched.
-    const control={...plan,variants:[]}
-    const groups=await across(jobs,({draft,width})=>
-      capture(browser,draft,width,draft===drafts.at(-1)?plan:control,options),3)
+    // The first draft owns the sketch groups. Only the last gets CSS
+    // trials. These share their respective visits, never each other's DOM.
+    const groups=await across(jobs,({draft,width})=>capture(browser,draft,width,{
+      ...plan,variants:draft===drafts.at(-1)?plan.variants:[],
+      ideaLimit:draft===drafts[0]?plan.ideaLimit:0
+    },options),3)
     for(let i=0;i<groups.length;i+=sizes.length){
       const batch=groups.slice(i,i+sizes.length)
-      if(plan.ideaLimit&&batch.some(a=>a.length!==batch[0].length||a.some((v,j)=>v.label!==batch[0][j].label)))
+      if(plan.ideaLimit&&i===0&&batch.some(a=>a.length!==batch[0].length||a.some((v,j)=>v.label!==batch[0][j].label)))
         throw Error('Use the same ideas in the same order at each width.')
+      if(plan.ideaLimit&&drafts.length===2&&i===0&&batch[0].some(v=>v.label==='current'))
+        throw Error('Choose an idea name other than current when comparing a page.')
       for(const j of batch[0].keys())rows.push(batch.map(a=>a[j]))
     }
   }
@@ -210,7 +237,18 @@ export async function collectProof(lib,args,options,connect) {
 }
 
 export async function proof(lib,args,options,connect) {
-  options={...options,quick:!!(options.ideas&&options.fields==='board'&&!options.trace)}
+  if(options.keep!==undefined){
+    if(args.length!==1||!safeId(options.keep))throw Error('Use one local sketch and a short name with --keep.')
+    const target=localURL(args[0])
+    if(target.protocol!=='file:'||!/\.html?$/i.test(target.pathname))
+      throw Error('Use --keep on a local HTML file.')
+    const file=fileURLToPath(target),info=await lstat(file)
+    const path=join(dirname(file),options.keep+'.html')
+    if(!info.isFile()||info.size>2000000)throw Error('Use a local sketch up to 2 MB.')
+    if(await lstat(path).catch(()=>null))throw Error('Refusing to replace an existing file with --keep.')
+    options={...options,ideas:true,selection:{name:options.keep,path,source:await readFile(file,'utf8')}}
+  }
+  options={...options,quick:!!(options.ideas&&options.fields==='board'&&!options.trace&&!options.edit&&!options.selection)}
   const {rows,visits}=await collectProof(lib,args,options,connect)
   return finishProof(lib,rows,options,visits)
 }
@@ -219,6 +257,12 @@ export async function finishProof(lib,rows,options,visits) {
   const {id,dir}=await newRun(lib,'p')
   const board=join(dir,'proof.webp'), path=join(dir,'proof.json')
   const result={format:'magpie/proof@1',id,board,path,visits,rows:[]}
+  if(options.selection){
+    const {name,html,path}=options.selection
+    if(!html||!rows.some(r=>r[0].kind==='draft'&&r[0].label===name))
+      throw Error('Choose a rendered idea from the sketch.')
+    result.kept=path
+  }
   const empty=rows.findIndex(row=>row[0].kind==='edit'&&row.every(v=>v.view.unchanged))
   if(empty>=0) {
     rows.splice(empty,1)
@@ -247,6 +291,7 @@ export async function finishProof(lib,rows,options,visits) {
     result.rows.push({label:row[0].label,kind:row[0].kind,views})
   }
   result.limit='Check the pictures. DOM counts miss drawn lettering and can include hidden layers.'
+  if(result.kept)await save(result.kept,options.selection.html)
   await persist(path,result)
   return result
 }
@@ -254,6 +299,7 @@ export async function finishProof(lib,rows,options,visits) {
 export function describe(r) {
   if(!r.rows.length)return r.board
   const lines=[r.id+'   '+r.board]
+  if(r.kept)lines.push('Continue in '+r.kept+' · check the standalone page after removing the other groups.')
   if(r.map)lines.push(r.map,r.key)
   if(r.note)lines.push(r.note)
   const size=v=>v.width+'px'+(v.phone?' touch':'')

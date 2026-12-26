@@ -12,11 +12,14 @@ Each --cut hides matching elements and lets the layout close up. Each --try appl
 Alternatives share a tab per width. Inspect what they cost. --png saves lossless frames.
 Use --scope to start at a section. Use --sheet with only saved references to work offline.
 
-magpie review rough.html --ideas [--mobile] [--ref NAME] [--trace]
+magpie review rough.html [:PORT/path] --ideas [--mobile] [--ref NAME] [--trace]
 Mark each alternative in one sketch, e.g. <main data-idea="fold"> and <main data-idea="turn">.
 Use two to six short names. Unmarked content stays. Style shared elements with html[data-idea=fold].
 Compare whole compositions in a single visit per width. Use --fields board for a quick look.
-For two or three ideas add --panel 3 --goal "Choose a print" to get anonymous sketch folders.
+Use --keep fold on one static HTML sketch to write a new sibling fold.html with that group,
+shared markup and styles. This keeps the original source intact. Check relative assets and script behaviour.
+Add a second file or running page to see what survived. Only that page gets --try, --cut or --edit.
+For just the sketch with two or three ideas add --panel 3 --goal "Choose a print" to get anonymous sketch folders.
 
 magpie review :PORT (--route / --route /catalog | --flow path.json) [--ref NAME] [--mobile]
   [--crops] [--full] [--trace] [--track actions=.buy] [--live MS] [--css file.css] [--goal TASK]

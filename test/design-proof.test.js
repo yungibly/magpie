@@ -169,3 +169,52 @@ test('sketch groups reject ambiguous content, modes, widths and combinations',as
   await writeFile(file,'<!doctype html><p data-idea="one"></p><p data-idea="two"></p><script>if(innerWidth<700) document.querySelector("p").dataset.idea="other"</script>')
   await assert.rejects(run('review',file,'--ideas'),/same ideas/)
 })
+
+test('the working page and its edits can sit beside the original ideas in one proof',async t=>{
+  const {url,run,visits,store}=await site(t)
+  const rough=join(store.home,'rough.html'),patch=join(store.home,'bigger.css')
+  await writeFile(rough,'<!doctype html><main data-idea="fold"><button>Open</button></main><main data-idea="turn">Letters</main>')
+  await writeFile(patch,'h1{font-size:74px}')
+  const args=['review',rough,url,'--ideas','--widths','390','--cut','.ad','--try',patch]
+  const r=await run(...args)
+  assert.deepEqual(r.rows.map(v=>v.label),['fold','turn','current','cut 1','current + bigger'])
+  assert.equal(r.visits,2)
+  assert.equal(visits(),1)
+  const [fold,turn,page,cut,style]=r.rows.map(v=>v.views[0])
+  assert.equal(fold.controls,1)
+  assert.equal(turn.controls,0)
+  assert.equal(turn.lost,0)
+  assert.equal(page.display,38)
+  assert.equal(cut.heightChange,-120)
+  assert.equal(style.display,74)
+  const {board}=await run(...args,'--fields','board')
+  assert.deepEqual(await readFile(board),await readFile(r.board))
+  await assert.rejects(run(...args,'--cut','.one','--cut','.two','--cut','.three','--cut','.four'),/room/)
+})
+
+test('keep starts from the original static source, not a page snapshot, and never overwrites',async t=>{
+  const {store,run,url}=await site(t)
+  const folder=store.home,file=join(folder,'ideas.html')
+  const original=`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">
+   <style>html[data-idea=fold] body{background:red}main{padding:7px}</style>
+   <header>Shared</header><main data-idea="fold"><h1>Live type</h1></main>
+   <main data-idea="turn">Other drawing</main><footer data-idea="fold">Tail</footer>
+   <script>document.body.dataset.runtime='changed during visit'</script></html>`
+  await writeFile(file,original)
+  const r=await run('review',file,'--keep','fold','--widths','390','--png')
+  assert.equal(r.kept,join(folder,'fold.html'))
+  assert.equal(r.visits,1)
+  const kept=await readFile(r.kept,'utf8')
+  assert.match(kept,/<html lang="en" data-idea="fold">/)
+  assert.match(kept,/Shared.*Live type/s)
+  assert.match(kept,/Tail/)
+  assert.doesNotMatch(kept,/Other drawing|data-runtime=/)
+  assert.equal(await readFile(file,'utf8'),original)
+  const again=await run('review',file,r.kept,'--ideas','--widths','390','--png')
+  assert.deepEqual(await readFile(again.rows[0].views[0].image),await readFile(again.rows[2].views[0].image))
+  await assert.rejects(run('review',file,'--keep','fold'),/existing file/)
+  await assert.rejects(run('review',file,'--keep','../other'),/short name/)
+  await assert.rejects(run('review',url,'--keep','fold'),/local HTML/)
+  await assert.rejects(run('review',file,'--keep','fold','--panel','3'),/Cannot use --keep/)
+  await assert.rejects(run('review',file,'--keep','absent','--widths','390'),/No such data-idea/)
+})
