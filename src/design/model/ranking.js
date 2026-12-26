@@ -6,11 +6,11 @@ const letters=['A','B','C']
 export const sketchQuestion=[
   'Consider the sketches in two passes. First choose which idea deserves a further design pass for this client.',
   'In develop.pick choose one letter or tie. In develop.keep name a visible relationship to preserve.',
-  'In develop.test give one specific change to try at the supplied sizes before abandoning that relationship.',
-  'Distinguish a weakness in the idea from a fixable collision, crop or spacing problem.',
+  'What would a visitor see first, remember and do next? Concentrate on what materially helps or hurts that experience.',
+  'Set develop.test to null to keep the idea as drawn. Only propose a test if you can name the effect it would improve.',
   'Then judge the execution as it stands. The two choices may agree or differ. Use visible evidence.'
 ]
-export const sketchBallot={develop:{pick:'',keep:'',test:''}}
+export const sketchBallot={develop:{pick:'',keep:'',test:null}}
 
 export const task=(goal,sketches)=>[
   goal,'',
@@ -25,7 +25,7 @@ export const task=(goal,sketches)=>[
   'Judge check.webp separately. Choose left, right or tie. If identical choose tie.',
   'Return one JSON object. Replace each empty ranking with an array of tied groups, best first.',
   'Use A, B and C once per ranking, e.g. [["B"],["A","C"]] for B first and the rest tied.',
-  sketches?'Give evidence for each sketch across sizes, a cost and an improvement to the preferred execution.':
+  sketches?'Give evidence for each sketch across sizes and a cost. In change, name the highest-value revision or explain why you would leave it.':
     'Cite visible evidence from the opening and later states for each site. Name a cost and a specific improvement to the preferred design.',
   JSON.stringify({...(sketches&&sketchBallot),check:'',craft:[],restraint:[],overall:[],evidence:{A:'',B:'',C:''},tradeoff:'',change:''})
 ].join('\n')
@@ -39,7 +39,7 @@ export function develop(v,result,hashes) {
   const {pick,keep,test}=v.develop||{}
   const {order,reviewer}=result
   const choice=letters.indexOf(pick)
-  if((pick!=='tie'&&(choice<0||choice>=order.length))||!note(keep)||!note(test))
+  if((pick!=='tie'&&(choice<0||choice>=order.length))||!note(keep)||(test!==null&&!note(test)))
     throw Error('Reviewer '+reviewer+' · give develop.pick, keep and test as shown in task.txt.')
   const winner=pick==='tie'?null:order[choice]
   const duplicate=winner!==null&&order.some(k=>k!==winner&&Object.values(hashes).every(h=>h[k]===h[winner]))

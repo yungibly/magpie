@@ -159,7 +159,7 @@ test('blind sketch panels separate what to keep from what works today',async t=>
       const rank=[[pick],[...letters].filter(l=>l!==pick)]
       const ballot=n===3?{craft:rank,restraint:rank,overall:rank,evidence:{A:'a',B:'b',C:'c'},tradeoff:'balance',change:'scale'}:
         {pick,A:[3,3,2,2,4],B:[4,3,4,2,1],because:'spacing',cost:'clarity'}
-      return {...ballot,check:'tie',develop:{pick:i===2?'tie':other,keep:'The curve',test:'Move the name'}}
+      return {...ballot,check:'tie',develop:{pick:i===2?'tie':other,keep:'The curve',test:i===0?null:'Move the name'}}
     })
     const task=await readFile(join(r.packets[0],'task.txt'),'utf8')
     assert.match(task,/"develop":/)
@@ -174,6 +174,8 @@ test('blind sketch panels separate what to keep from what works today',async t=>
     assert.deepEqual(data.develop.wins,n===3?[0,2,0]:[0,2])
     assert.equal(data.develop.ties,1)
     assert.match(text,/Move the name/)
+    assert.match(text,/Leave as drawn/)
+    assert.equal(data.results[0].develop.test,null)
     assert.equal(data.results[0].develop.winner,1)
     assert.equal(data.results[2].develop.winner,null)
     votes[1].develop.pick='Z'

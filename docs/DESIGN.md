@@ -205,7 +205,7 @@ magpie review :5173 :5174 :5175 --flow seats.json --mobile --full \
 
 Before a server exists, try `magpie review a.html b.html --panel 3 --goal "Choose a print"`. You can include a third sketch. Local HTML files load with their sibling assets and support a single opening view per width.
 
-Without `--flow` or `--route`, a live panel treats the entries as sketches. It asks which idea deserves a design pass and then which execution works today. Reviewers can choose the same design, different designs or a tie. Each names a relationship to keep and a change to test. A site with a distinctive identity might have a fixable collision. A quieter alternative might lose the client's strongest asset.
+Without `--flow` or `--route`, a live panel treats the entries as sketches. It asks which idea deserves a design pass and then which execution works today. Reviewers can choose the same design, different designs or a tie. Each names a relationship to keep. Set `develop.test` to null to leave it as drawn, or propose a change with a clear benefit for the visitor. A deliberate overlap can give an illustration depth. Compare what the visitor sees with the boxes the browser measures.
 
 Read `magpie decide RUN --fields 'inputs,preferred,develop,results.*.develop'`. The top-level preference is the execution vote. The separate `develop` object reports votes in original input order. Each reviewer's `develop.winner` is a zero-based input index or null for a tie. Missing idea votes, including older ballots, cannot create a majority. A choice between identical pictures is invalid. Check `valid` before using a reviewer's notes. Review the repair with real content and retest the entire task.
 

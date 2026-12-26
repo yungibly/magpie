@@ -102,7 +102,7 @@ export async function execute(name,ctx) {
       const ideas=d.develop?[
         'Develop next · '+(d.develop.preferred||'No majority'),
         ...d.results.filter(r=>r.develop?.valid).map(({develop:v})=>
-          (v.winner===null?'Tie':d.inputs[v.winner])+' · Keep '+v.keep+' · Test '+v.test),
+          (v.winner===null?'Tie':d.inputs[v.winner])+' · Keep '+v.keep+(v.test?' · Test '+v.test:' · Leave as drawn')),
         ...(d.develop.missing?[d.develop.missing+' missing or invalid idea votes']:[])
       ]:[]
       return print(d,[d.goal,...d.inputs.map((s,i)=>s+' · '+d.wins[i]+' wins'),
