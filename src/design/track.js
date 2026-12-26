@@ -99,6 +99,13 @@ export async function track(page,bindings={}) {
         if(cut||(!isVisible&&blocked)){
           t.partial++
           t.firstPartial??=bounds({left,top,width:right-left,height:bottom-top})
+          // One object, one box. Report clipping separately from coverage
+          // by other paint. A hit test cannot tell how opaque an overlay is.
+          if(total===1&&cut&&scale===1&&isVisible&&!blocked&&el.getClientRects().length===1){
+            const cropped=[r.left-left,r.top-top,right-r.right,bottom-r.bottom]
+            const edges=['left','top','right','bottom'].filter((_,i)=>cropped[i]<-.5)
+            t.clip={percent:+(100*(right-left)*(bottom-top)/(r.width*r.height)).toFixed(1),edges}
+          }
           // Only quote an observed lower edge. More window height may not
           // help when a panel or a pinned bar sets that edge.
           const gap=Math.ceil(r.bottom-edge)
@@ -134,6 +141,9 @@ export async function track(page,bindings={}) {
   return tracks
 }
 
+export const clipNote=t=>t.clip?
+  t.clip.percent+'% of box in view · clipped '+t.clip.edges.join(' + '):'partial'
+
 export function pixelNote({identical,fromStep}){
   return (identical?'same box pixels as step ':'box pixels differ from step ')+fromStep
 }
@@ -144,6 +154,7 @@ export function describeTracks(result={}) {
     const parts=[name,t.visible?t.full+'/'+t.visible+' full':'no confirmed boxes']
     for(const key of ['partial','covered','outside','hidden','unknown','omitted'])
       if(t[key])parts.push(t[key]+' '+key)
+    if(t.clip)parts.push(clipNote(t))
     if(t.occluded>t.covered)parts.push((t.occluded-t.covered)+' partially covered')
     if(t.controls)parts.push(t.reachable+'/'+t.controls+' pointer reachable')
     if(t.nextPx)parts.push('next extends '+t.nextPx+'px past '+t.nextEdge+' edge')

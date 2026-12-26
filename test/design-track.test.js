@@ -187,3 +187,16 @@ test('ambiguous, clipped, animated and uncertain examples keep their coverage wi
   assert.deepEqual([many.full,cut.partial,moving.full,covered.paintUncertain],[2,1,1,1])
   for(const t of [many,cut,moving,covered])assert.equal(t.pixels,undefined)
 })
+
+test('after a choice, show how much of the result remains in view without scrolling back',async t=>{
+  const page=await fixture(t,`<main style="height:400px;width:240px;margin-left:-60px"></main>
+    <article></article><article></article><section style="height:1200px"></section>`,true)
+  await page.evaluate(()=>scrollTo(0,280))
+  const {proof,group}=await track(page,{proof:'main',group:'main,article'})
+  assert.deepEqual(proof.clip,{edges:['left','top'],percent:22.5})
+  assert.match(describeTracks({proof})[0],/22.5% of box in view · clipped left \+ top/)
+  assert.equal(group.clip,undefined)
+  assert.equal(await page.evaluate(()=>scrollY),280)
+  await page.addStyleTag({content:'main{opacity:.5}'})
+  assert.equal((await track(page,{proof:'main'})).proof.clip,undefined)
+})
