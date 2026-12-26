@@ -475,6 +475,7 @@ test('compare a kept drawing to real actions in sketch order, including skipped 
   assert.equal(visits,0)
   const d=await check(kept.kept,steps)
   assert.equal(d.visits,2)
+  assert.ok(d.rows.every(r=>r.views[0].phone===true))
   assert.deepEqual(d.rows.map(r=>[r.idea,r.scene,r.views[0].step]),[
     ['line','result',undefined],['current','result',3],['line','start',undefined],['current','start',1]])
   const point=path=>sharp(path).extract({left:200,top:400,width:1,height:1}).raw().toBuffer()

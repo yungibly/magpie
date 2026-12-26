@@ -16,7 +16,9 @@ Open the images. Work with original code, copy and artwork. Keep the licences.
 
 Open a photograph, drawing or object from the project without the site around it. What makes the action recognisable? A balancing act needs its supporting hand. A running fox needs a stride. If that part is weak, spend the next pass on the work itself.
 
-With photos, try the pictures and the actual words together. Use one name per picture to make the art selectable by touch or keyboard. Use one title for a poster. A vertical bar starts a new line. Use a fresh folder for each --out.
+Find one relationship the visitor can change. In a festival poster, the title bowed under an aerialist. Choosing a hand balancer turned it into a support. In a postcard, the same sealed letter travelled in a fox's mouth, below a moth's wings or between an owl's claws. Find the equivalent in your brief. Try it at the scale of the entire page.
+
+With photos, try the pictures and the actual words together. Use one name per picture to make the art selectable by touch or keyboard. For a poster give one title, with | inside a word or \n between words for a break. Supply a fresh folder for each --out.
 
     magpie direction print studio@40 --art a.jpg b.jpg --type Ash --type Oak --font face.woff2 --out studies
     magpie direction print studio@40 --art a.jpg --type "Night|fall" --font face.woff2 --out posters
@@ -36,7 +38,7 @@ Fit a title between two edges of a drawing with --shape. Repeat with a second pa
 
 ## Choose before polishing
 
-Draw two or three different compositions in a new file, concepts/rough.html. For each, show the result of a real choice and the opening that leads to it. Invent one the generated studies missed. Try one where the visitor acts inside the picture. Keep the surrounding interface out until it has a job.
+Draw two or three different compositions in a new file, concepts/rough.html. For each, show the result of a real choice and the opening that leads to it. Invent one the generated studies missed. Try one where the visitor acts inside the picture. Keep the surrounding interface out until it has a job. On a phone, can someone see the choices before scrolling past a second introduction?
 
     <main data-idea="fold" data-scene="result">…</main>
     <main data-idea="fold" data-scene="opening">…</main>
@@ -60,7 +62,7 @@ Open the sheet. Look at the phone immediately after the action. Can someone see 
     magpie review concepts/fold.html :5173 --ideas --flow steps.json --mobile
     magpie review :5173 --flow steps.json --mobile --full --crops --track result=.print
 
-Open art and details. Check the original next to every crop. Add {"scroll":".print"} to see below the fold, or --live 800 to inspect a transition in film. Test the actual file with {"download":".save"}. Add --track preview=.print to see the file and preview at equal width in downloads. Repeat the download after {"reload":true} to spot changes.
+Open art and details. Check the original next to every crop. Add {"scroll":".print"} to see below the fold, or --live 800 to capture a transition. Open film if present. Test the actual file with {"download":".save"}. Add --track preview=.print to see the file and preview at equal width in downloads. Download twice with --fields changes,downloads. After {"reload":true} does the image stay the same? After changing the last letter of a long name does that letter change on the print?
 
 ## Make one consequential edit
 

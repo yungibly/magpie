@@ -280,7 +280,8 @@ export async function follow(lib,[file,app],options,connect){
       const step=steps.get(scene)
       rows.push(await across(widths,async width=>({
         kind:'live',label:'current / '+scene,idea:'current',scene,width,height:width<=500?844:900,
-        image:await readFile(join(dir,width+'-'+step+'.png')),view:{step},warnings:[]
+        image:await readFile(join(dir,width+'-'+step+'.png')),
+        view:{step,...(options.mobile&&width<768&&{phone:true})},warnings:[]
       })))
     }
     return {}

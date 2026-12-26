@@ -36,6 +36,18 @@ magpie review :5173 --flow '[{"route":"/"},{"click":"[data-scene=first] label:nt
 
 Supply your own steps and selector. If the product is a saved image, add `{"download":".save"}` to the flow. Check the result someone keeps. Try `--panel 3 --goal "Choose a tree"` to prepare independent critiques. Reviewers supply the judgments. Magpie keeps the assignments private and checks the returned ballots with `magpie decide RUN`.
 
+## Draw the space for a title
+
+For a circus poster we wanted the word to hang from the silks in one scene and support an acrobat in another. Draw the upper and lower edges in SVG coordinates, separated by a slash. Supply your own licensed font.
+
+```sh
+magpie direction --type Somersault --font display.woff2 --svg --out lettering \
+  --shape 'M10 0 Q500 245 990 0 / M10 247 Q500 280 990 247' \
+  --shape 'M10 124 Q500 -122 990 124 / M10 265 Q500 110 990 265'
+```
+
+The two SVGs share path points. Try switching between their paths in the same viewBox. Keep an accessible name and respect reduced motion. Watch a real transition with `magpie review :5173 --flow '[{"click":".next"}]' --mobile --live 800`. If the recorder catches a distinct intermediate frame, open the film it prints.
+
 ## Build from two references
 
 Suppose you like the space around the type on a specimen page and the way a product site crops a photograph on phones. Bring those choices into the same view.
@@ -97,7 +109,18 @@ Write one trusted argument array or request object per line and read one reply p
 
 ## Install
 
-Use Node 20.9 or newer. For public references behind an HTTP or HTTPS environment proxy, use Node 22.21+ or 24.5+. Start in a checkout of this repository.
+Use Node 20.9 or newer. For public references behind an HTTP or HTTPS environment proxy, use Node 22.21+ or 24.5+. To install from the [GitHub release](https://github.com/yungibly/magpie/releases), download the package and checksum into the same folder.
+
+```sh
+sha256sum -c SHA256SUMS
+npm install ./magpie-0.2.0.tgz playwright
+npx playwright install chromium
+npx magpie guide
+```
+
+With a local package install, use `npx magpie` in place of `magpie` in the examples. The skill folder is `node_modules/magpie/skill`.
+
+Or start in a checkout of this repository.
 
 ```sh
 npm install
@@ -106,13 +129,13 @@ npx playwright install chromium
 node bin/magpie.js
 ```
 
-The last line prints the list of commands. magpie brings no browser of its own: the two lines before it fetch Playwright and the Chromium it drives. Run `npm link` if you would rather type `magpie` from any folder.
+The last line prints the main workflow. From a checkout, run `npm link` to make `magpie` available from any folder.
 
-To let Claude Code use it, link the skill, which tells the agent how to work with the tool:
+For Claude Code, link the installed skill. In a checkout substitute `"$PWD/skill"` for `"$PWD/node_modules/magpie/skill"`.
 
 ```sh
 mkdir -p ~/.claude/skills
-ln -s "$PWD/skill" ~/.claude/skills/magpie
+ln -s "$PWD/node_modules/magpie/skill" ~/.claude/skills/magpie
 ```
 
 Any other agent that can run commands can read [skill/SKILL.md](skill/SKILL.md) directly.
@@ -163,7 +186,9 @@ magpie similar booking.html
 
 ## Does it lead to better pages?
 
-In a [four-client comparison](bench/design/CRAFT.md), the revised workflow won **11 of 12 restraint votes** against browser tools and 11 of 12 against earlier Magpie. It split overall preference 6–6 against browser tools and lost 2–10 to earlier Magpie. It missed the craft goal. All twelve complete sites passed their functional checks. In one gift shop, the cleaner page left the visitor's greeting out of the gift preview.
+In the [latest study](bench/design/STUDIO.md), we followed four commissions from their first sketches to the results people keep. A circus programme by GPT-6 Luna and a butterfly guide by GPT-6.1 Terra won every comparison against both controls on craft, restraint and overall preference after additional development. A separate reviewer panel preferred a promising sketch for development even though a different drawing looked more finished. Initial builds were mixed. The study includes the losses, the extra critique and a script to recalculate the results.
+
+In an earlier [four-client comparison](bench/design/CRAFT.md), the revised workflow won **11 of 12 restraint votes** against browser tools and 11 of 12 against earlier Magpie. It split overall preference 6–6 against browser tools and lost 2–10 to earlier Magpie. It missed the craft goal. All twelve complete sites passed their functional checks. In one gift shop, the cleaner page left the visitor's greeting out of the gift preview.
 
 We changed the guide, added ways to inspect work at the point of choice and ran follow-ups. The comparisons used one build per condition, extra design instructions and reviewers from the same model family. They tell us where to look when reviewing a design. See the [previous study](bench/design/SITES.md), [paired timings](docs/PERF-ART.md) and [reference capture tests](bench/design/README.md).
 
