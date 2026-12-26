@@ -29,12 +29,15 @@ export function planProof(args,options,sizes) {
   }
   if (((edit||cut.length)&&args.length!==1) || (styles.length&&!args.length))
     throw Error('For cuts and automatic edits choose one local target. Use --try with at least one draft.')
+  const ideaLimit=options.ideas?Math.min(6,8-ref.length,Math.floor(16/sizes.length)-ref.length):0
+  if(options.ideas&&(args.length!==1||variants.length||scope||ideaLimit<2))
+    throw Error('Use --ideas with one sketch and room for at least two ideas.')
   const rows=args.length+variants.length+ref.length
   if(rows>8||sizes.length*rows>16)throw Error('Choose up to eight rows and sixteen frames.')
   const drafts=args.map((a,i)=>({kind:'draft',target:localURL(a),label:args.length===1?'original':'draft '+(i+1)}))
   const names=[...drafts,...variants].map(v=>v.label)
   if(new Set(names).size!==names.length)throw Error('Use different names for alternatives.')
-  return {ref,variants,drafts,theme,waitMs,scope,mobile:options.mobile}
+  return {ref,variants,drafts,theme,waitMs,scope,mobile:options.mobile,ideaLimit}
 }
 
 // Let new fonts, responsive images and lazy media settle after reflow. A
@@ -73,7 +76,7 @@ async function capture(browser,draft,width,plan,options) {
       const req=route.request()
       return req.isNavigationRequest() && new URL(req.url()).origin!==origin ? route.abort() : route.continue()
     })
-    if (variants.length) await page.clock.install()
+    if (variants.length||plan.ideaLimit) await page.clock.install()
     const nav={waitUntil:'domcontentloaded',timeout:15000}
     const response=local ? await openFile(page,target.href,nav) : await page.goto(target.href,nav)
     if (!response?.ok() || new URL(page.url()).origin!==origin) throw Error('Cannot open local target'+(response?' (HTTP '+response.status()+')':'')+'.')
@@ -92,14 +95,29 @@ export async function startProof(page,{scope,variants},keepPosition=false) {
 }
 
 export async function captureProof(page,width,plan,options,draft,errors,frozen) {
-  const {variants}=plan, height=width<=500?844:900
+  const {variants,ideaLimit}=plan, height=width<=500?844:900
   const origin=draft.target.protocol==='file:'?fixtureOrigin:draft.target.origin
+  // All candidates in this mode are independent compositions. Comparing
+  // DOM identities across them would misreport every control as lost.
+  let items=[draft,...variants]
+  if(ideaLimit){
+    await pauseClock(page)
+    const names=await page.evaluate(()=>{
+      const nodes=[...document.body.querySelectorAll('[data-idea]')]
+      if(nodes.some(n=>n.parentElement.closest('[data-idea]')))
+        throw Error('Do not nest data-idea elements.')
+      return [...new Set(nodes.map(n=>n.dataset.idea))]
+    })
+    if(names.length<2||names.length>ideaLimit||names.some(n=>!safeId(n)))
+      throw Error('Mark 2 to '+ideaLimit+' ideas with short data-idea names using letters, numbers, _ or -.')
+    items=names.map(label=>({kind:'draft',label}))
+  }
   const probe=frozen?.probe||await startProof(page,plan)
   const cdp=await page.context().newCDPSession(page)
   const frames=[]
-  for (const item of [draft,...variants]) {
-    const first=item===draft
-    const effect=first?{}:await probe.evaluate((p,v)=>p.prepare(v),item)
+  for (const item of items) {
+    const first=item.kind==='draft'||item===draft
+    const effect=item===draft?{}:await probe.evaluate((p,v)=>p.prepare(v),item)
     if(item.kind==='edit'&&!effect.hidden&&!effect.simplified) {
       // Keep this column aligned if the edit has targets at another width.
       const [base]=frames, {echoes,...view}=base.view
@@ -108,10 +126,11 @@ export async function captureProof(page,width,plan,options,draft,errors,frozen) 
     }
     const settled=await ready(page)
     if (new URL(page.url()).origin!==origin) throw Error('The target left the local site.')
-    const {boxes,visibleWidth,...view}=await probe.evaluate((p,b)=>p.read(b),first)
+    const {boxes,visibleWidth,...view}=options.quick?{}:await probe.evaluate((p,b)=>p.read(b),first)
     const reuse=first&&frozen
     const image=reuse?frozen.image:Buffer.from((await cdp.send('Page.captureScreenshot',options.png?
       {format:'png',optimizeForSpeed:true}:{format:'jpeg',quality:94,optimizeForSpeed:true})).data,'base64')
+    if(options.quick){frames.push({label:item.label,width,height,image});continue}
     const warnings=[...errors]
     if (!settled) warnings.push('Media or fonts still loading')
     if (plan.mobile && width<768) {
@@ -171,6 +190,7 @@ export async function traceSheet(rows,dir) {
 export async function proof(lib,args,options,connect) {
   const sizes=await commonWidths(lib,options)
   const plan=planProof(args,options,sizes), {ref,drafts}=plan
+  options={...options,quick:!!(options.ideas&&options.fields==='board'&&!options.trace)}
   const rows=[]
   for(const name of ref) rows.push(await across(sizes,w=>reference(lib,name,w)))
   if(drafts.length) {
@@ -182,6 +202,8 @@ export async function proof(lib,args,options,connect) {
       capture(browser,draft,width,draft===drafts.at(-1)?plan:control,options),3)
     for(let i=0;i<groups.length;i+=sizes.length){
       const batch=groups.slice(i,i+sizes.length)
+      if(plan.ideaLimit&&batch.some(a=>a.length!==batch[0].length||a.some((v,j)=>v.label!==batch[0][j].label)))
+        throw Error('Use the same ideas in the same order at each width.')
       for(const j of batch[0].keys())rows.push(batch.map(a=>a[j]))
     }
   }
@@ -199,6 +221,7 @@ export async function finishProof(lib,rows,options,visits) {
   }
   if(options.trace)Object.assign(result,await traceSheet(rows,dir))
   await save(board,await contact(rows.map(views=>({id:views[0].label,take:[],views})),true))
+  if(options.quick)return result
   const images=new Map()
   for (const [index,row] of rows.entries()) {
     const views=await across(row,async v=>{
@@ -218,6 +241,7 @@ export async function finishProof(lib,rows,options,visits) {
 }
 
 export function describe(r) {
+  if(!r.rows.length)return r.board
   const lines=[r.id+'   '+r.board]
   if(r.map)lines.push(r.map,r.key)
   if(r.note)lines.push(r.note)

@@ -135,6 +135,29 @@ Read `--json` for breaks, fallback glyphs, ink bounds and the CSS for each fit. 
 
 ## Compare sketches and test removals
 
+You can use a single HTML file while the composition is still open. Share the words, assets and styles that should stay fixed. Change where the idea comes from.
+
+```html
+<meta name="viewport" content="width=device-width">
+<style>
+  html[data-idea=print] img { width: 90vw }
+  html[data-idea=letters] h1 { font-size: 15vw }
+</style>
+<header>Night school</header>
+<main data-idea="print"><img src="etching.jpg" alt="An oak at dusk"></main>
+<main data-idea="letters"><h1>Make a mark</h1></main>
+<a href="/sessions">See workshops</a>
+```
+
+```sh
+magpie review rough.html --ideas --mobile --fields board
+magpie review rough.html --ideas --mobile --ref print --trace
+```
+
+Inside the body, mark elements with two to six short `data-idea` names. Several elements may belong to one idea. Keep groups separate without nesting. Each render sets the name on `html` and hides other groups. Use the same names in the same order at every width. A single visit per width keeps shared assets and state together. For independent scripts, use separate sketches. Up to eight rows including references and sixteen frames fit on one sheet.
+
+With `--ideas --fields board` alone, the quick pass skips DOM measurements and writes only the sheet. Omit `--fields` to keep individual images and reports. Ideas can have different controls without triggering warnings about a lost button between designs.
+
 To give a promising idea a fair test, try `magpie review first.html second.html --try repair.css --mobile --trace`. You get the two originals and a third row with the CSS applied to the **last** sketch. Repeat `--try` for independent treatments of that sketch. The comparison uses one tab per original per width. Each repair gets a contrast comparison with both the first draft and its own original. Keep `--edit` and `--cut` to one local target.
 
 Use `--mobile` for the same phone scaling and touch emulation as a blind panel below 768 px. For a single running app, request `--sheet --mobile` to stay in the sketch view. A single app with `--mobile` alone starts a journey. Check the pictures if the visible width differs from the device width. Even transparent corners on a rotated image can make Chromium shrink the whole layout. In scaled views the trace keeps the picture and omits measurements that would put type and images in the wrong place.
