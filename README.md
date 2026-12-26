@@ -94,6 +94,21 @@ const positions = follow(line,9)
 
 Fill the resulting paths with SVG or `ctx.fill(new Path2D(gesture))`. The third coordinate is pressure, defaulting to 1. You can pass a function of t from 0 to 1 in place of a list of points. `follow` returns evenly spaced positions with `x,y,p,angle,t` including the endpoints. Angles are radians. `dry` splits the nib into bristles. Start with smooth marks. For a detailed shape, calculate the paths once and reuse them. The generated file includes more examples.
 
+## Give the drawing a physical form
+
+The same `direction --live` folder has a second optional module. To get just the mesh, add `--fields surface` with a new `--out` folder. Call it on its own canvas and supply a decoded same-origin image, ImageBitmap or canvas. Keep a flat original for print.
+
+```js
+import {surface} from './drawing/surface.js'
+const view = surface(canvas, artwork)
+const {width:w, height:h} = canvas
+view.draw((u,v) => [w*u, h*v, w*.05*Math.cos(u*6)])
+```
+
+Map the unit square into canvas pixels. Positive z comes towards you. The default camera is orthographic. A second argument to `draw` can set `{distance:3*w, light:[-.6,-.4,.7], strength:.5}`. Keep objects between the near and far planes. Set `{columns:32,rows:20}` in the third argument to `surface` to change mesh resolution. A flat mesh preserves the original colours. A curved mesh uses its surface normals for the lighting.
+
+Call `view.paint(artwork)` after changing the texture, then draw again. After resizing the canvas, update the dimensions and draw. This uses WebGL 2. Where it is unavailable, `view.live` is false and draw paints the flat image across the canvas. Check that fallback at its actual aspect ratio. Keep real text, controls and an accessible description in the page. Redraw only when necessary, respect reduced motion and call `view.dispose()` at teardown.
+
 ## Draw the space for a title
 
 For a circus poster we wanted the word to hang from the silks in one scene and support an acrobat in another. Draw the upper and lower edges in SVG coordinates, separated by a slash. Supply your own licensed font.
