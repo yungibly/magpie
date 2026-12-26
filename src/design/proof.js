@@ -35,7 +35,9 @@ export function planProof(args,options,sizes) {
     throw Error('For cuts and automatic edits choose one local target. Use --try with at least one draft.')
   const reserved=ref.length+(compare?1+variants.length:0)
   const ideaRows=Math.min(12,Math.floor((options.trace?16:24)/sizes.length))-reserved
-  const ideaLimit=options.ideas?Math.min(options.panel?3:6,ideaRows):0
+  // Only scenes share a row. Individual ideas and ungrouped edits
+  // must still leave room on an ordinary eight-row sheet.
+  const ideaLimit=options.ideas?Math.min(options.panel?3:6,8-reserved,ideaRows):0
   if(options.ideas&&((!compare&&args.length!==1)||compare&&args[0]===args[1]||
     !compare&&variants.length||scope||ideaLimit<2))
     throw Error('Use --ideas with one sketch, optionally followed by the current page. Leave room for two ideas.')
@@ -165,7 +167,7 @@ export async function captureProof(page,width,plan,options,draft,errors,frozen) 
     const reuse=first&&frozen
     const image=reuse?frozen.image:Buffer.from((await cdp.send('Page.captureScreenshot',options.png?
       {format:'png',optimizeForSpeed:true}:{format:'jpeg',quality:94,optimizeForSpeed:true})).data,'base64')
-    if(options.quick){frames.push({label:item.label,width,height,image,warnings:[...errors]});continue}
+    if(options.quick){frames.push({label:item.label,scene:item.scene,width,height,image,warnings:[...errors]});continue}
     const warnings=[...errors,...(view.typeWarnings||[])]
     delete view.typeWarnings
     if (!settled) warnings.push('Media or fonts still loading')
