@@ -42,7 +42,7 @@ function route(cmd,{args,flags:f}) {
     const shared='theme wait ref '
     if (any('route track flow live mobile crops') || (f.full && args.length===1 && (f.ref||f.trace))) {
       if(args.length!==1)throw Error('Use one local origin for a journey.')
-      return mode('tour',shared+'route track flow live mobile crops goal css trace full')
+      return mode('tour',shared+'route track flow live mobile crops goal css trace full cut try edit')
     }
     if (f.edit||f.try||f.cut||f.sheet||f.trace||f.png||args.length>1 || (f.ref?.length||0)+args.length>1)
       return mode('proof',shared+'scope edit try cut sheet trace png')
@@ -94,9 +94,11 @@ export async function execute(name,ctx) {
   }
   if(cmd==='reference'||cmd==='direction'||cmd==='tour') {
     const mod=await import('./direction.js')
-    const context=cmd==='tour'&&f.css!==undefined?{...ctx,flags:{...f,css:await input(f.css)}}:ctx
+    const context=cmd==='tour'?{...ctx,flags:{...f,
+      ...(f.css!==undefined&&{css:await input(f.css)}),...(f.try&&{styles:await styles(f.try)})}}:ctx
     const result=await mod[cmd](lib,context,connect)
-    return print(result,mod.describe(result))
+    const extra=result.edits?'\nFinal state\n'+(await import('./proof.js')).describe(result.edits):''
+    return print(result,mod.describe(result)+extra)
   }
   if(cmd==='review'&&f.ref&&f.wait!==undefined)throw Error('Use --wait while capturing a reference. A saved frame cannot change.')
   if(!arg&&!f.ref) throw Error('Choose a target. See magpie '+cmd+' --help.')

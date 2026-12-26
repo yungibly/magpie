@@ -29,7 +29,8 @@ function inspectImages(sourceRect,draw) {
       return el.localName+(cls?'.'+cls:'')
     }
     const selector=(img.parentElement?hint(img.parentElement)+' > ':'')+hint(img)
-    crops.push({selector,fit,position,visible,source:[naturalWidth,naturalHeight],
+    const objectRect=visible&&placement(img,width,height,fit)
+    crops.push({selector,fit,position,visible,objectRect,source:[naturalWidth,naturalHeight],
       box:[width,height].map(Math.round),rect:[b.x,b.y,b.width,b.height].map(Math.round)})
   }
   if(!draw||!items.length)return {crops}
@@ -39,6 +40,23 @@ function inspectImages(sourceRect,draw) {
     if(diagram)return {crops,diagram}
   }catch{}
   return {crops}
+
+  // The object can be smaller than its box even with 100% of the source
+  // visible. Keep its signed offset and size in pre-transform CSS pixels.
+  function placement(img,width,height,fit){
+    const {naturalWidth:w,naturalHeight:h}=img
+    const contain=Math.min(width/w,height/h)
+    const scale={cover:Math.max(width/w,height/h),contain,'scale-down':Math.min(1,contain),none:1}[fit]
+    const dw=fit==='fill'?width:w*scale,dh=fit==='fill'?height:h*scale
+    const offset=(value,space)=>{
+      const [length,percent]=value.toSum('px','percent').values
+      return length.value+percent.value*space/100
+    }
+    try{
+      const {x,y}=img.computedStyleMap().get('object-position')
+      return [offset(x,width-dw),offset(y,height-dh),dw,dh].map(n=>Math.round(n*10)/10)
+    }catch{return null} // Fall back to the source crop without CSS Typed OM.
+  }
 
   function preview(){
     const sheet=document.createElement('canvas')
@@ -50,7 +68,7 @@ function inspectImages(sourceRect,draw) {
     c.font='15px monospace'
     c.imageSmoothingQuality='high'
     for(const [i,{img}] of items.entries()){
-      const {selector,source:[w,h],visible}=crops[i]
+      const {selector,source:[w,h],visible,objectRect,box,fit,position}=crops[i]
       const y=i*284
       c.fillStyle='white'
       c.fillText((i+1)+'   '+selector,18,y+24,390)
@@ -70,7 +88,7 @@ function inspectImages(sourceRect,draw) {
         continue
       }
       const factor=Math.min(400/w,228/h)
-      const x=218-w*factor/2,top=y+152-h*factor/2
+      const x=218-w*factor/2,top=y+147-h*factor/2
       c.drawImage(img,x,top,w*factor,h*factor)
       const [sx,sy,sw,sh]=visible.map((n,j)=>n*(j%2?h:w)/100)
       const dest=[x+sx*factor,top+sy*factor,sw*factor,sh*factor]
@@ -82,17 +100,27 @@ function inspectImages(sourceRect,draw) {
       c.strokeStyle='#ffdc5d'
       c.lineWidth=2
       c.strokeRect(...dest)
-      const zoom=Math.min(400/sw,228/sh)
+      // Show the actual space left around a contained image and the shape
+      // of a fill, both of which disappear when zooming the source crop.
+      const [bw,bh]=objectRect?box:[sw,sh]
+      if(!bw||!bh)continue
+      const [ox,oy,ow,oh]=objectRect||[-sx,-sy,w,h]
+      const zoom=Math.min(400/bw,228/bh)
       // naturalWidth is density-corrected. Source coordinates in the
       // nine-argument drawImage may instead address the original pixels.
       // Clip the destination, scaling the whole decoded image as above.
-      const left=638-sw*zoom/2,t=y+152-sh*zoom/2
+      const left=638-bw*zoom/2,t=y+147-bh*zoom/2
       c.save()
       c.beginPath()
-      c.rect(left,t,sw*zoom,sh*zoom)
+      c.rect(left,t,bw*zoom,bh*zoom)
+      c.fillStyle='#606670'
+      c.fill()
       c.clip()
-      c.drawImage(img,left-sx*zoom,t-sy*zoom,w*zoom,h*zoom)
+      c.drawImage(img,left+ox*zoom,t+oy*zoom,ow*zoom,oh*zoom)
       c.restore()
+      c.fillStyle='white'
+      c.fillText(w+'×'+h+' source · '+fit+' '+position,18,y+278,400)
+      if(objectRect)c.fillText(Math.round(ow)+'×'+Math.round(oh)+' image in '+box.join('×')+' CSS px',438,y+278,400)
     }
     return sheet.toDataURL('image/webp',.93).split(',')[1]
   }
