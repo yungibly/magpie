@@ -359,6 +359,8 @@ test('a storyboard fits three directions, two decisions and an opening on deskto
   assert.equal(result.rows.length,9)
   const {width,height}=await sharp(result.board).metadata()
   assert.ok(width>1500&&width<=1600&&height<950)
+  const quick=await run('--fields','board')
+  assert.deepEqual(await readFile(quick.board),await readFile(result.board))
   for(const [index,r] of result.rows.entries()){
     const i=index%3,j=Math.floor(index/3)
     assert.equal(r.idea,concepts[i])
