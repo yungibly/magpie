@@ -57,6 +57,8 @@ Does the build still have the strongest part of the drawing? If the interface to
 
 For a local image export, add {"download":".save"} to the flow. Open downloads to compare the page and the file.
 
+Look at the phone after an action. Is the part that just changed still in view? Check details before scrolling back.
+
 Open art. For each picture, is the detail that makes it meaningful still visible on the phone?
 
 Put the opening beside the populated result. Change one detail and look again. Where did the work lose something worth keeping? Fix that first. Show what a warning costs the visitor before acting on it.

@@ -2,7 +2,7 @@ import {join} from 'node:path'
 import sharp from 'sharp'
 import {sheet} from '../core/image.js'
 import {save} from './frames.js'
-import {describeTracks,matchingArea,pixelNote} from './track.js'
+import {describeTracks,matchingArea,pixelNote,clipNote} from './track.js'
 
 // A small caption can disappear on a board of entire pages. Keep the first
 // complete example of each group with its immediate neighbours, in pixels
@@ -59,7 +59,7 @@ async function prepare(visits,kept){
         .raw().toBuffer({resolveWithObject:true})
       const scale=Math.min(1,cell/region.width,tall/region.height)
       const caption=[name,step+' / '+width+'px',box[2]+'×'+box[3],
-        t.firstFull?'':'partial',scale<1?Math.floor(100*scale)+'%':'',
+        t.firstFull?'':clipNote(t),scale<1?'shown at '+Math.floor(100*scale)+'%':'',
         t.pixels&&pixelNote(t.pixels)].filter(Boolean).join('  ·  ')
       item.cell={buf,thumb,label:caption}
     }
