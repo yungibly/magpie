@@ -2,7 +2,8 @@ import {randomInt,createHash} from 'node:crypto'
 import {join} from 'node:path'
 import {lstat,readFile} from 'node:fs/promises'
 import {safeId} from './library.js'
-import {save,persist,folder,newRun,validate,board,captureWidth,across,readRecord,drift} from './frames.js'
+import {save,persist,folder,newRun,validate,board,captureWidth,across,readRecord} from './frames.js'
+import {drift} from './paint-delta.js'
 import {reveal} from './model/ballot.js'
 
 const digest=data=>createHash('sha256').update(data).digest('hex')
@@ -46,7 +47,7 @@ export async function compare(lib,options,{browser}) {
       // Detect baseline drift despite a paused clock, e.g. asynchronous
       // paints. Never silently attribute those differences to the CSS.
       const replay=await read('')
-      const delta=await drift(browser,frames[0].image,replay.image)
+      const delta=await drift(frames[0].image,replay.image)
       checks[0].replay=delta
       if(delta.max>2) for(const c of checks)c.warnings.push(delta.pixels+' baseline pixels changed on replay. Attribution is uncertain.')
     }
