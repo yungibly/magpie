@@ -76,7 +76,14 @@ test('three anonymous sites rotate positions, retain full images and reveal ties
   assert.deepEqual(outcome.pairwise[1].craft,{first:3,second:0,ties:0})
   assert.deepEqual(outcome.pairwise[2].overall,{first:0,second:0,ties:3})
   assert.deepEqual(outcome.results[0].evidence[key[0].order[1]],'Still life')
+  assert.deepEqual(outcome.conflicts,[])
+  const split=await vote(r.id,replies.map((v,i)=>{
+    const [a,b,c]=dirs.map((_,j)=>'ABC'[key[i].order.indexOf(j)])
+    return {...v,restraint:i===2?[[a,b],[c]]:[[b],[a],[c]],overall:i===0?[[a,b],[c]]:v.overall}
+  }))
+  assert.deepEqual(split.conflicts,[{axis:'restraint',preferred:1,overall:0,reviewers:[2]}])
   const excluded=await vote(r.id,[ballot,ballot,{...ballot,check:'right'}])
+  assert.deepEqual(excluded.conflicts,[])
   assert.equal(excluded.ties,2)
   assert.equal(excluded.excluded,1)
   assert.equal(excluded.preferred,null)

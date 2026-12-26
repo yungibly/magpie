@@ -69,9 +69,9 @@ Put the opening beside the populated result. Change one detail and look again. W
 
     magpie review :5173 --flow steps.json --mobile --cut .promo --try closer.css --fields board,edits.board
 
-Each test starts from the same final state. If a cut looks cleaner, time how long it takes to find the answer. Keep the original unless the change earns its place.
+Each test starts from the same final state. If a cut looks cleaner, can someone still find the answer at a glance? Keep the original unless the change earns its place.
 
-Where independent reviewers are available, use them while a change is still possible. Use --ideas for sketches or send the actual journey. Send each reviewer only their own folder and ask for ballot.json. Read the dissent.
+Where independent reviewers are available, use them while a change is still possible. Use --ideas for sketches or send the actual journey. Send each reviewer only their own folder and ask for ballot.json. Read the dissent. When a cleaner or more striking edit loses overall, check conflicts and look at the named reviewers’ evidence.
 
     magpie review studies/rough.html --ideas --mobile --panel 3 --goal "Choose a print"
     magpie match TOUR --panel 3 --goal "Choose and download a print"
