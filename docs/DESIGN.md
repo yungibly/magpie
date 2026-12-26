@@ -106,6 +106,21 @@ For a virtual scene or nested scroll panel, use `--wheel` with `--scroll` to sen
 
 To aim inside a panel, try `magpie sequence :5173 --scroll 600 --wheel --selector .results`. The first match needs an exposed area inside the viewport. Without a scroll distance, the selector triggers a hover.
 
+## Work with your own photographs
+
+Try one or two images from the project. Put a treatment beside the original before building around it.
+
+```sh
+magpie direction --art photos/dancer.jpg photos/stage.png --ink '#ea3016' --fields board
+magpie direction --art photos/dancer.jpg --ink '#ea3016' --out public/plates
+```
+
+Open the board. The first column shows the source. Next are a possible cut, continuous ink and a halftone. Try the ink on coloured paper, or layer the photograph through a headline. Keep the original if it has the better silhouette or expression.
+
+This runs offline. Use one to eight still JPEG, PNG or WebP images you have permission to use, up to 24 MiB and 36 megapixels each. The board alone skips file generation. A regular run saves WebP files in the review folder. With `--out`, assets go directly into a **new** directory under an existing parent. JSON gives the file paths and crop [left, top, width, height] after orientation and resizing to a maximum edge of 1800 pixels.
+
+A mostly uniform border suggests a colour to remove. Only matching pixels connected to the edge can be lifted. Existing transparency takes precedence. Use `--ground '#eee'` for a known background or `--ground keep` to keep the entire frame. Ink reverses on a dark removed ground. A cut is omitted if no ground or transparency was found, and solid ink needs no screen. Inspect hair, shadows and similarly coloured clothes at full size. The tool cannot tell a subject from a backdrop.
+
 ## Set your own type
 
 ```sh
