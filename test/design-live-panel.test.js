@@ -122,8 +122,26 @@ test('wide phone sketches retain the visible right edge and disclose full-page s
   for(const [i,path] of files.entries())await writeFile(path,`<!doctype html>
     <meta name="viewport" content="width=device-width">
     <style>body{margin:0;width:410px;height:${i?1700:600}px;background:white}
-    div{margin-left:391px;width:19px;height:300px;background:#000}</style><div></div>`)
+    div{margin-left:391px;width:19px;height:300px;background:#000}</style><div></div><h1>Exhibition</h1>`)
   const args=['review',...files,'--panel','1','--mobile','--widths','390','--goal','Compare']
+  const css=join(store.home,'fit.css')
+  await writeFile(css,'body{width:100%;overflow-x:clip}div{display:none}')
+  const review=await invoke(['review',...files,'--try',css,'--mobile','--widths','390,768','--trace','--png'],store)
+  assert.equal(review.visits,4)
+  const [first,before,after]=review.rows.map(r=>r.views[0])
+  assert.equal(before.phone,true)
+  assert.deepEqual(review.rows.map(r=>r.views[0].visibleWidth),[410,410,390])
+  assert.deepEqual(review.rows.map(r=>r.views[0].overflow),[20,20,0])
+  assert.ok(review.rows.every(row=>!row.views[1].phone))
+  assert.match(before.warnings.join(' '),/410px visible on a 390px device/)
+  assert.doesNotMatch(after.warnings.join(' '),/visible|overflow/)
+  assert.equal(before.chars,10)
+  assert.equal(review.trace[1][0].line,null)
+  assert.ok(review.trace[2][0].line)
+  const pixels=path=>sharp(path).removeAlpha().raw().toBuffer()
+  const original=await pixels(first.image)
+  assert.ok(original.equals(await pixels(before.image)))
+  assert.ok(!original.equals(await pixels(after.image)))
   for(const mode of [[],['--full']]){
     const result=await invoke([...args,...mode],store)
     assert.match(result.warnings.join(' '),/20px of horizontal/)
@@ -131,6 +149,7 @@ test('wide phone sketches retain the visible right edge and disclose full-page s
     const heights=[]
     for(const letter of ['A','B']){
       const image=sharp(join(result.packets[0],letter,'390-1.png'))
+      if(!mode.length)assert.ok(original.equals(await pixels(join(result.packets[0],letter,'390-1.png'))))
       const {width,height}=await image.metadata()
       assert.equal(width,390)
       heights.push(height)
@@ -139,6 +158,18 @@ test('wide phone sketches retain the visible right edge and disclose full-page s
     }
     assert.deepEqual(heights.sort((a,b)=>a-b),mode.length?[844,1617]:[844,844])
   }
+})
+
+test('a single sketch can show touch-only controls without a server',async t=>{
+  const {store,cli,close}=await workbench()
+  t.after(close)
+  const file=join(store.home,'post.html')
+  await writeFile(file,`<!doctype html><meta name="viewport" content="width=device-width">
+    <style>@media (pointer:fine){button{display:none}}</style><button>Pick</button>`)
+  const {data}=await cli('review',file,'--mobile','--widths','390,768')
+  assert.deepEqual(data.rows[0].views.map(v=>v.controls),[1,0])
+  const normal=await cli('review',file,'--no-mobile','--sheet','--widths','390')
+  assert.equal(normal.data.rows[0].views[0].controls,0)
 })
 
 test('blind sketch panels separate what to keep from what works today',async t=>{

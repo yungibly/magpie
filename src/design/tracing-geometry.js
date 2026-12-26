@@ -2,7 +2,9 @@ const {min, max, abs, floor, ceil, round} = Math
 const distance = (data, i, ink) =>
   max(abs(data[i]-ink[0]), abs(data[i+1]-ink[1]), abs(data[i+2]-ink[2]))
 
-export function bounds({width, height, boxes}, {width:W, height:H}) {
+export function bounds({width, height, boxes, view}, {width:W, height:H}) {
+  // Keep DOM counts but omit overlays when Chromium scales the phone layout.
+  if(view?.visibleWidth && view.visibleWidth!==width)return []
   return boxes.map(({x,y,w,h,role,style})=>({
     l:max(0,round(x*W/width)), r:min(W,round((x+w)*W/width)),
     t:max(0,round(y*H/height)), b:min(H,round((y+h)*H/height)),

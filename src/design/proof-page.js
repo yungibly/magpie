@@ -154,7 +154,8 @@ export function makeProof(extract, scope, keepPosition=false) {
       destinations:sharedLinks(items),
       lost:lost.length, ...(lost.length && {missing:hints(lost)}),
       overflow:Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth),
-      broken, viewport:innerWidth, ...(first && {echoes:inventory.echoes}),
+      broken, viewport:innerWidth, visibleWidth:Math.round(window.visualViewport?.width||innerWidth),
+      ...(first && {echoes:inventory.echoes}),
       limited:sample.warnings.some(s=>/limit|kept /i.test(s))}
   }
   align()

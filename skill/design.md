@@ -22,13 +22,13 @@ For a specific question, measure two points in the original frame or try your ow
 
 Make two quick runnable sketches with real words and imagery. Change what dominates, where reading starts or how a person makes a choice. Name the obvious solution. In one sketch, drop its central assumption. Look for a gesture in a photograph, a silhouette or a rhythm in the names that could organise the page. Carry it into a small sketch of the actual decision. Compose for the phone in its own right.
 
-    magpie review a.html b.html --ref print --ref studio@40 --trace
+    magpie review a.html b.html --ref print --ref studio@40 --mobile --trace
 
 Look at the pictures before the numbers. What hits first? What will you remember tomorrow? What would you do next? Cover the logo. Which idea belongs to this client? Which execution works today? The trace shows the shapes and their shifts. There is no overlap target.
 
 Name the relationship to protect. An overlap can give a flat picture depth. Leave it alone if the subject reads and the task works. Before fixing a warning, show what it costs the visitor. Check what actually paints beyond a box. If a strong idea has a real problem, try the smallest change that preserves it before dropping it.
 
-    magpie review a.html b.html --try repair.css --trace
+    magpie review a.html b.html --try repair.css --mobile --trace
 
 The last sketch gets the CSS. Compare both originals and the trial at both sizes. Keep the original unless the change earns its place.
 
@@ -53,7 +53,7 @@ Each experiment starts from the same final state. Apply changes you keep to sour
 
 ## Get an independent read when it matters
 
-    magpie review a.html b.html --panel 3 --goal "Choose a print"
+    magpie review a.html b.html --mobile --panel 3 --goal "Choose a print"
     magpie review :5173 :5174 --flow steps.json --mobile --full --panel 3 --goal "Complete the order"
     magpie decide RUN
 

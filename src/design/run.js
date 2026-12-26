@@ -1,4 +1,5 @@
 import {readFile, writeFile, stat} from 'node:fs/promises'
+import {existsSync} from 'node:fs'
 import {resolve, basename} from 'node:path'
 import {workspace,parseWidths} from './library.js'
 import {clean} from './command.js'
@@ -50,12 +51,17 @@ function route(cmd,{args,flags:f}) {
   if(cmd==='review') {
     const shared='theme wait ref '
     if(f.panel!==undefined)return mode('panel',shared+'panel goal route flow mobile full')
-    if (any('route track flow live mobile crops') || (f.full && args.length===1 && any('ref trace edit cut try'))) {
+    // A single running app with --mobile is still a journey. Local files,
+    // competing drafts and explicit sheets can request the same emulation.
+    const mobileSheet=f.mobile && args.length>0 && (args.length>1 || any('sheet png scope') ||
+      /^file:/i.test(args[0]) || existsSync(args[0]))
+    if (any('route track flow live crops') || (f.mobile&&!mobileSheet) ||
+        (f.full && args.length===1 && any('ref trace edit cut try'))) {
       if(args.length!==1)throw Error('Use one local origin for a journey.')
       return mode('tour',shared+'route track flow live mobile crops goal css trace full cut try edit')
     }
-    if (f.edit||f.try||f.cut||f.sheet||f.trace||f.png||args.length>1 || (f.ref?.length||0)+args.length>1)
-      return mode('proof',shared+'scope edit try cut sheet trace png')
+    if (mobileSheet||f.edit||f.try||f.cut||f.sheet||f.trace||f.png||args.length>1 || (f.ref?.length||0)+args.length>1)
+      return mode('proof',shared+'scope edit try cut sheet trace png mobile')
   }
   return cmd
 }

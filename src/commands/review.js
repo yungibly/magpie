@@ -2,10 +2,11 @@ import {design} from '../design/command.js'
 
 export default design('review', 'Review sketches beside references, test edits or follow a whole journey.', `magpie review FILE|:PORT/path [SKETCH ...] [--ref NAME ...] [--widths 1440,390]
   [--sheet] [--edit] [--cut CSS ...] [--try [NAME=]file.css ...] [--trace] [--png]
-  [--scope CSS] [--wait MS] [--theme light|dark]
+  [--scope CSS] [--wait MS] [--theme light|dark] [--mobile]
 Open the sheet of drafts and references (NAME or NAME@35). --trace shows each layout
 and reports shifts in contrast between drafts. Use --fields board,map,shifts.
 With several sketches --try tests CSS on the last one. All originals stay on the board.
+--mobile emulates phone scaling and touch below 768px. For one running app add --sheet.
 For --cut or --edit use one sketch. --edit quiets frames and introductory labels.
 Each --cut hides matching elements and lets the layout close up. Each --try applies one style.
 Alternatives share a tab per width. Inspect what they cost. --png saves lossless frames.
