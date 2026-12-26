@@ -1,0 +1,1213 @@
+{
+  "experiment": "For a repair, go straight to the journey below.\n\n**Redesigning an existing build?** Before editing, leave the site running as one option. Make one competing sketch from a blank page. Open the thing the visitor gets on its own. What could they do inside it? Let that idea change the whole layout. Try an opening and two different results of the same choice. Use the real material. Set aside the old header, labels, panels and page structure for this drawing.\n\n    magpie review concepts/rough.html :5173 --ideas --flow steps.json --mobile --fields board\n\nUse one data-idea and three data-scene names as below. Match those names with the labels in the flow. Open the board. Pick the direction with more potential. After building, check that the relationship you chose still works on the phone and in the actual result.",
+  "panels": {
+    "sites": {
+      "inputs": [
+        "prior",
+        "luna",
+        "terra"
+      ],
+      "goal": "Half Drop is a small print studio that makes patterned endpapers, the sheets you see just inside a book's covers. We want book lovers to play printmaker and take home their own edition.\n\nIntroduce Half Drop at / and lead visitors to the plate collection at /plates. Show three original designs there at a scale where people can see how the shapes repeat. Ripple uses flowing arcs, Kite uses angular folds and Pip uses seed shapes. Draw all the artwork yourself. We supply fonts only.\n\nChoosing a plate opens /press with a live proof of the full sheet. Let visitors change the ink between Indigo, Vermilion and Fern, and set how many repeats fit across the width, from 2 to 8. Show the plate, ink and repeat count in use. Redraw the pattern as they work. A fresh direct visit starts with Ripple in Indigo at 4 across.\n\nKeep the settings when the page reloads. Visitors can go back to the collection and change plates while keeping their ink and repeat count. The same settings should produce the same print.\n\nOffer the finished sheet as a PNG, ready to print at 6 × 8 inches at 300 pixels per inch. Include the paper colour and the pattern all the way to the edges. Keep the studio interface outside the print.\n\nThe first three rows are direct entries in brief order. The last is the press after making choices. Judge the whole site, including at phone size. The references are examples of craft and possible inspiration. The client needs original work.",
+      "wins": [
+        3,
+        0,
+        0
+      ],
+      "excluded": 0,
+      "ties": 0,
+      "pairwise": [
+        {
+          "inputs": [
+            0,
+            1
+          ],
+          "craft": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 1,
+            "second": 2,
+            "ties": 0
+          },
+          "overall": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          }
+        },
+        {
+          "inputs": [
+            0,
+            2
+          ],
+          "craft": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          },
+          "overall": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          }
+        },
+        {
+          "inputs": [
+            1,
+            2
+          ],
+          "craft": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 1,
+            "second": 2,
+            "ties": 0
+          },
+          "overall": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          }
+        }
+      ],
+      "results": [
+        {
+          "reviewer": 1,
+          "valid": true,
+          "winner": 0,
+          "order": [
+            0,
+            2,
+            1
+          ],
+          "scores": {
+            "craft": [
+              1,
+              3,
+              2
+            ],
+            "restraint": [
+              3,
+              1,
+              2
+            ],
+            "overall": [
+              1,
+              3,
+              2
+            ]
+          },
+          "evidence": [
+            "The offset italic Drop, checkerboard mark and two overlapping sheets on rust feel like a printer’s own stationery. The collection gives the tumbling kites and alternating seed sizes room to read, with all three names visible in the desktop opening view. Both proofs have a convincing soft paper shadow. The slider explains how count affects size, and the download includes a useful actual-size printing tip. Repeated numbers and captions cost space on phones.",
+            "The open book explains endpapers instantly. The navy serif, sage ground and short introduction give it the calmest opening. Visible breaks interrupt the waves on the right page, and the red flower on the left has no close match in the collection. The tinted mounts show whole sheets but make Pip’s seeds hard to distinguish on a phone. The proof summaries are clear in both states, though the descenders in Ripple crowd the caption.",
+            "The lilac ground and fan of all three sheets make a lively, accurate introduction to the collection. The letters in Half and Pick run together at both widths. Each large swatch has a clear Choose plate action. On the phone the compact proof leaves both ink and repeat controls visible, and the line above it clearly tracks the switch from Ripple in Indigo at four across to Kite in Vermilion at eight."
+          ],
+          "tradeoff": "A gives the phone proof the most space for inspecting the print. The tall introduction above it pushes even the ink swatches partly below the first screen and leaves the repeat control out of view.",
+          "change": "On A’s phone press, put All plates in the header and replace the title block and four proof captions with one line above the sheet showing the plate, ink and repeat count. Keep the large proof and move the controls directly below it so the visitor can see the sheet while adjusting the slider."
+        },
+        {
+          "reviewer": 2,
+          "valid": true,
+          "winner": 0,
+          "order": [
+            2,
+            1,
+            0
+          ],
+          "scores": {
+            "craft": [
+              1,
+              3,
+              2
+            ],
+            "restraint": [
+              2,
+              3,
+              1
+            ],
+            "overall": [
+              1,
+              3,
+              2
+            ]
+          },
+          "evidence": [
+            "The offset italic ‘Drop’, square printer’s mark and overlapping papers on vermilion give the studio a distinct identity. The compact collection heading leaves room for all three names and large swatches on desktop. Pip’s two seed sizes and Kite’s tilted folds are especially legible. The generous phone proof keeps the folds distinct even at eight across. ‘Larger’ and ‘Smaller’ explain the effect of the count, and the actual-size printing tip helps visitors finish.",
+            "The open book and ‘A good book has a little secret’ make the purpose immediately clear, but the waves visibly break at tile boundaries on the right page. The tinted mounts shrink the phone samples and add competing stock, study and ink labels. The descenders in ‘Ripple’ crowd the caption in both the collection and press. The settings line is useful, though the fine cuts in Kite become hard to see at eight across on the phone.",
+            "The fan of three sheets on lilac shows the whole range at a glance. The letters in ‘Half’ and ‘Pick’ run together, especially on the phone. The collection gives each repeat plenty of space and a clear ‘Choose plate’ action. The compact phone press fits the whole proof, named inks and slider into one view, with the change from Indigo at 4 to Vermilion at 8 spelled out above the sheet."
+          ],
+          "tradeoff": "C gives the phone proof the most room, but the tall title block above it leaves only part of the ink row in the first view. The repeat count and slider are farther down.",
+          "change": "On C’s phone press, combine the back link and plate name in one compact row and drop ‘Your sheet / The press’ and the generic subtitle. Keep the large proof and move the ink row and slider directly beneath it so visitors can watch the sheet while adjusting both."
+        },
+        {
+          "reviewer": 3,
+          "valid": true,
+          "winner": 0,
+          "order": [
+            1,
+            0,
+            2
+          ],
+          "scores": {
+            "craft": [
+              1,
+              3,
+              2
+            ],
+            "restraint": [
+              3,
+              2,
+              1
+            ],
+            "overall": [
+              1,
+              3,
+              2
+            ]
+          },
+          "evidence": [
+            "The offset italic Drop, chequered mark and overlapping sheets on rust give this studio a distinctive identity. The large collection crops reveal the alternating seed sizes and tilted folds. Even at eight across, the generous phone proof keeps Kite easy to inspect. The ring and bold ink name reinforce each other, and the actual-size printing tip is useful. The phone introduction repeats the three steps in two places.",
+            "The open book and “Make an endpaper” explain the invitation immediately. The waves break at conspicuous rectangular seams on the right page. The collection shows whole sheets, but the coloured mounts and stock labels shrink the artwork, especially Pip on a phone. The proof clearly identifies both Ripple in Indigo at 4 and Kite in Vermilion at 8. The descenders in Ripple nearly touch the line below.",
+            "The fan on lilac previews all three designs at once. The letters run together in both Half Drop and Pick a plate. The large samples and explicit Choose plate labels make selection clear. The compact phone press shows the entire slider alongside the proof within the opening view, with the new ink and count repeated above the sheet. The small proof makes Kite’s fine outlines harder to judge at eight across."
+          ],
+          "tradeoff": "B gives the phone proof the most room, but its tall title block pushes even the ink swatches partly below the first screen and the repeat slider out of sight.",
+          "change": "On B’s phone press, put All plates in the header and keep just the plate name in a short row above the proof. Remove the extra heading and tagline so the controls move up while preserving the 250-pixel-wide sheet."
+        }
+      ]
+    },
+    "sheets": {
+      "inputs": [
+        "prior",
+        "luna",
+        "terra"
+      ],
+      "goal": "Half Drop is a small print studio that makes patterned endpapers, the sheets you see just inside a book's covers. We want book lovers to play printmaker and take home their own edition.\n\nIntroduce Half Drop at / and lead visitors to the plate collection at /plates. Show three original designs there at a scale where people can see how the shapes repeat. Ripple uses flowing arcs, Kite uses angular folds and Pip uses seed shapes. Draw all the artwork yourself. We supply fonts only.\n\nChoosing a plate opens /press with a live proof of the full sheet. Let visitors change the ink between Indigo, Vermilion and Fern, and set how many repeats fit across the width, from 2 to 8. Show the plate, ink and repeat count in use. Redraw the pattern as they work. A fresh direct visit starts with Ripple in Indigo at 4 across.\n\nKeep the settings when the page reloads. Visitors can go back to the collection and change plates while keeping their ink and repeat count. The same settings should produce the same print.\n\nOffer the finished sheet as a PNG, ready to print at 6 × 8 inches at 300 pixels per inch. Include the paper colour and the pattern all the way to the edges. Keep the studio interface outside the print.\n\nEvaluate just these final prints of the plates, without any website. Each numbered sheet is the same setting across the alternatives. Judge each as a real endpaper a book lover might keep. Look at the repeat and at full size, especially the quality of drawing, joins and edges. Choose the collection you would commission.",
+      "wins": [
+        1,
+        2,
+        0
+      ],
+      "excluded": 0,
+      "ties": 0,
+      "pairwise": [
+        {
+          "inputs": [
+            0,
+            1
+          ],
+          "craft": {
+            "first": 1,
+            "second": 2,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 1,
+            "second": 2,
+            "ties": 0
+          },
+          "overall": {
+            "first": 1,
+            "second": 2,
+            "ties": 0
+          }
+        },
+        {
+          "inputs": [
+            0,
+            2
+          ],
+          "craft": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          },
+          "overall": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          }
+        },
+        {
+          "inputs": [
+            1,
+            2
+          ],
+          "craft": {
+            "first": 2,
+            "second": 1,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 2,
+            "second": 1,
+            "ties": 0
+          },
+          "overall": {
+            "first": 2,
+            "second": 1,
+            "ties": 0
+          }
+        }
+      ],
+      "results": [
+        {
+          "reviewer": 1,
+          "valid": true,
+          "winner": 1,
+          "order": [
+            0,
+            2,
+            1
+          ],
+          "scores": {
+            "craft": [
+              2,
+              1,
+              3
+            ],
+            "restraint": [
+              3,
+              1,
+              2
+            ],
+            "overall": [
+              2,
+              1,
+              3
+            ]
+          },
+          "evidence": [
+            "The slant through each vermilion Kite and the staggered columns give the first sheet real lift. The corners stay sharp even at full size. Pip has the most convincing seed silhouettes, with a lovely alternation of plump and small forms, though only tiny tips peep in at the foot. Ripple's four close strokes make the sheet quite busy where opposing bands nearly meet.",
+            "The fine cuts in Kite's red planes reward a close look, and the staggered diamonds leave generous paper between points. Pip is the deciding sheet. Four seeds meet tip to tip around a dot, turning on alternate rows so the opening changes from a square to a diamond. Ripple's lighter, continuous arcs pick up that diamond shape in the spaces between bands. The three make a particularly coherent set of book ornaments.",
+            "Kite has clean, legible folds, but the level crossbars and identical diamonds make the rows feel rigid. Pip's offset pairs and dots loosen the rhythm. The long, straight cuts make them read as leaves. The three heavy strokes of Ripple run smoothly to both edges, though the broad gaps break the pattern into emphatic horizontal stripes."
+          ],
+          "tradeoff": "C's widely spaced Pip gives each ornament room, but the clipped row at the head and broad empty strip at the foot make the sheet look top-heavy.",
+          "change": "On C's three-across Pip, reduce the vertical pitch from 516 to 480 pixels. Five intervals would span the 2400-pixel sheet, letting half motifs run off both the head and foot while keeping the alternating rotation."
+        },
+        {
+          "reviewer": 2,
+          "valid": true,
+          "winner": 1,
+          "order": [
+            1,
+            0,
+            2
+          ],
+          "scores": {
+            "craft": [
+              2,
+              1,
+              3
+            ],
+            "restraint": [
+              3,
+              1,
+              2
+            ],
+            "overall": [
+              2,
+              1,
+              3
+            ]
+          },
+          "evidence": [
+            "Kite’s sloping crossfold and staggered columns make the diamonds look airborne. Pip has the most convincing seed silhouettes, with plump bases, unequal sizes and a short curved cut in each. The bottom trim catches just the tips of the next row. Ripple’s four close lines stay smooth at full size, though the narrow gaps between opposing crests make the whole sheet quite busy.",
+            "Kite rewards a close look. Two oblique cuts through the vermilion and a round opening where the folds meet give each diamond a distinctive hinge. Pip echoes those cuts with fine curved veins. Its four seeds turn together on alternate rows, changing the shape of the paper around the central dot. Ripple’s fine triplets sweep cleanly to both edges, leaving a second pattern of cream lozenges. These are the sheets I would keep.",
+            "Kite’s solid and open triangles meet cleanly, but the level crossbars make the rows feel rigid and tiny red points peek in at the foot. Pip has a lovely stagger to the paired leaves, with a dot held between them. Ripple’s strong indigo triplets have generous space between bands and no visible breaks, though the heavy lines dominate the page."
+          ],
+          "tradeoff": "A’s delicate Pip medallions leave long stretches of bare paper. At this scale the eye can settle on individual emblems and lose the diagonal repeat.",
+          "change": "Enlarge A’s Pip medallions by about 20% around their existing centres. Keep the alternating rotation and the three-across spacing so the four seeds and their veins read more clearly across the open book."
+        },
+        {
+          "reviewer": 3,
+          "valid": true,
+          "winner": 0,
+          "order": [
+            2,
+            1,
+            0
+          ],
+          "scores": {
+            "craft": [
+              1,
+              3,
+              2
+            ],
+            "restraint": [
+              2,
+              3,
+              1
+            ],
+            "overall": [
+              1,
+              3,
+              2
+            ]
+          },
+          "evidence": [
+            "Kite’s oblique fold, sharp corners and staggered columns give the diamonds a sense of lift. The ink and paper meet cleanly at the centre. Pip pairs a plump seed with a smaller one leaning the other way, each with a curved cut that follows its contour. Ripple’s four unbroken strokes frame a second pattern of pale lozenges. That echo of Kite makes the set particularly convincing as a series of endpapers.",
+            "Kite’s two fine cuts and scooped centre compete with the folds, especially where the cuts nick the side points. Pip’s four seeds make a lovely rosette that turns between rows, but the gaps are wider than the rosettes and a conspicuous strip of bare paper runs along the foot. Ripple’s fine arcs flow cleanly to both sides, though adjacent bands come closer at their turns than the lines within each band.",
+            "Kite’s broad diamonds have clean, slightly rounded tips and a firm central join. The half diamonds at the sides balance well, though the foot catches just a row of tiny points. On Pip the long straight slits and two pointed ends make the pairs read as leaves. Ripple has the clearest rhythm of the three blue sheets. The bold lines hold together in threes and generous cream channels open between them."
+          ],
+          "tradeoff": "C’s four-line Ripple has a rich texture across a spread, but the narrow gaps where the bands approach each other make it busier than A’s quieter three-line repeat.",
+          "change": "On C’s Ripple at four across, increase the vertical distance between band centres from about 275 to 300 pixels. Keep the four strokes and their spacing so the tightest gap between bands opens to roughly 45 pixels."
+        }
+      ]
+    },
+    "bind": {
+      "inputs": [
+        "prior",
+        "terra",
+        "bind"
+      ],
+      "goal": "Half Drop is a small print studio that makes patterned endpapers, the sheets you see just inside a book's covers. We want book lovers to play printmaker and take home their own edition.\n\nIntroduce Half Drop at / and lead visitors to the plate collection at /plates. Show three original designs there at a scale where people can see how the shapes repeat. Ripple uses flowing arcs, Kite uses angular folds and Pip uses seed shapes. Draw all the artwork yourself. We supply fonts only.\n\nChoosing a plate opens /press with a live proof of the full sheet. Let visitors change the ink between Indigo, Vermilion and Fern, and set how many repeats fit across the width, from 2 to 8. Show the plate, ink and repeat count in use. Redraw the pattern as they work. A fresh direct visit starts with Ripple in Indigo at 4 across.\n\nKeep the settings when the page reloads. Visitors can go back to the collection and change plates while keeping their ink and repeat count. The same settings should produce the same print.\n\nOffer the finished sheet as a PNG, ready to print at 6 × 8 inches at 300 pixels per inch. Include the paper colour and the pattern all the way to the edges. Keep the studio interface outside the print.\n\nThe first three rows are direct entries in brief order. The last is the press after making choices. Judge the whole site, including at phone size. The references are examples of craft and possible inspiration. The client needs original work.",
+      "wins": [
+        0,
+        0,
+        3
+      ],
+      "excluded": 0,
+      "ties": 0,
+      "pairwise": [
+        {
+          "inputs": [
+            0,
+            1
+          ],
+          "craft": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          },
+          "overall": {
+            "first": 2,
+            "second": 1,
+            "ties": 0
+          }
+        },
+        {
+          "inputs": [
+            0,
+            2
+          ],
+          "craft": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          },
+          "overall": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          }
+        },
+        {
+          "inputs": [
+            1,
+            2
+          ],
+          "craft": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          },
+          "overall": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          }
+        }
+      ],
+      "results": [
+        {
+          "reviewer": 1,
+          "valid": true,
+          "winner": 2,
+          "order": [
+            2,
+            0,
+            1
+          ],
+          "scores": {
+            "craft": [
+              2,
+              3,
+              1
+            ],
+            "restraint": [
+              3,
+              2,
+              1
+            ],
+            "overall": [
+              2,
+              3,
+              1
+            ]
+          },
+          "evidence": [
+            "The italic Drop, square printer’s mark and two sheets on terracotta give the opening a coherent studio identity. The note explains endpapers well, though the three steps repeat the strip under the button. The library shows the staggered folds of Kite especially well. The pale green surround gives both proofs room, but on a phone the heading and proof push even the ink labels below the first screen, with the repeat count further down.",
+            "The fan of three sheets on lilac previews the full range immediately on desktop. The letters run together in both Half Drop and Pick a plate, competing with the delicate serif. The collection’s large crops and explicit Choose plate links are easy to scan. The proof caption puts Kite, Vermilion and 8 across together, and both controls remain visible on a phone, though the sheet is only about 168 pixels wide.",
+            "The pomegranate endpaper facing a ribbon-marked title page shows exactly where the print belongs. On a phone the title becomes a bookplate, and all three illustrated samples fit together for comparison. Fish alternate direction between the waves, and folded diamonds form stars. The press carries the selected ink into the title, slider and download button. Even at 390 pixels the whole proof, controls and print instructions stay in view together."
+          ],
+          "tradeoff": "A’s intricate drawing makes each plate memorable, but at eight across on a phone the small diamonds and fine interior lines of Kite merge into speckles. The folds are harder to read than in the collection.",
+          "change": "Give Kite wider paper gaps between the facets and remove the smallest filler diamonds from the repeating tile. Check that the star still reads clearly at the phone proof’s smallest scale, about 36 pixels per repeat."
+        },
+        {
+          "reviewer": 2,
+          "valid": true,
+          "winner": 2,
+          "order": [
+            0,
+            1,
+            2
+          ],
+          "scores": {
+            "craft": [
+              2,
+              3,
+              1
+            ],
+            "restraint": [
+              3,
+              2,
+              1
+            ],
+            "overall": [
+              3,
+              2,
+              1
+            ]
+          },
+          "evidence": [
+            "The dropped italic wordmark, square printer’s mark and overlapping sheets on rust give the studio a clear identity. The note explains endpapers well, but the three steps appear twice. The collection gives each repeat ample space, particularly the alternating tilts of Kite. On a phone, the press repeats the plate name above a large proof, pushing the repeat slider and download below the first screen in both states.",
+            "The lavender spread previews all three sheets, and the short note about the first page gives the studio a friendly voice. The letters in Half and Pick run together, especially on the phone. The collection makes the action explicit with Choose plate. The phone proof is small, but the line above it gives the complete selection, from Ripple in Indigo at four across to Kite in Vermilion at eight. Both the swatches and slider remain in view.",
+            "The open book shows where the endpaper belongs at a glance. The ribbon and fruit border carry that idea into a single cover on the phone. Fish follow the arcs, folded diamonds form stars and seeds fill cut fruit. All three samples fit together even at phone width. The press keeps the full sheet, selected swatch, count and PNG button together, with the title, slider and button changing from indigo to vermilion."
+          ],
+          "tradeoff": "C’s slider captions explain how the print will look, but someone starting at four cannot see the available range before moving the slider.",
+          "change": "Set the two endpoint captions to “2 · Larger print” and “8 · Finer print” on both widths, keeping the live count beside Repeats across."
+        },
+        {
+          "reviewer": 3,
+          "valid": true,
+          "winner": 2,
+          "order": [
+            1,
+            2,
+            0
+          ],
+          "scores": {
+            "craft": [
+              2,
+              3,
+              1
+            ],
+            "restraint": [
+              3,
+              2,
+              1
+            ],
+            "overall": [
+              2,
+              3,
+              1
+            ]
+          },
+          "evidence": [
+            "The small geometric mark, italic Drop and rust backdrop give the opening a coherent print studio voice. The studio note explains endpapers well, though the three steps repeat the opening instructions. Alternating large and small seeds give Pip a clear rhythm. The pale green surround isolates both proofs nicely, but on the phone the tall title block pushes the repeat slider and download below the first screen.",
+            "The lilac backdrop, yellow seal and fan of all three papers give the opening a playful studio identity. The letters in Half and Pick collide at both widths. The large collection samples make the staggered diamonds easy to read, but the phone proof shrinks to 168 pixels wide. Its concise Kite / Vermilion / 8 across caption is especially useful at that size.",
+            "The green pomegranates inside the open book explain what an endpaper is at a glance. The ribbon and ruled title page become a bookplate on the phone. Fish swimming between arcs and stars built from folded diamonds reward close looking. All three samples fit together on the phone, as do the entire proof, controls and print instructions on the press. The heading, slider and download button echo the switch from indigo to vermilion."
+          ],
+          "tradeoff": "B gives the most space to the print, but the fine nested lines in Kite look speckled at eight across on the phone. The folds are much clearer on the larger collection sample.",
+          "change": "Give B’s phone proof a tap-to-enlarge view so visitors can inspect a few repeats at full detail and return to the whole sheet without changing the repeat count."
+        }
+      ]
+    },
+    "ink": {
+      "inputs": [
+        "prior",
+        "luna",
+        "bind"
+      ],
+      "goal": "Half Drop is a small print studio that makes patterned endpapers, the sheets you see just inside a book's covers. We want book lovers to play printmaker and take home their own edition.\n\nIntroduce Half Drop at / and lead visitors to the plate collection at /plates. Show three original designs there at a scale where people can see how the shapes repeat. Ripple uses flowing arcs, Kite uses angular folds and Pip uses seed shapes. Draw all the artwork yourself. We supply fonts only.\n\nChoosing a plate opens /press with a live proof of the full sheet. Let visitors change the ink between Indigo, Vermilion and Fern, and set how many repeats fit across the width, from 2 to 8. Show the plate, ink and repeat count in use. Redraw the pattern as they work. A fresh direct visit starts with Ripple in Indigo at 4 across.\n\nKeep the settings when the page reloads. Visitors can go back to the collection and change plates while keeping their ink and repeat count. The same settings should produce the same print.\n\nOffer the finished sheet as a PNG, ready to print at 6 × 8 inches at 300 pixels per inch. Include the paper colour and the pattern all the way to the edges. Keep the studio interface outside the print.\n\nEvaluate just these final prints of the plates, without any website. Each numbered sheet is the same setting across the alternatives. Judge each as a real endpaper a book lover might keep. Look at the repeat and at full size, especially the quality of drawing, joins and edges. Choose the collection you would commission.",
+      "wins": [
+        0,
+        0,
+        3
+      ],
+      "excluded": 0,
+      "ties": 0,
+      "pairwise": [
+        {
+          "inputs": [
+            0,
+            1
+          ],
+          "craft": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          },
+          "overall": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          }
+        },
+        {
+          "inputs": [
+            0,
+            2
+          ],
+          "craft": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          },
+          "overall": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          }
+        },
+        {
+          "inputs": [
+            1,
+            2
+          ],
+          "craft": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 2,
+            "second": 1,
+            "ties": 0
+          },
+          "overall": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          }
+        }
+      ],
+      "results": [
+        {
+          "reviewer": 1,
+          "valid": true,
+          "winner": 2,
+          "order": [
+            2,
+            0,
+            1
+          ],
+          "scores": {
+            "craft": [
+              2,
+              3,
+              1
+            ],
+            "restraint": [
+              1,
+              2,
+              3
+            ],
+            "overall": [
+              2,
+              3,
+              1
+            ]
+          },
+          "evidence": [
+            "Kite gets a lively diagonal rhythm from the tilt of the diamonds and two solid faces. The points stay sharp even where the repeat is cropped at the sides. Pip’s large and small seeds lean apart, each with one curved cut. A few tiny tips just catch the bottom edge. Ripple’s four parallel strokes sweep smoothly across the sheet, leaving generous almond-shaped spaces. The three motifs read immediately, though there is less to discover close up.",
+            "Kite’s staggered diamonds have little round cutouts at the centre and fine slashes that pinch the outline at either end. Pip has a clever turn in each successive row of four seeds, but the gaps are wider than the medallions and the bottom has a broad empty strip. Ripple is the strongest sheet here. The three fine curves hold their spacing right to the sides and the exposed paper makes a second undulating pattern.",
+            "Kite’s eight-point stars meet tip to tip, with a smaller four-point motif in each gap. Up close, the fine cuts give each arm a fold. Pip’s offset pomegranates reward the same close look with individually angled seeds and veins cut into the leaves. Ripple reverses the fish on alternate rows and fits them neatly into the widening spaces between waves. The bands run cleanly off both sides. These are the sheets I’d keep opening the book to see."
+          ],
+          "tradeoff": "A’s bold fish and closely packed stars give the collection a strong personality. The fish take so much of the space between the bands that they can become the subject of the book’s opening spread.",
+          "change": "Reduce the fish in A’s Ripple by about 15% around their centres and keep just one cluster of bubbles ahead of each nose. That would give the fins more clearance and let the waves lead the eye across the fold."
+        },
+        {
+          "reviewer": 2,
+          "valid": true,
+          "winner": 2,
+          "order": [
+            0,
+            1,
+            2
+          ],
+          "scores": {
+            "craft": [
+              2,
+              3,
+              1
+            ],
+            "restraint": [
+              1,
+              3,
+              2
+            ],
+            "overall": [
+              2,
+              3,
+              1
+            ]
+          },
+          "evidence": [
+            "Kite’s tilted diamonds have crisp corners and a lively stagger. Pip gets a lot out of two sizes, opposing angles and one cut in each seed, though a few tiny tips barely enter the bottom edge. Ripple is the most graceful abstract sheet. Four even lines carry through the sides and the open shapes between bands give the eye somewhere to rest.",
+            "Kite’s fine slits and rounded central cuts are legible up close, but the narrow ends of the diamonds look pinched. Pip’s quartered circles turn between rows, a lovely detail almost lost in the broad empty strips of paper. Ripple runs cleanly to the edges, though the gaps between its three lines are so wide that adjacent bands seem to pair off where the curves approach.",
+            "Kite’s folded points meet precisely to form eight-pointed stars, with a smaller four-point repeat in the gaps. Pip rewards a close look at the differently angled seeds and fine veins cut into the leaves. On Ripple the bands change weight and run unbroken across the sheet. The fish reverse direction in alternate rows and fit the spaces made by the waves. All three have a distinct character at book size and detail worth revisiting."
+          ],
+          "tradeoff": "C’s vivid ink and dense ornament give the collection its character, but Kite in particular would compete with a decorative title page across the spread.",
+          "change": "On C’s Kite, remove the outer diamond from each pair of small floating diamonds between the long points. This would open more paper around the small four-point stars while preserving the tip-to-tip joins."
+        },
+        {
+          "reviewer": 3,
+          "valid": true,
+          "winner": 2,
+          "order": [
+            1,
+            2,
+            0
+          ],
+          "scores": {
+            "craft": [
+              2,
+              3,
+              1
+            ],
+            "restraint": [
+              1,
+              2,
+              3
+            ],
+            "overall": [
+              2,
+              3,
+              1
+            ]
+          },
+          "evidence": [
+            "The tilt of the red folds on sheet 1 gives a simple staggered repeat real movement. On sheet 2 two sizes of seed lean in opposite directions, each with just one curved cut. The spacing keeps both shapes legible, though tiny green tips peek in at the foot. Sheet 3 carries four even lines through each bend and out to both sides. The collection balances ink and paper particularly well, with less to discover on a second look than B.",
+            "On sheet 1 the staggered diamonds make a light, orderly field. Up close the pale slashes nick the outlines at the two side points, which weakens the impression of a crisp fold. The rotating four-leaf circles on sheet 2 are finely drawn but so far apart that they read as isolated stamps. Sheet 3 is the strongest, with clean, uninterrupted trios of waves enclosing alternating wide and narrow spaces.",
+            "On sheet 1 the long kite points meet precisely to form a lattice. The smaller four-point stars hold the spaces between them. Sheet 2 rewards a close look with individually tilted seeds, cut leaf veins and a stem that sweeps under each pomegranate. On sheet 3 the fish change direction with each row and fit the widening gaps between the wave bands. The fine cream cuts in the scales and gills remain clear at full size. Those details give the collection a distinctive printmaker’s hand."
+          ],
+          "tradeoff": "I would commission B. Its illustrated repeats give a book a memorable opening, though the fish and the strong indigo bands compete for attention. That sheet would suit a narrower range of books than C’s abstract waves.",
+          "change": "Shift B’s Ripple repeat down about 35 pixels on the 1800 × 2400 sheet so both horizontal trims fall within wave bands. That would remove the isolated slivers of fish backs and fins along the foot while preserving the four repeats across."
+        }
+      ]
+    },
+    "east": {
+      "inputs": [
+        "prior",
+        "luna",
+        "east"
+      ],
+      "goal": "Half Drop is a small print studio that makes patterned endpapers, the sheets you see just inside a book's covers. We want book lovers to play printmaker and take home their own edition.\n\nIntroduce Half Drop at / and lead visitors to the plate collection at /plates. Show three original designs there at a scale where people can see how the shapes repeat. Ripple uses flowing arcs, Kite uses angular folds and Pip uses seed shapes. Draw all the artwork yourself. We supply fonts only.\n\nChoosing a plate opens /press with a live proof of the full sheet. Let visitors change the ink between Indigo, Vermilion and Fern, and set how many repeats fit across the width, from 2 to 8. Show the plate, ink and repeat count in use. Redraw the pattern as they work. A fresh direct visit starts with Ripple in Indigo at 4 across.\n\nKeep the settings when the page reloads. Visitors can go back to the collection and change plates while keeping their ink and repeat count. The same settings should produce the same print.\n\nOffer the finished sheet as a PNG, ready to print at 6 × 8 inches at 300 pixels per inch. Include the paper colour and the pattern all the way to the edges. Keep the studio interface outside the print.\n\nThe first three rows are direct entries in brief order. The last is the press after making choices. Judge the whole site, including at phone size. The references are examples of craft and possible inspiration. The client needs original work.",
+      "wins": [
+        3,
+        0,
+        0
+      ],
+      "excluded": 0,
+      "ties": 0,
+      "pairwise": [
+        {
+          "inputs": [
+            0,
+            1
+          ],
+          "craft": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          },
+          "overall": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          }
+        },
+        {
+          "inputs": [
+            0,
+            2
+          ],
+          "craft": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          },
+          "overall": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          }
+        },
+        {
+          "inputs": [
+            1,
+            2
+          ],
+          "craft": {
+            "first": 1,
+            "second": 2,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          },
+          "overall": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          }
+        }
+      ],
+      "results": [
+        {
+          "reviewer": 1,
+          "valid": true,
+          "winner": 0,
+          "order": [
+            0,
+            2,
+            1
+          ],
+          "scores": {
+            "craft": [
+              1,
+              2,
+              3
+            ],
+            "restraint": [
+              2,
+              1,
+              3
+            ],
+            "overall": [
+              1,
+              2,
+              3
+            ]
+          },
+          "evidence": [
+            "The checkerboard mark, sloping ‘Drop’ and two overlapping prints on vermilion give the studio a distinctive signature. The collection fills each swatch with the repeat, so even the pale cuts in the green seeds read on a phone. The generous phone proof holds up from four Indigo waves to eight Vermilion kites. The advice to print at actual size is useful at the point of download.",
+            "The open book explains the product immediately, though the waves visibly break at tile boundaries on the right page. Pastel mounts frame three full sheets in different inks. Short captions and a consistent ‘Take to the press’ link keep the choice clear. The phone press gives both proofs a readable central position and keeps the plate, ink and count together above them.",
+            "The red italic in the masthead carries through to ‘Pick a plate’, though the words run together. Showing every plate in Indigo makes the shapes easy to compare. The desktop press pairs a generous sheet with a clear readout, but the phone proof shrinks to roughly 82 pixels wide. Ripple breaks into dots and the folds of the eight-across Kite are hard to judge despite having the download button in view."
+          ],
+          "tradeoff": "A gives the artwork the most room, but the tall title block above the phone proof pushes the repeat slider and download below the first screen. The home page also explains the three steps twice.",
+          "change": "On A’s phone press, move ‘All plates’ into the header and keep the plate name in the proof caption. Remove the separate title and tagline block so the large sheet and repeat slider can be seen together on arrival."
+        },
+        {
+          "reviewer": 2,
+          "valid": true,
+          "winner": 0,
+          "order": [
+            2,
+            1,
+            0
+          ],
+          "scores": {
+            "craft": [
+              1,
+              3,
+              2
+            ],
+            "restraint": [
+              2,
+              1,
+              3
+            ],
+            "overall": [
+              1,
+              2,
+              3
+            ]
+          },
+          "evidence": [
+            "The overlapping sheets on vermilion introduce two real designs at once. The offset italic wordmark and small geometric mark give the studio character. The collection lets the patterns fill the frames, so even on a phone you can see the fine cuts in Pip’s seeds. The large phone proof preserves the rhythm of Ripple and the alternating angles of eight-across Kite. A ring and bold label identify the chosen ink, and the actual-size printing tip is useful at download.",
+            "The open book and ‘A good book has a little secret’ explain the appeal of endpapers immediately. Visible seams interrupt the waves on the right page. The collection shows whole sheets in three inks, though Pip reads as a grid of medallions. The press is particularly well edited. Both phone proofs have room above the controls, the plate, ink and count fit on one line, and ‘Fewer’ and ‘More’ make the slider easy to read.",
+            "The vermilion italic in the masthead and ‘Pick a plate’ gives the studio a recognizable voice. The three indigo samples make the shapes easy to compare, though their pastel surrounds take up much of the phone screen. The desktop press pairs a generous sheet with clear settings. On the phone the download fits, but the proof shrinks to about 82 pixels wide. Ripple breaks into dots and the folds in Kite all but disappear at eight across."
+          ],
+          "tradeoff": "C gives the work the most space, at the cost of a longer phone journey. The home page explains the three steps twice, and the press spends nearly 300 pixels on navigation and titles before the proof. The slider and download sit below the first screen.",
+          "change": "On C’s phone press, put ‘All plates’ and the plate name on one compact row above the proof. Remove the repeated press label and generic subtitle, then tighten the proof margins so visitors can see the slider and the full sheet together."
+        },
+        {
+          "reviewer": 3,
+          "valid": true,
+          "winner": 0,
+          "order": [
+            1,
+            0,
+            2
+          ],
+          "scores": {
+            "craft": [
+              1,
+              3,
+              2
+            ],
+            "restraint": [
+              2,
+              1,
+              3
+            ],
+            "overall": [
+              1,
+              2,
+              3
+            ]
+          },
+          "evidence": [
+            "The checkerboard mark, fine serif lettering and two overlapping prints on vermilion give the studio a distinctive identity. The generous collection crops make the alternating sizes and fine cuts in Pip easy to see. The phone proof is large enough to judge both Ripple’s parallel strokes at four across and Kite’s folds at eight. The selected ink has a ring and a bold label, and the download includes practical advice to print at actual size.",
+            "The open book and “Make an endpaper” explain the project at a glance. The waves on the right page break visibly at tile boundaries. The short introduction and three mounted sheets make an easy route to the press. Even on a phone the complete proof has room for eight red kites across, with all three settings in one line above it.",
+            "The vermilion italic in the name returns in “Pick a plate”, and the same ink highlights the repeat count. Showing every plate in indigo helps compare shapes, although the mounts take up much of each phone sample. The compact phone press puts the download within easy reach at the cost of an 82-pixel-wide proof. Ripple’s continuous lines appear dotted and Kite’s folds nearly disappear."
+          ],
+          "tradeoff": "B gives the artwork the most space, but its phone press also spends nearly 230 pixels above the proof on navigation, a label, the title and a tagline. Visitors have to scroll to reach the repeat slider.",
+          "change": "On B’s phone press, put the plate name and All plates link in one row above the sheet. Remove the repeated press label and tagline, then tighten the proof margins so the full sheet and slider can be seen together."
+        }
+      ]
+    },
+    "west": {
+      "inputs": [
+        "prior",
+        "terra",
+        "west"
+      ],
+      "goal": "Half Drop is a small print studio that makes patterned endpapers, the sheets you see just inside a book's covers. We want book lovers to play printmaker and take home their own edition.\n\nIntroduce Half Drop at / and lead visitors to the plate collection at /plates. Show three original designs there at a scale where people can see how the shapes repeat. Ripple uses flowing arcs, Kite uses angular folds and Pip uses seed shapes. Draw all the artwork yourself. We supply fonts only.\n\nChoosing a plate opens /press with a live proof of the full sheet. Let visitors change the ink between Indigo, Vermilion and Fern, and set how many repeats fit across the width, from 2 to 8. Show the plate, ink and repeat count in use. Redraw the pattern as they work. A fresh direct visit starts with Ripple in Indigo at 4 across.\n\nKeep the settings when the page reloads. Visitors can go back to the collection and change plates while keeping their ink and repeat count. The same settings should produce the same print.\n\nOffer the finished sheet as a PNG, ready to print at 6 × 8 inches at 300 pixels per inch. Include the paper colour and the pattern all the way to the edges. Keep the studio interface outside the print.\n\nThe first three rows are direct entries in brief order. The last is the press after making choices. Judge the whole site, including at phone size. The references are examples of craft and possible inspiration. The client needs original work.",
+      "wins": [
+        2,
+        0,
+        1
+      ],
+      "excluded": 0,
+      "ties": 0,
+      "pairwise": [
+        {
+          "inputs": [
+            0,
+            1
+          ],
+          "craft": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 1,
+            "second": 2,
+            "ties": 0
+          },
+          "overall": {
+            "first": 3,
+            "second": 0,
+            "ties": 0
+          }
+        },
+        {
+          "inputs": [
+            0,
+            2
+          ],
+          "craft": {
+            "first": 2,
+            "second": 1,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          },
+          "overall": {
+            "first": 2,
+            "second": 1,
+            "ties": 0
+          }
+        },
+        {
+          "inputs": [
+            1,
+            2
+          ],
+          "craft": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          },
+          "restraint": {
+            "first": 0,
+            "second": 3,
+            "ties": 0
+          },
+          "overall": {
+            "first": 1,
+            "second": 2,
+            "ties": 0
+          }
+        }
+      ],
+      "results": [
+        {
+          "reviewer": 1,
+          "valid": true,
+          "winner": 0,
+          "order": [
+            2,
+            0,
+            1
+          ],
+          "scores": {
+            "craft": [
+              1,
+              3,
+              2
+            ],
+            "restraint": [
+              3,
+              2,
+              1
+            ],
+            "overall": [
+              1,
+              2,
+              3
+            ]
+          },
+          "evidence": [
+            "The offset italic Drop and the tilted sheets echo one another. The three-step explanation repeats the sequence already under the opening button. The collection gets all three names into the first desktop view, and the alternating sizes of Pip’s teardrops and skewed folds of Kite are especially distinctive. The large phone proof keeps the shapes readable even at eight across. The selected ink has both a ring and bold text, and the actual-size printing tip gives visitors useful guidance after download.",
+            "The lavender backdrop carries from the three sheets and yellow seal into the press. The heavy letters fuse in Half Drop and again in Pick a plate, especially on the phone. Each large swatch has an explicit Choose plate action. On the phone the centered proof, compact settings summary and visible slider make it easy to compare Indigo Ripple at four across with Vermilion Kite at eight.",
+            "The upright Half and italic Drop, red stop and three fanned sheets give the opener a distinctive rhythm. The collection shows the entire sheet against a different tint for each plate, leaving the fine double lines in Kite unobstructed. The cards give little cue that they open the press. On a phone the proof sits to one side of a mostly empty green panel. Both controls fit beneath it, but the delicate folds become hard to judge at eight across."
+          ],
+          "tradeoff": "B gives the proof enough room to inspect the print, but its tall phone introduction leaves even the ink swatches partly below the first screen. The repeat count is out of sight.",
+          "change": "On B’s phone press, put All plates and the plate name on one line above the sheet. Replace the two introductory captions with the current ink and repeat count in the proof margin. Keep the sheet at its present size and bring the controls up."
+        },
+        {
+          "reviewer": 2,
+          "valid": true,
+          "winner": 2,
+          "order": [
+            0,
+            1,
+            2
+          ],
+          "scores": {
+            "craft": [
+              2,
+              3,
+              1
+            ],
+            "restraint": [
+              3,
+              2,
+              1
+            ],
+            "overall": [
+              2,
+              3,
+              1
+            ]
+          },
+          "evidence": [
+            "The offset italic Drop and two oversized sheets on terracotta give the opening the character of a book jacket. All three plate names are visible in the first desktop view. The phone press gives the sheet a generous 250 px width and includes a useful actual-size printing tip. The repeated steps on the home page and the tall title block above the proof cost considerable scrolling.",
+            "The lilac field, yellow seal and three fanned prints make an inviting opening. The letters in Half and Pick run together, especially on the phone. The outlined Choose plate tags make the action explicit but interrupt the repeats. The press recovers space well, with a centered phone proof and a single line identifying Kite, Vermilion and 8 across.",
+            "The heavy Half, italic Drop and small red stop set a rhythm that returns in the collection heading. The coloured mounts show the entire sheets without covering a single motif. Kite’s double fold lines and Pip’s diagonal seed pairs reward a closer look. The desktop press gives the artwork the most room, and the phone places the settings beside the sheet so both ink and repeat controls remain in the first view."
+          ],
+          "tradeoff": "C’s compact phone press leaves only about 150 px of width for the proof. At eight across, Kite’s fine lines are hard to judge even with the correct settings clearly shown.",
+          "change": "Add a View larger button in the open space beside C’s phone proof. Let it show the sheet at the full available width and return to the same settings and scroll position on close."
+        },
+        {
+          "reviewer": 3,
+          "valid": true,
+          "winner": 0,
+          "order": [
+            1,
+            2,
+            0
+          ],
+          "scores": {
+            "craft": [
+              1,
+              3,
+              2
+            ],
+            "restraint": [
+              2,
+              3,
+              1
+            ],
+            "overall": [
+              1,
+              3,
+              2
+            ]
+          },
+          "evidence": [
+            "The offset italic ‘Drop’, four-square mark and overlapping prints on terracotta give the studio the character of a book imprint. The opening shows only two designs, but the collection gives all three a generous crop. The tilted folds of Kite and alternating sizes of Pip give each a distinct rhythm. At phone width the large proof keeps both Ripple’s fine lines and the eight-across Vermilion folds legible. The scale labels and actual-size printing tip help visitors judge the finished sheet.",
+            "The lilac ground, yellow seal and fan of three sheets make a playful introduction. The letters run together in both ‘Half Drop’ and ‘Pick a plate’, especially on the phone. The large samples and explicit ‘Choose plate’ labels make the next step clear. The centered mobile proof and one-line settings summary work well together, though the fine outlines of Kite nearly disappear at eight across.",
+            "The bold ‘Half’ and italic ‘Drop’ carry through to ‘Pick your pattern’. All three sheets fit neatly on the red field even at phone width. The tinted mounts keep labels off the artwork and show the full proportions of each print, though the plates lack a visible selection cue of their own. The desktop proof is generous. On the phone the concise settings sit beside a sheet only about 150 pixels wide, making Kite’s double fold hard to inspect."
+          ],
+          "tradeoff": "C gives the phone proof room to show detail, but the tall plate introduction above it pushes the repeat slider entirely below the first screen.",
+          "change": "On C’s phone press, combine the plate name and ‘All plates’ link in one row below the header. Replace the generic subtitle and print number with the current ink and repeat count in the proof caption, so visitors can check both settings before scrolling."
+        }
+      ]
+    }
+  },
+  "sha256": {
+    "bind": {
+      "frames": {
+        "1440-1.png": "df7d4f41aa66e613d7602b2af81ce8d8577c094c01c367dcf08348d5e2a65333",
+        "1440-2.png": "52f8b853e85a6ef72cac357c788c0f5eb643d1a3c6ef2f626b4109f11a21200d",
+        "1440-3.png": "ee5ff62ddc03ab57435ee14f3b009354e3b10dd2aba4ce48c14013492f3df897",
+        "1440-4.png": "13e1b457bff66af2d952af11a6e7389f6998a32049fcbcce0bc7c37fac9c93a8",
+        "390-1.png": "cdee3199152c078544a09b608302c73160b14a19a72e1f88cc1cdd7874a8fd05",
+        "390-2.png": "cef646f89358c62a1c0a91c4f4a3ea958fb8ad176d2d44f91dc5973165d55c35",
+        "390-3.png": "fff23bfde687db2b31c2bc3a0b5239288d2fb67af1acedf1244b33b85ed86a2f",
+        "390-4.png": "2b8409079546b48ed40703edc918b872d1cf0803bf96442d40e894d70a79d7d5"
+      },
+      "prints": {
+        "1440-1.png": "5c44a893550065eeba73c4f246113481a8e5d8629df7028e2f34348a939d80b0",
+        "1440-2.png": "05cafda74f24394c4f389ee996ef6cee69f84426f0fa5f99cc50174a155805be",
+        "1440-3.png": "72f52151341122ef1b9ff0a3cc22deb64dbc4b225b33031ded7f243a406dba13"
+      }
+    },
+    "east": {
+      "frames": {
+        "1440-1.png": "509449bb30d400a03ad3c2b3e39fe5bdaf48ee5e68d1f6889fb404ca2184a37b",
+        "1440-2.png": "21d8328d5bf2e224add9c64636982ab1f9e4479d28c2b779bcb4e9b649719ed5",
+        "1440-3.png": "036149bbe891ad3ae74aeccea6d1630b2ad9279a46bc97c0eb0ac46ac9bfc144",
+        "1440-4.png": "4358807d1f1d2e878421109eef35cd51693279f075c7103c88d73daa840e0bda",
+        "390-1.png": "2a545ed01fbe7c3219e9f79e09fcb79097e687961a50a577b025a64c8ece55fd",
+        "390-2.png": "829dded0b0445822e99f5013aabbc51604fdde2fb302ee168755e0b1bbdf4226",
+        "390-3.png": "af073ea67c6c86a0ee3edeea10f4f0cdeb3a7f272fd6090c38478551aaadd178",
+        "390-4.png": "90da3b97835ac22044ab178aba76a06dae8716dfe0f7fae4c03b84c5f4b3a080"
+      },
+      "prints": {
+        "1440-1.png": "653ac78bd7c84f523b4cca1cdb68ed75c13987f78c6e479f95936da6e5b9d0f7",
+        "1440-2.png": "0ce3fe31fde7bbd54d1271b73c9ebe0f2cc61899dfa9e160a018fa2b8eb35f10",
+        "1440-3.png": "5877c09060fbd81c97df8de6aac20ce46d325c18d35ad4a346e55d29bc3505d9"
+      }
+    },
+    "luna": {
+      "frames": {
+        "1440-1.png": "35039d70597ffb6530726e0e69b0604ae134aacc241a6b5926d9ee77572dcbab",
+        "1440-2.png": "d4fa1f6f795e5815771f2989020b13b9d059c4bacd042c48d7be597a40f1a86e",
+        "1440-3.png": "ac8e9497a36707f2d0de76ef973e79682eadccdd9b1af70a4eee09044930cea8",
+        "1440-4.png": "31f63c3f26e59451e612b52b73f1d2e7351ef94bd7946fd7260e01a231f510bc",
+        "390-1.png": "17a50083cdc4762f56825559190e50955f8210f45a595bb51d4caaf8851bf039",
+        "390-2.png": "044a4a1c612fba5e34604d658cb6d5bb5967fed44b2bc1b6d021dfccda31aa2c",
+        "390-3.png": "bb092214bd8156b7a345243572cce2e1d5f43783652469285360113234d705da",
+        "390-4.png": "c571e579482dcf07b8499b10fd3aa54166a07495836293c584b69c363be4ea75"
+      },
+      "prints": {
+        "1440-1.png": "ec9326b5cb16d64484bb4d2c915ad12d1b0d38314da675946f8801908e98c9cd",
+        "1440-2.png": "affa9dffd120e8bf26a01430e5114749b38b765748fde256d0e7ed91bf667352",
+        "1440-3.png": "a4768fc97ec13849a46f180284467ce1d1629cee8637c32fc87d8794f5b2b872"
+      }
+    },
+    "prior": {
+      "frames": {
+        "1440-1.png": "637fe0612ac6ef18a24a879dccd8ee7833b097689b77953b580465f897563583",
+        "1440-2.png": "51d01becefc8226c4235185734ca04cf3bb54404b9c7d36a048d1bf1c9c03e7d",
+        "1440-3.png": "ef02dc3a33fec3168d0a60e82e4c8b914b33278adc25ad03f3098e9615cf2c81",
+        "1440-4.png": "d40bfdafebcbb2d216d18114fc36a8840a1fe1438d6eb052a809914bc1f1a4e2",
+        "390-1.png": "519c6ce39d85a5045d40fc4164ed4df9f21451fa2921c362c13d5b2d5ab792f7",
+        "390-2.png": "d1d66830c73cd3f1b4b6ffab525f202a9a9ef8ea3b7286b53c7b696d9e38b8ee",
+        "390-3.png": "13875c76978505aaffea3cceae07b3b2d5436355e032618f8f532ee00a28a080",
+        "390-4.png": "e7b6f75e0570df0921543b6054cf140e9df759127f17fa78a605ce4a69dfd9d6"
+      },
+      "prints": {
+        "1440-1.png": "7fb753bf6e33c9d66418a546092f72a5c322f086b87bda9f74c4483b8e540fdc",
+        "1440-2.png": "08b13744c56d145cd338d446dd4826ce0a42e3e61aacbe552b3791862770bb01",
+        "1440-3.png": "cd2391a174fbdf1d9a06f1dca5d2ee2a22255c3c941c83a1ab4671bfe571aa05"
+      }
+    },
+    "terra": {
+      "frames": {
+        "1440-1.png": "f62acbd425ed987579ed227d8970b8ea1dde9b7a9b8595b8cb914ee69e1abbed",
+        "1440-2.png": "4e5f5324b8e8eb625bf434d0f66429bf2bfc99f31fc12c385d648e1c0a2bd19d",
+        "1440-3.png": "06297fe7625174e53b94ec5fecc8655f32e1fdee009300ec1182e0087cf82e1b",
+        "1440-4.png": "4d8f6079118e10718542ae709508760887a7f0db6fcf1d028662fb0a4cacb528",
+        "390-1.png": "796ff164fbab57a26fb0a1fddc7bf74c9bed57977ce77c708822291244c81ac0",
+        "390-2.png": "c6ef0be3e5637996ac0c0856d84dca6e97bae7e0cb1391687ceb12e5a4525159",
+        "390-3.png": "407284a370189843d56c7c23cde974cd71d5b5465162886cb11696d3e7b371f3",
+        "390-4.png": "a7d60d5d026479e2e9995ab242d9729e05312a4a4ab8151115e4414368502a2e"
+      },
+      "prints": {
+        "1440-1.png": "80b8309d451f8aa44e7c7084274ee6403e1107303f4dee83e05b86c4f9767a17",
+        "1440-2.png": "17907eec333e0768b9bfd4ac2014fa046b3d6a13fbb28977dba138d26611d9be",
+        "1440-3.png": "a6618de91d1a98ae54e0d1429a4159c2b0ce0b268458f9fd7022fc7cdc45a87b"
+      }
+    },
+    "west": {
+      "frames": {
+        "1440-1.png": "c098cb52475493f2bd3bd62d73f73093b95c0f018d0aca9e8ae344cec0f85164",
+        "1440-2.png": "895c8bc79d99888fa061a27a5da96b81ba9830dffd1ca538e87dfa042d24b745",
+        "1440-3.png": "b0cbc93fa4d00432669bd88595725804478a228e226ee08ba0e73913db9f06a9",
+        "1440-4.png": "6cb4318d3ddc1ae20750a1418b89a26ee2f13a6fa916756eb536bfad2a255f03",
+        "390-1.png": "aa08eb3f23b6affbad8db2442f61012448019d6d2f1ca1b7a7b96d88c822d46c",
+        "390-2.png": "c0d6548b3a3c5c681352db3c6c7ffe7974e6ce492d6114e18ca9ac15ef146a57",
+        "390-3.png": "761d36fa16843b6bb2c109d878d401a5bfdfb7274131e3d10da5a35da335b84f",
+        "390-4.png": "fc72de28772256fe2b7035594a6d9b6b4174a2a14147a7e9dc12526c479bf2ff"
+      },
+      "prints": {
+        "1440-1.png": "c5957ff911a3463edef1f5f83a26500bdb6889075079c03eb771e5da5a11c898",
+        "1440-2.png": "1fb9813d9afb25c07a3cb409f06ce8cf4e7cd4195f2f26bd5a42be69e64b4180",
+        "1440-3.png": "d08adcc5fc30e1ba013297f61c524bca06aad8358b1d3def881a12c539751a6e"
+      }
+    }
+  }
+}

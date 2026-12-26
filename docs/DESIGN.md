@@ -313,7 +313,7 @@ magpie review fold.html --against TOUR --fields board
 
 Replace `TOUR` with the returned `t-` ID. Only the local HTML sketch runs on the second command. You can revise the drawing and compare again with the same original after closing the app. Keep the sketch’s fonts and images in its folder. The comparison uses saved viewport PNGs and shows the rendered file for download steps. It inherits viewport widths and phone emulation. Use `--widths 390` to select just that size if available.
 
-Pick one or more recorded moments in any order. A scene named `print` or `shot-2` in this example uses the second capture, which is the third action. Long labels can always be addressed by position unless the same alias labels another stop. Use a unique label to resolve ambiguity. Each sketch needs the same scenes, once each. You can send one or two sketches and the saved result to independent reviewers with `--panel 3 --goal "Pick a print"`. The tour ID identifies the saved option at reveal. Keep its name free.
+Pick one or more recorded moments in any order. A scene named `print` or `shot-2` in this example uses the second capture, which is the third action. Long labels can always be addressed by position unless the same alias labels another stop. Use a unique label to resolve ambiguity. Each sketch needs the same scenes, once each. To compare one or two sketches and the saved result blind, replace `--fields board` with `--panel 3 --goal "Pick a print"`. Send each reviewer their own packet. The tour ID identifies the saved option at reveal. Keep its name free.
 
 This is a check of drawings. After implementation, run the flow again on the build to verify the interactions and compare fresh results.
 

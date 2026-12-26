@@ -45,13 +45,15 @@ Save the result of a real choice before you change the code. For example, this v
 magpie review :5173 --mobile --flow '[{"route":"/","label":"cover"},{"click":".print","label":"chosen"}]' --fields id,board
 ```
 
-Draw a different way to choose. In a local `rough.html` put the opening in `<main data-idea="fold" data-scene="cover">` and the chosen design in a second main with `data-idea="fold" data-scene="chosen"`. Use the returned tour ID in place of `TOUR`.
+Draw a different way to choose. Keep fonts and images in the sketch folder or its subfolders. In a local `rough.html` put the opening in `<main data-idea="fold" data-scene="cover">` and the chosen design in a second main with `data-idea="fold" data-scene="chosen"`. Use the returned tour ID in place of `TOUR`.
 
 ```sh
 magpie review rough.html --against TOUR --fields board
 ```
 
-Only the sketch runs. The app can be closed. Try a new arrangement and repeat the second command. You can pick just one scene, use `shot-2` for the second captured stop, or add a second idea with the same scenes. A download step shows the rendered file. Add `--panel 3 --goal "Choose a print"` for a blind comparison. When the new build is ready, run the original flow again to check the interaction.
+Only the sketch runs. The app can be closed. Try a new arrangement and repeat the second command. You can pick just one scene, use `shot-2` for the second captured stop, or add a second idea with the same scenes. A download step shows the rendered file. For a blind comparison, replace `--fields board` with `--panel 3 --goal "Choose a print"` to get the packet paths. When the new build is ready, run the original flow again to check the interaction.
+
+[See an example](bench/design/REDESIGN.md) where the visitor’s pattern becomes the endpaper of an open book. Compare the sites, the drawings people saved and the cost of revisiting both designs.
 
 ## Draw the space for a title
 
@@ -130,7 +132,7 @@ Use Node 20.9 or newer. For public references behind an HTTP or HTTPS environmen
 
 ```sh
 sha256sum -c SHA256SUMS
-npm install ./magpie-0.2.0.tgz playwright
+npm install ./magpie-0.2.1.tgz playwright
 npx playwright install chromium
 npx magpie guide
 ```
