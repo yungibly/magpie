@@ -171,9 +171,9 @@ async function renderBoard(sharp,frames,{width,height,channels,data,tiles,labels
 
 // Decode each PNG or WebP once, locally. The low-pass glance can use the
 // already reduced colour tiles instead of loading the full screenshots again.
-export async function board(_browser,rows,dir) {
+export async function board(_browser,rows,dir,only=false) {
   const {default:sharp}=await import('sharp')
-  const big=boardLayout(rows,false),small=boardLayout(rows,true)
+  const big=boardLayout(rows,false),small=!only&&boardLayout(rows,true)
   const frames=rows.flat()
   // CSS grayscale(100%) weights sRGB channels directly. A conversion to
   // linear-light gray would brighten saturated areas in the glance.
@@ -191,12 +191,14 @@ export async function board(_browser,rows,dir) {
     const pixels=await source.resize(width,height,{fit:'fill',kernel:'mitchell'})
       .flatten({background:'#fff'}).toColourspace('srgb').raw().toBuffer()
     big.place(i,pixels)
+    if(!small)return
     const t=small.tiles[i]
     const preview=await sharp(pixels,{raw:{width,height,channels:3}})
       .resize(t.width,t.height,{fit:'fill'}).recomb([luma,luma,luma]).blur(1.8).extractChannel(0).raw().toBuffer()
     small.place(i,preview)
   })
-  const paths={glance:join(dir,'glance.webp'),board:join(dir,'board.webp')}
-  await Promise.all([renderBoard(sharp,frames,small,paths.glance),renderBoard(sharp,frames,big,paths.board)])
+  const paths={board:join(dir,'board.webp')}
+  if(small)paths.glance=join(dir,'glance.webp')
+  await Promise.all([small&&renderBoard(sharp,frames,small,paths.glance),renderBoard(sharp,frames,big,paths.board)])
   return paths
 }

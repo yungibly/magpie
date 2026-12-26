@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {join} from 'node:path'
+import {join,dirname} from 'node:path'
 import {readFile,writeFile,readdir} from 'node:fs/promises'
 import {createServer} from 'node:http'
 import {once} from 'node:events'
@@ -532,4 +532,29 @@ test('film keeps a real transition frame, even if the final view returns to the 
   const out=await film([[{tile,view,gesture}]],store.home)
   assert.equal(view.motion.sampleMs,160)
   assert.equal((await sharp(out).metadata()).format,'webp')
+})
+
+test('board-only journeys keep action order and write just the same sheet',async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  let clicks=0
+  const server=createServer((req,res)=>{
+    if(req.url==='/chosen')clicks++
+    if(req.url!=='/')return res.writeHead(204).end()
+    res.writeHead(200,{'content-type':'text/html'})
+    res.end(`<!doctype html><meta name="viewport" content="width=device-width">
+      <button onclick="fetch('/chosen');this.remove();document.body.style.background='navy'">Change</button>`)
+  }).listen(0,'127.0.0.1')
+  t.after(()=>server.close())
+  await once(server,'listening')
+  const run=(...args)=>invoke(['review',':'+server.address().port,'--mobile','--widths','390',...args],store)
+  const flow=['--flow','[{"route":"/"},{"click":"button"}]']
+  const fast=await run(...flow,'--fields','board')
+  assert.equal(clicks,1)
+  assert.deepEqual(await readdir(dirname(fast.board)),['board.webp'])
+  const full=await run(...flow,'--fields','board,id')
+  assert.equal(clicks,2)
+  assert.match(full.id,/^t-/)
+  assert.deepEqual(await readFile(fast.board),await readFile(full.board))
+  await assert.rejects(run('--route','https://example.org','--fields','board'),/local origin/)
 })

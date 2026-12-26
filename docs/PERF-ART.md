@@ -191,3 +191,17 @@ In `scroll` compare `8cf8a2e` with the early exposure in `be70537`. Two rounds a
 ### Reading the timing data
 
 `saved` and `live` are the board measurements above, with milliseconds and round `i` starting at zero after warm-up. For `sketch`, use rounds above zero and `t` in seconds. The modes are base, pilot, ideas and sheet in table order. For `plates`, `retitle` and `newInk`, use rounds above zero. Arrays give the earlier build first even when it ran second. Plate times are milliseconds. Retitling and ink times are seconds. For `edits` compare timed rows only, grouping by pair. The `scroll` visits include both rounds, with the earlier version numbered zero.
+
+## First look at a working journey
+
+Run `magpie review :5173 --flow steps.json --mobile --fields board` to see the actual choices before spending time on measurements. Ask for `board,id` to retain PNGs and a reusable report. With ordinary viewport steps, just asking for the board now writes one file. The command still waits for fonts and media and checks navigation at each stop.
+
+We ran four warm pairs per site against `a144eff` in the same Node process and Chromium session. Each call starts with fresh pages at 1440 and 390 px, four stops and eight views. Alternating order, one untimed pair per site. Somersault opens the home page and acts, then chooses Ricochet and Vela. First Bite opens the home page, guide and patch, then adds nettle. Night Post opens the home page and carriers, selects Moth and turns the sky to midnight.
+
+| Site | Earlier median ms | Sheet median ms | Median paired time saved | CLI CPU saved | Bytes saved |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Somersault 07 | 4,404 | 3,290 | 26.3% | 48.7% | 83.3% |
+| First Bite 08 | 3,968 | 3,028 | 25.1% | 41.3% | 83.3% |
+| Night Post 09 | 4,008 | 3,023 | 21.6% | 42.5% | 78.1% |
+
+Across the 12 timed pairs the sheet was faster in 12, with median paired savings of 24.3% elapsed time, 45.9% process CPU and 83.3% disk bytes. CPU excludes Chromium. The host was shared. Ten pairs produced identical boards. On First Bite the earlier command varied twice within one 29 × 32 px rectangle on the last row, at most six levels per channel on an 8-bit scale. All five sheets for each site matched one another. See `journey` records in [the measurements](../bench/design/studio-timings.jsonl), with the earlier result first and warm-ups numbered zero. The directory prefix for quick passes changed after timing.
