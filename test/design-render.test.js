@@ -4,6 +4,8 @@ import {mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import sharp from 'sharp'
+import {labelSvg} from '../src/core/image.js'
+import {contact} from '../src/design/board.js'
 import {board} from '../src/design/frames.js'
 import {quietRect,structure} from '../src/design/model/structure.js'
 
@@ -12,6 +14,24 @@ const temp=async t=>{
   t.after(()=>rm(dir,{recursive:true,force:true}))
   return dir
 }
+
+test('contact sheets keep the original labels, alpha flattening and gutters in both formats',async()=>{
+  const frame=async(width,height,background)=>({width,height,
+    image:await sharp({create:{width,height,channels:4,background}}).png().toBuffer()})
+  const a=await frame(160,105,'#dd114477'),b=await frame(90,170,'#1486ff')
+  const id='Left & <right>'
+  const layers=[]
+  for(const [view,left] of [[a,10],[b,180]]){
+    const input=await sharp(view.image).flatten({background:'#fff'}).png().toBuffer()
+    layers.push({input:labelSvg(view.width+'   '+id,view.width,{bg:'#222',px:14}),left,top:10},
+      {input,left,top:36})
+  }
+  for(const proof of [false,true]){
+    const source=sharp({create:{width:280,height:216,channels:3,background:proof?'#252526':'#555'}}).composite(layers)
+    const expected=await (proof?source.webp({quality:93,effort:1}):source.png({compressionLevel:3})).toBuffer()
+    assert.ok(expected.equals(await contact([{id,take:[],views:[a,b]}],proof)))
+  }
+})
 
 test('boards center each row at one scale, preserve crops and render the grayscale glance offline',async t=>{
   const dir=await temp(t)

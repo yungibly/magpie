@@ -1,5 +1,5 @@
 import sharp from 'sharp'
-import {labelSvg, MAX} from '../core/image.js'
+import {labelSvg, MAX, opaqueGrid} from '../core/image.js'
 import {paintField} from './model/attention-field.js'
 import {describeAttention} from './model/attention.js'
 import {distribution,shift} from './model/contrast-shift.js'
@@ -158,7 +158,7 @@ export async function tracing(rows) {
       top+=title+(pair?fit(high):2*fit(high)+gutter)+gap
     }
   }
-  const image=await sharp({create:{width,height:top,channels:3,background}}).composite(layers)
-    .webp({quality:93,effort:1}).toBuffer()
+  const board=await opaqueGrid({width,height:top,background},layers)
+  const image=await board.webp({quality:93,effort:1}).toBuffer()
   return {image,rows:reports,key,...(shifts.length&&{shifts})}
 }

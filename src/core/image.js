@@ -26,6 +26,26 @@ export const crop = (buf, { x, y, width, height }) => sharp(buf).extract({ left:
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 export const labelSvg = (text, width, { height = 26, bg = '#111', fg = '#fff', px = 13 } = {}) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="${bg}"/><text x="8" y="${height / 2 + px * 0.36}" font-family="Inter, Arial, sans-serif" font-size="${px}" font-weight="500" fill="${fg}">${esc(text)}</text></svg>`)
 
+// These grids contain only opaque RGB rectangles and our opaque SVG
+// labels. Stamp each row into place once instead of alpha-compositing
+// every layer into the entire page. Stream unusually tall grids as before.
+export async function opaqueGrid({ width, height, background }, layers) {
+  const create = { width, height, background, channels: 3 }
+  if (width * height > 16000000) return sharp({ create }).composite(layers)
+  const color = await sharp({ create: { ...create, width: 1, height: 1 } }).raw().toBuffer()
+  const pixels = Buffer.alloc(width * height * 3, color)
+  for (const { input, raw, left, top } of layers) {
+    const { data, info } = raw ? { data: input, info: raw }
+      : await sharp(input).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    const stride = info.width * 3
+    if (info.channels !== 3 || stride * info.height !== data.length || left < 0 || top < 0 ||
+        left + info.width > width || top + info.height > height) throw Error('Invalid RGB tile.')
+    for (let y = 0; y < info.height; y++)
+      data.copy(pixels, ((top + y) * width + left) * 3, y * stride, (y + 1) * stride)
+  }
+  return sharp(pixels, { raw: { width, height, channels: 3 } })
+}
+
 /** items: [{buf, label}]. Lays them out in a labelled grid. */
 export async function sheet(items, { cols = 2, gap = 12, width = MAX, bg = '#d4d4d8', maxCell = 1400, webp } = {}) {
   cols = Math.min(cols, items.length)
@@ -52,7 +72,10 @@ export async function sheet(items, { cols = 2, gap = 12, width = MAX, bg = '#d4d
     })
     y += lh + Math.max(...row.map(c => c.height)) + gap
   }
-  const image = sharp({ create: { width, height: y, channels: 3, background: bg } }).composite(comp)
+  const create = { width, height: y, channels: 3, background: bg }
+  const image = webp && cells.every(c => c.raw?.channels === 3)
+    ? await opaqueGrid(create, comp)
+    : sharp({ create }).composite(comp)
   return (webp ? image.webp(webp) : image.png()).toBuffer()
 }
 
