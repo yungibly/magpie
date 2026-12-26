@@ -96,3 +96,58 @@ test('smooth changes along an edge lift without taking the enclosed colour with 
   const crop=await sharp(item.outputs.cut).ensureAlpha().raw().toBuffer()
   assert.equal(crop[4*(21*43+21)+3],255)
 })
+
+test('the SVG proof previews the exported curves, holes and hatched paths in one ink',async t=>{
+  const {run,home}=await setup(t)
+  const path=join(home,'shape.png'),out=join(home,'marks')
+  const data=Buffer.alloc(80*60*4)
+  for(let y=4;y<56;y++)for(let x=4;x<76;x++){
+    const hole=x>=29&&x<51&&y>=18&&y<42
+    if(!hole)data[(y*80+x)*4+3]=255
+  }
+  await sharp(data,{raw:{width:80,height:60,channels:4}}).png().toFile(path)
+  const report=await run(path,'--ink','#b20','--svg','--out',out)
+  const {mark,hatch}=report.items[0].outputs
+  assert.deepEqual((await readdir(out)).sort(),['1-shape-hatch.svg','1-shape-mark.svg'])
+  for(const file of [mark,hatch]){
+    const xml=await readFile(file,'utf8')
+    assert.match(xml,/^<svg [^>]* fill="#bb2200"><path fill-rule="evenodd" d="M[-0-9 QLMlz]+"\/><\/svg>$/)
+    assert.ok(xml.split(' d="')[1].includes(file===hatch?'l':'Q'))
+    const {data,info:{width,height}}=await sharp(file).ensureAlpha().raw().toBuffer({resolveWithObject:true})
+    const at=(x,y)=>4*(Math.floor(height*y)*width+Math.floor(width*x))
+    for(const i of [at(.1,.1),at(.2,.4),at(.86,.8)])
+      assert.deepEqual([...data.subarray(i,i+4)],[187,34,0,255])
+    assert.equal(data[at(.5,.5)+3],0)
+    assert.equal(data[3],0)
+  }
+  const {board}=await run(path,'--svg','--ink','#b20','--fields','board')
+  assert.deepEqual(await readFile(board),await readFile(report.board))
+  assert.deepEqual(await readdir(dirname(board)),['proof.webp'])
+  await assert.rejects(run(path,'--svg','--out',out),/new directory/)
+})
+
+test('illustrations reject empty paths without writing partial output',async t=>{
+  const {run,home,path}=await setup(t)
+  const empty=join(home,'empty.png'),out=join(home,'empty')
+  await sharp({create:{width:30,height:27,channels:4,background:'#0000'}}).png().toFile(empty)
+  await assert.rejects(run(path,empty,'--svg','--out',out),/No printable/)
+  await assert.rejects(readdir(out),{code:'ENOENT'})
+  await assert.rejects(run(path,'--svg','--type','text'),/--svg/)
+})
+
+test('dark ground vector proofs hold coloured subjects and neutral highlights',async t=>{
+  const {run,home}=await setup(t)
+  const path=join(home,'night.png')
+  const data=Buffer.alloc(128*128*3,12)
+  for(let y=20;y<108;y++)for(let x=15;x<113;x++){
+    const i=(y*128+x)*3
+    if(x<55)data[i]=232
+    if(x>72)data.fill(190,i,i+3)
+  }
+  await sharp(data,{raw:{width:128,height:128,channels:3}}).png().toFile(path)
+  const {items:[{reverse,outputs}]}=await run(path,'--svg')
+  assert.equal(reverse,true)
+  const {data:alpha,info:{width,height}}=await sharp(outputs.mark).ensureAlpha().extractChannel(3).raw().toBuffer({resolveWithObject:true})
+  const mid=Math.floor(height/2)*width
+  assert.deepEqual([.25,.5,.75].map(f=>alpha[mid+Math.floor(width*f)]),[255,0,255])
+})

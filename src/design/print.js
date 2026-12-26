@@ -30,7 +30,7 @@ async function source(file){
 const cell=328,row=334,pad=10
 const raster=({data,width,height})=>sharp(data,{raw:{width,height,channels:4}})
 
-export async function printArt(lib,files,{ground='auto',ink='#152237',out,fields,compose}){
+export async function printArt(lib,files,{ground='auto',ink='#152237',out,fields,compose,svg}){
   if(files.length<1||files.length>8)throw Error('Choose one to eight local files after --art.')
   const color=rgb(ink)
   if(out!==undefined&&(!out.trim()||await lstat(resolve(out)).catch(()=>null)))throw Error('Use a new directory for --out.')
@@ -47,22 +47,26 @@ export async function printArt(lib,files,{ground='auto',ink='#152237',out,fields
     const subject=cut||src
     const {left=0,top=0,width,height}=subject
     const reverse=cut?.ground&&light(cut.ground)<122
-    const {wash,screen,solid}=separate(subject,color,reverse)
+    const {wash,screen,solid,mark,hatch}=svg?await (await import('./model/relief.js')).relief(subject,color,reverse):
+      separate(subject,color,reverse)
     const name=(index+1)+'-'+(parse(file).name.replace(/[^\w-]+/g,'-').slice(0,38)||'art')
-    const columns=[['source',src],['cut',subject],['ink',{data:wash,width,height}],['screen',{data:screen,width,height}]]
+    const columns=[['source',src],['cut',subject],...svg?[['mark',mark],['hatch',hatch]]:
+      [['ink',{data:wash,width,height}],['screen',{data:screen,width,height}]]]
     // Complete one source before decoding the next. Two columns at a
     // time overlap the ink encodes while bounding active image buffers.
     const plates=await across([...columns.entries()],async ([col,[kind,image]])=>{
       const x=pad+col*cell,y=pad+index*row
-      const title=col===0?name:col===1&&!cut?'Full frame':kind==='screen'&&solid?'Solid ink':kind
+      const title=!image?'No contours':col===0?name:col===1&&!cut?'Full frame':kind==='screen'&&solid?'Solid ink':kind
       tiles.push({input:labelSvg(title,cell-pad),left:x,top:y})
-      const {data,info}=await raster(image).resize(cell-pad,row-26-pad,{fit:'inside'})
+      if(!image)return
+      const vector=svg&&col>=2
+      const {data,info}=await (vector?sharp(image):raster(image)).resize(cell-pad,row-26-pad,{fit:'inside'})
         .flatten({background:col>=2?preview:col? '#c8c5b8':'#eee'}).raw().toBuffer({resolveWithObject:true})
       tiles.push({input:data,raw:{width:info.width,height:info.height,channels:3},left:x+Math.floor((cell-pad-info.width)/2),
         top:y+26+Math.floor((row-26-pad-info.height)/2)})
-      if(quick||!col||kind==='cut'&&!cut&&!compose||kind==='screen'&&solid)return
-      const asset=kind==='cut'&&!cut?'photo':kind,key=name+'-'+asset+'.webp'
-      const imageBytes=await raster(image).webp(col===1?{quality:92,effort:1}:{lossless:true,quality:8,effort:0}).toBuffer()
+      if(quick||svg&&col<2||!col||kind==='cut'&&!cut&&!compose||kind==='screen'&&solid)return
+      const asset=kind==='cut'&&!cut?'photo':kind,key=name+'-'+asset+(vector?'.svg':'.webp')
+      const imageBytes=vector?image:await raster(image).webp(col===1?{quality:92,effort:1}:{lossless:true,quality:8,effort:0}).toBuffer()
       const path=join(dest,key)
       if(out===undefined)await save(path,imageBytes)
       else exports.push([path,imageBytes])
@@ -80,11 +84,12 @@ export async function printArt(lib,files,{ground='auto',ink='#152237',out,fields
     await mkdir(dest,{mode:0o700}).catch(e=>{throw Error('Use a new directory under an existing parent for --out ('+e.code+').')})
     for(const [file,bytes] of exports)await save(file,bytes)
   }
-  const limit='Compare edges and detail against source. Similar colours can lose detail. Use --ground keep for the full frame.'
+  const limit=svg?'Inspect fine detail and detached shapes. To recolour, change fill on the SVG.':
+    'Compare edges and detail against source. Similar colours can lose detail. Use --ground keep for the full frame.'
   const report={format:'magpie/art@1',id,board,ink:color,items,path,limit}
   await persist(path,report)
   const summary=[board,...items.map(i=>i.name+' · '+i.crop[2]+'×'+i.crop[3]+' · '+
     Object.keys(i.outputs).join(', ')+(i.reverse?' · reversed light on dark':'')),
-    'WebP files  '+dest,limit,path].join('\n')
+    (svg?'SVG files  ':'WebP files  ')+dest,limit,path].join('\n')
   return {report,summary}
 }

@@ -17,6 +17,10 @@ Open both references at desktop and phone size. Use saved studies if available. 
 
 Open both proofs for the one you chose. Check the cut edges against the originals. Use --ground keep if the photograph works better intact. Edit rough.html. For interactive studies try the controls and keep one instance of the pair. Keep licences with assets.
 
+When a picture needs a second life in the interface or on a print, try drawing it in one ink. Inspect both SVGs at their final size. Can the artwork change with the choice? Keep it only if it earns the space.
+
+    magpie direction --art a.jpg b.jpg --svg --out prints
+
 Invent at least one composition the sheet missed. Without photos, work with the actual object, lettering or an original drawing.
 
 **Sketch two or three competing ideas before building.** For each, draw the result of a real choice and the opening that leads to it. Try making the object itself do something. A shared logo and colour are easy. Look for a gesture that can change meaning.

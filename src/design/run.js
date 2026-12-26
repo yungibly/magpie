@@ -45,10 +45,10 @@ function route(cmd,{args,flags:f}) {
     }
     return mode('points','at board')
   }
-  if(cmd==='direction'&&any('art ink ground out')){
+  if(cmd==='direction'&&any('art ink ground out svg')){
     if(!f.art||f.widths!==undefined)throw Error('Use --art with local files and no --widths.')
     if(f.type)return mode('compose','art ink ground out type font weights')
-    return mode('print','art ink ground out')
+    return mode('print','art ink ground out svg')
   }
   if(cmd==='direction'&&any('type font tracks weights lines heights max clamp theme')){
     if(args.length>1)throw Error('Use one study with --type.')
