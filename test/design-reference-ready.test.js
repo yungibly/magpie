@@ -4,6 +4,8 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {launchBrowser,observePage} from '../src/design/capture.js'
+import {createServer} from 'node:http'
+import {once} from 'node:events'
 
 let browser,dir
 before(async()=>{
@@ -13,6 +15,42 @@ before(async()=>{
 after(async()=>{
   await browser?.close()
   if(dir)await rm(dir,{recursive:true,force:true})
+})
+
+test('document replacement explains the fallback without exposing its query or replaying navigation',async t=>{
+  let visits=0
+  const server=createServer((req,res)=>{
+    if(req.url!=='/favicon.ico')visits++
+    res.writeHead(200,{'content-type':'text/html'}).end('<h1>Start</h1>')
+  }).listen(0,'127.0.0.1')
+  t.after(()=>server.close())
+  await once(server,'listening')
+  const url='http://127.0.0.1:'+server.address().port+'/'
+  for(const path of ['unsupported','en/unsupported-browser.html','exhibition']){
+    const shared={async newContext(options){
+      const context=await browser.newContext(options)
+      const session=context.newCDPSession.bind(context)
+      context.newCDPSession=async page=>{
+        const cdp=await session(page)
+        const send=cdp.send.bind(cdp)
+        cdp.send=async(method,params)=>{
+          if(method==='Runtime.evaluate'){
+            await page.goto(url+path+'?private=1')
+            throw Error('Cannot find context with specified id')
+          }
+          return send(method,params)
+        }
+        return cdp
+      }
+      return context
+    }}
+    await assert.rejects(observePage({url},undefined,{browser:shared}),e=>{
+      assert.match(e.message,path==='exhibition'?/final destination/:/unsupported-browser/)
+      assert.doesNotMatch(e.message,/private/)
+      return true
+    })
+  }
+  assert.equal(visits,6)
 })
 
 async function capture(html,shared=browser) {
