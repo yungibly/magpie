@@ -77,3 +77,21 @@ test('art rejects incompatible options and only exports complete sets of valid l
   await assert.rejects(run(path,'--font','font.ttf'),/--font/)
   await assert.rejects(run('https://example.org/x.jpg'),/local/)
 })
+
+test('smooth changes along an edge lift without taking the enclosed colour with them',async t=>{
+  const {run,home}=await setup(t)
+  const path=join(home,'scan.png')
+  const data=Buffer.alloc(160*100*3)
+  for(let y=0;y<100;y++)for(let x=0;x<160;x++){
+    const v=Math.round(49*(1-Math.abs(x-80)/80)*(1-y/100))
+    const i=(y*160+x)*3
+    const rim=(y===30||y===70)&&x>=60&&x<=100||(x===60||x===100)&&y>=30&&y<=70
+    data[i]=rim?220:v
+    data[i+1]=rim?200:Math.round(v/4)
+  }
+  await sharp(data,{raw:{width:160,height:100,channels:3}}).png().toFile(path)
+  const {items:[item]}=await run(path)
+  assert.deepEqual(item.crop,[59,29,43,43])
+  const crop=await sharp(item.outputs.cut).ensureAlpha().raw().toBuffer()
+  assert.equal(crop[4*(21*43+21)+3],255)
+})

@@ -37,7 +37,7 @@ function settings({args,flags:f}) {
   return {copy,boxes,fonts,weights,tracks,max:numbers('max',240,8,360)[0],clamp:!!f.clamp,dark:f.theme==='dark'}
 }
 
-async function readFaces(fonts) {
+export async function readFaces(fonts) {
   const names=new Set(),faces=[]
   let total=0
   for(const spec of fonts) {
@@ -62,7 +62,7 @@ async function readFaces(fonts) {
 
 // CDP reports the actual variable range and any platform fallback. A resolved
 // FontFace alone says nothing about coverage of the particular headline.
-async function load(page,faces,{copy,weights},warnings) {
+export async function loadFaces(page,faces,{copy,weights},warnings) {
   const cdp=await page.context().newCDPSession(page)
   const meta=new Map()
   cdp.on('CSS.fontsUpdated',({font})=>{if(font)meta.set(font.fontFamily,font)})
@@ -125,7 +125,7 @@ export async function typeset(lib,ctx,connect) {
   const {browser}=await connect()
   const page=await browser.newPage({offline:true,serviceWorkers:'block',acceptDownloads:false})
   try{
-    const faces=await load(page,files,opts,warnings)
+    const faces=await loadFaces(page,files,opts,warnings)
     const result=await page.evaluateHandle(fit,{...opts,fonts:faces})
     const {specimens,image}=await result.evaluate(sheet)
     for(const s of specimens){

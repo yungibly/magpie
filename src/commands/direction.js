@@ -17,4 +17,10 @@ Inspect the source, cut, continuous ink and halftone. A mostly flat edge can be 
 The longest side is at most 1800px. --out writes assets to a new directory.
 Use --fields board alone to preview without writing assets.
 
+magpie direction [NAME ...] --art PHOTO [PHOTO ...] --type "Your title" --font face.woff2 [--out DIR]
+Study three editable image and type arrangements on desktop and phone. Choose up to two saved
+studies for colours and one to three project photos. Use | to split a word or \\n to split a line.
+Use one --weights value (default 800). --out writes a new folder with the project font and assets.
+Try your own interpretation in rough.html, then review it with --ideas --mobile.
+
 ${typeOptions.usage}`, {multi:['take','crop',...typeOptions.flags.multi],bool:['board','art',...typeOptions.flags.bool]})
