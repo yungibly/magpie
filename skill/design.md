@@ -44,7 +44,7 @@ Supply your own lift function. Use SVG fill-rule="evenodd" or canvas. Keep the w
     magpie direction --art a.jpg b.jpg --svg --out prints
     magpie direction print studio@40 --art a.jpg b.jpg --type Ash --type Oak --font face.woff2 --out choices
 
-Use a fresh output folder. Compare source, extracted figure, ink and halftone. Use `--ground keep` to preserve a picture’s surroundings. With SVG compare the smooth mark and hatched illustration. The last example makes rough.html with selectable photos. Use one name per picture. For a poster, give only one title and split it with |. Consider a composition the generated studies missed.
+Use a fresh output folder. For a single illustration on scanned paper add `--ground paper`. Check detached detail and pale areas on a dark colour. Compare source, extracted figure, ink and halftone. Use `--ground keep` to preserve a picture’s surroundings. With SVG compare the smooth mark and hatched illustration. The last example makes rough.html with selectable photos. Use one name per picture. For a poster, give only one title and split it with |. Consider a composition the generated studies missed.
 
 ## Compare before polishing
 

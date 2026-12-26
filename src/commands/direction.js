@@ -10,10 +10,12 @@ Use NAME@55 to pick a saved scroll stop.
 Inspect one or more sources, or select just the relationships you want from each. Mixed briefs
 preserve evidence and width changes. Images, type and proportions need interpretation.
 
-magpie direction --art PHOTO [PHOTO ...] [--ink '#153073'] [--ground auto|keep|HEX] [--svg] [--out DIR]
+magpie direction --art PHOTO [PHOTO ...] [--ink '#153073'] [--ground auto|keep|paper|HEX] [--svg] [--out DIR]
 Make a proof and transparent WebP files from 1–8 local JPEG, PNG or WebP images you can use.
 Inspect the source, cut, continuous ink and halftone. A mostly flat edge can be lifted.
 --ground keep skips removal. With HEX give the colour at the edge. A dark ground reverses the ink.
+Use --ground paper for one connected illustration on light, uneven stock. Inspect pale areas, edges
+and detached details against the original. Separate marks can be lost. Keep the artist credit.
 The longest side is at most 1800px. --out writes assets to a new directory.
 With --svg make one-colour vector illustrations instead. Compare a smooth mark and a hatched print.
 Check details and stray shapes against the source. Edit the paths or change the root fill to recolour.
