@@ -38,12 +38,13 @@ Use route, click, hover, fill or select and a string "value" for fill and select
 Use still PNG, JPEG, WebP or self-contained SVG up to 12 MiB. A panel shows the export at this step.
 Add "expect":"/receipt" on a click to wait for a redirect. Only run trusted steps.
 
-magpie review :5173 :5174 [:5175] --panel 3 --goal "Choose a seat" [--flow path.json] [--mobile] [--full]
-Replay one trusted flow or list of --route paths on two or three local builds. Each width
+magpie review :5173 [:5174] [:5175] --panel 3 --goal "Choose a seat" [--flow path.json] [--mobile] [--full]
+With one build get independent criticism, a rating and at most one experiment per reviewer.
+Replay one trusted flow or list of --route paths on one to three local builds. Each width
 starts fresh. Each reviewer gets a private folder. --ref NAME includes that reference.
 Use decide RUN for the reveal. With saved tours or screenshots use match instead.
 For static sketches use magpie review a.html b.html --panel 3 --goal "Choose a print".
-Without routes or a flow, ask which idea to develop and which execution works best today.
+With several drafts and no steps, ask which idea to develop and which execution works best today.
 
 magpie review FILE|:PORT/path [--goal TASK] [--bind title=h1 --bind action=.buy]
   [--pair title,action] [--map] [--full] [--stress cases.json] [--css file.css] [--recall TOPIC] [--raw]
