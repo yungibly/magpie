@@ -11,10 +11,13 @@ export function rgb(s){
   return (code.length===3?code.replace(/./g,c=>c+c):code).match(/../g).map(c=>parseInt(c,16))
 }
 
-async function source(file){
+export async function input(file){
   const size=await lstat(file).catch(()=>null)
   if(!size?.isFile()||size.size>24*1024**2)throw Error('Use local image files up to 24 MiB each.')
-  const buf=await readFile(file)
+  return readFile(file)
+}
+
+async function source(buf){
   if(!(buf.toString('hex',0,8)==='89504e470d0a1a0a'||buf.toString('hex',0,3)==='ffd8ff'||
       (buf.toString('latin1',0,4)==='RIFF'&&buf.toString('latin1',8,12)==='WEBP')))
     throw Error('Use a JPEG, PNG or WebP.')
@@ -30,7 +33,7 @@ async function source(file){
 const cell=328,row=334,pad=10
 const raster=({data,width,height})=>sharp(data,{raw:{width,height,channels:4}})
 
-export async function printArt(lib,files,{ground='auto',ink='#152237',out,fields,compose,svg}){
+export async function printArt(lib,files,{ground='auto',ink='#152237',out,fields,compose,svg,buffers}){
   if(files.length<1||files.length>8)throw Error('Choose one to eight local files after --art.')
   const color=rgb(ink)
   if(out!==undefined&&(!out.trim()||await lstat(resolve(out)).catch(()=>null)))throw Error('Use a new directory for --out.')
@@ -42,7 +45,7 @@ export async function printArt(lib,files,{ground='auto',ink='#152237',out,fields
   const quick=out===undefined&&fields?.trim()==='board'
   const tiles=[],items=[],exports=[]
   for(const [index,file] of files.entries()){
-    const src=await source(file)
+    const src=await source(buffers?.[index]??await input(file))
     const cut=lift(src.data,src.width,src.height,ground,src.jpeg)
     const subject=cut||src
     const {left=0,top=0,width,height}=subject
