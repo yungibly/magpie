@@ -49,6 +49,7 @@ function route(cmd,{args,flags:f}) {
   }
   if(cmd==='review') {
     const shared='theme wait ref '
+    if(f.panel!==undefined)return mode('panel',shared+'panel goal route flow mobile full')
     if (any('route track flow live mobile crops') || (f.full && args.length===1 && any('ref trace edit cut try'))) {
       if(args.length!==1)throw Error('Use one local origin for a journey.')
       return mode('tour',shared+'route track flow live mobile crops goal css trace full cut try edit')
@@ -67,7 +68,7 @@ export async function execute(name,ctx) {
     const guide=await readFile(new URL('../../skill/design.md',import.meta.url),'utf8')
     return print({guide},guide)
   }
-  if(args.length&&!['direction','proof','typeset','match'].includes(cmd)) throw Error('Unexpected arguments. See magpie '+cmd+' --help.')
+  if(args.length&&!['direction','proof','typeset','match','panel'].includes(cmd)) throw Error('Unexpected arguments. See magpie '+cmd+' --help.')
   const lib=await workspace(ctx.store)
   const connect=async()=>({browser:(await ctx.browser()).context.browser()})
   if(cmd==='points'){
@@ -85,10 +86,10 @@ export async function execute(name,ctx) {
     const result=await proof(lib,ctx.args,{...f,waitMs:number(f.wait),styles:await styles(f.try)},connect)
     return print(result,describe(result))
   }
-  if(cmd==='match') {
+  if(cmd==='match'||cmd==='panel') {
     const {match}=await import('./match.js')
-    const result=await match(lib,ctx.args,f)
-    return print(result,[result.goal,...result.packets,result.next].join('\n'))
+    const result=await match(lib,ctx.args,f,cmd==='panel'?connect:undefined)
+    return print(result,[result.goal,...result.packets,...(result.warnings||[]),result.next].join('\n'))
   }
   if(cmd==='decide') {
     if(!arg||!f.votes&&!arg.startsWith('m-')) throw Error('Use magpie decide RUN --votes FILE.')

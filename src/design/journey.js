@@ -1,5 +1,7 @@
 import {join} from 'node:path'
-import {link} from 'node:fs/promises'
+import {link,mkdtemp,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {parseWidths} from './library.js'
 import {readRecord,newRun,persist,save,board,across,targets,folder} from './frames.js'
 import {commonWidths} from './common-widths.js'
 import {localURL} from './prove.js'
@@ -97,7 +99,7 @@ function readFrame(extract,inspect,labels) {
   return {sample,findings,copy,extra}
 }
 
-async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings,checkLabels,crops,trace,full,editPlan},dir) {
+async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css,bindings,checkLabels,crops,trace,full,editPlan,panel},dir) {
   const height=width<=500?844:900
   const limit=Math.min(12000,Math.floor(12000000/width))
   const phone=!!mobile&&width<768
@@ -133,14 +135,17 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
     if(steps[0].action!=='route')await load(url.href)
     const frames=[]
     const viewport=camera(page)
-    let frozen
-    const read=`(${readFrame})(${extract},${inspect},${checkLabels?labels:null})`
+    let frozen,tapUntil=0
+    const read=panel?null:`(${readFrame})(${extract},${inspect},${checkLabels?labels:null})`
     for(const [i,{action,arg,show,value,expect,label}] of steps.entries()) {
       try {
         if(action==='route')await load(new URL(arg,url).href)
         else {
           const item=page.locator(arg)
-          if(action==='click')await (phone?item.tap():item.click())
+          if(action==='click'){
+            await (phone?item.tap():item.click())
+            if(phone&&!live)tapUntil=performance.now()+210
+          }
           if(action==='hover')await item.hover()
           if(action==='fill')await item.fill(value)
           if(action==='select')await item.selectOption(value)
@@ -164,6 +169,27 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           }
           const [ready,motion]=await Promise.all([page.evaluate(`(${pageReady})(${full?limit:'innerHeight'},true)`),
             live?page.evaluate(observeMotion,Number(live)):undefined])
+          // The compositor can tint the tapped control well after the DOM
+          // settles. Count the navigation and media wait toward that window.
+          const tint=tapUntil-performance.now()
+          if(tint>0)await page.waitForTimeout(tint)
+          // Blind packets only need the requested pixels. Keep the same
+          // navigation checks and readiness, but skip unused measurements,
+          // duplicate screenshots, per-site reports and contact sheets.
+          if(panel){
+            const {h,w,scrolled}=await page.evaluate(full=>({
+              h:full?Math.max(innerHeight,document.scrollingElement.scrollHeight):innerHeight,
+              w:innerWidth,scrolled:scrollY!==0
+            }),!!full)
+            if(w!==width||!full&&h!==height)throw Error('Unexpected viewport. Check the viewport meta tag.')
+            if(h>limit)throw Error('Full page exceeds the capture limit. Use viewport panels or shorten this state.')
+            const image=full&&(h>height||scrolled)
+              ?await page.screenshot({type:'png',fullPage:true,clip:{x:0,y:0,width,height:h},timeout:10000})
+              :await viewport(null,true)
+            if(image.readUInt32BE(16)!==width||image.readUInt32BE(20)!==h)
+              throw Error('Unexpected image dimensions. Check the viewport and page height.')
+            return {image,ready}
+          }
           // Freeze before the final capture. A timed confirmation can expire
           // while computing paint or saving a full-page image.
           if(editPlan&&i===steps.length-1){
@@ -206,6 +232,12 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
         const {ready,motion,sample,findings,tracks,coverage,extra,image,copy}=captured
         const file=join(dir,width+'-'+(i+1)+'.png')
         await save(file,image)
+        if(panel){
+          if(!ready)problems.add('Page or media still changing.')
+          for(const issue of problems)frames.push(width+'px, step '+(i+1)+' · '+issue)
+          problems.clear()
+          continue
+        }
         if(frozen)Object.assign(frozen,{image,path:file})
         if(captured.framing) {
           const {crops,diagram,changed}=captured.framing
@@ -259,16 +291,53 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
   }finally{await page.close().catch(()=>{})}
 }
 
+async function itinerary({route,flow}) {
+  if(route&&flow!==undefined)throw Error('Choose either --route or --flow.')
+  return flow!==undefined?readRecord(flow,100000):route?.map(route=>({route}))
+}
+
+// Prepare all builds from one read of the steps before the first action.
+// Staging images are private, short lived and never part of the reveal.
+export async function reviewPanel(inputs,options,connect,assemble) {
+  const {wait='0',theme='light',mobile,full}=options
+  if(!/^\d{1,5}$/.test(wait)||Number(wait)>10000)throw Error('Use --wait with 0–10000 milliseconds.')
+  if(!['light','dark'].includes(theme))throw Error('Use a light or dark theme.')
+  const widths=parseWidths(options.widths)
+  const actions=await itinerary(options)
+  const plans=inputs.map(input=>{
+    const url=localURL(input)
+    if(url.protocol==='file:')throw Error('Use running local builds for a panel.')
+    const steps=plan(url,actions===undefined?[{route:url.href}]:actions)
+    if(widths.length*steps.filter(s=>s.show).length>24)throw Error('Use at most 24 frames per build.')
+    return {url,steps}
+  })
+  const {browser}=await connect()
+  const dir=await mkdtemp(join(tmpdir(),'magpie-panel-'))
+  const opts={panel:true,theme,waitMs:Number(wait),mobile,full}
+  try {
+    const dirs=[],warnings=new Set()
+    for(const [i,{url,steps}] of plans.entries()){
+      const dest=await folder(dir,String(i))
+      dirs.push(dest)
+      const runs=await across(widths,w=>run(browser,url,steps,w,opts,dest),2)
+      for(const r of runs)for(const issue of r.frames)warnings.add(issue)
+    }
+    const result=await assemble(dirs)
+    if(warnings.size)result.warnings=[...warnings]
+    return result
+  } finally {await rm(dir,{recursive:true,force:true})}
+}
+
 export async function journey(lib,options,{browser}) {
-  const {route,flow,goal}=options
+  const {goal}=options
   const url=localURL(options.url)
   if(url.protocol==='file:')throw Error('Use a running local app for a tour.')
-  if(route&&flow)throw Error('Choose either --route or --flow.')
   if(options.css!==undefined&&(!options.css.trim()||options.css.length>100000||/@import\b/i.test(options.css)))
     throw Error('Choose self-contained CSS up to 100000 characters without @import.')
   if(options.live!==undefined&&(!/^\d+$/.test(options.live)||+options.live<100||+options.live>5000))
     throw Error('Use --live with 100–5000 milliseconds.')
-  const steps=plan(url,flow?await readRecord(flow,100000):(route||[url.href]).map(route=>({route})))
+  const actions=await itinerary(options)
+  const steps=plan(url,actions===undefined?[{route:url.href}]:actions)
   const widths=await commonWidths(lib,options,{preferDefaults:true})
   if(options.edit||options.cut||options.styles){
     if(!steps.at(-1).show)throw Error('Capture the last step to test edits on its result.')

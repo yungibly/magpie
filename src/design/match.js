@@ -54,14 +54,11 @@ function shuffle(items){
   return items
 }
 
-export async function match(lib,inputs,{goal,panel=1,ref=[]}) {
-  const count=inputs.length,ranked=count===3,letters='ABC'.slice(0,count)
+export async function match(lib,inputs,options,connect) {
+  const {goal,panel=1,ref=[]}=options,count=inputs.length
   if(![2,3].includes(count)||inputs.some(s=>!s)||!goal?.trim()||goal.length>4000||!/^[1-9]$/.test(panel))
-    throw Error('Choose two or three tours or folders, --goal and optionally --panel 1–9.')
-  const dirs=inputs.map(name=>identity(lib,name))
-  const files=await frames(dirs[0])
-  for(const other of dirs.slice(1))
-    if(files.join()!==(await frames(other)).join())throw Error('All sites need matching width and step numbers.')
+    throw Error(connect?'Choose two or three local builds, --goal and --panel 1–9.':
+      'Choose two or three tours or folders, --goal and optionally --panel 1–9.')
   if(ref.length>3)throw Error('Include at most three saved studies in the review.')
   const studies=[]
   if(ref.length) {
@@ -71,6 +68,19 @@ export async function match(lib,inputs,{goal,panel=1,ref=[]}) {
       studies.push(await readFile(study.board))
     }
   }
+  const assemble=dirs=>packetSet(lib,inputs,dirs,{goal,panel,studies})
+  if(connect){
+    const {reviewPanel}=await import('./journey.js')
+    return reviewPanel(inputs,options,connect,assemble)
+  }
+  return assemble(inputs.map(name=>identity(lib,name)))
+}
+
+async function packetSet(lib,inputs,dirs,{goal,panel,studies}) {
+  const count=inputs.length,ranked=count===3,letters='ABC'.slice(0,count)
+  const files=await frames(dirs[0])
+  for(const other of dirs.slice(1))
+    if(files.join()!==(await frames(other)).join())throw Error('All sites need matching width and step numbers.')
   const {dir,id}=await newRun(lib,'m')
   const filesByWidth=new Map(),hashes={},cache=new Map()
   const key=[],packets=[]
