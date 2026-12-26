@@ -290,15 +290,20 @@ async function visit(browser, req, observe, focused) {
   })
   const stop = new AbortController()
   const timeout = setTimeout(() => { stop.abort(); context.close().catch(() => {}) }, 33000 + 2500 * stops.length + waitMs + (observe ? 10000 : 0) + (req.wheel ? 15000 : 0))
-  let status = 0
+  let page, status = 0, destination = ''
   try {
-    const page = await context.newPage()
+    page = await context.newPage()
     await prepareViewport(page)
     let scriptErrors = 0
     if(stops.length) page.on('pageerror',()=>scriptErrors++)
     // Chromium can reject goto() on a response with an empty error body.
     page.on('response', response => {
-      if (response.request().isNavigationRequest() && response.frame() === page.mainFrame()) status = response.status()
+      if (response.request().isNavigationRequest() && response.frame() === page.mainFrame()) {
+        status = response.status()
+        // The response can arrive before the new frame commits. page.url()
+        // may still be the previous address when Chromium drops the world.
+        destination = new URL(response.url()).pathname
+      }
     })
     context.on('page', tab => { if (tab !== page) tab.close().catch(() => {}) })
     const cdp = await context.newCDPSession(page)
@@ -413,7 +418,16 @@ async function visit(browser, req, observe, focused) {
     return top
   } catch (error) {
     if (status >= 400) throw Error('The site returned HTTP ' + status + '.')
+    const changed = /Inspected target navigated|Cannot find context with specified id|Execution context was destroyed/.test(error.message)
+    // Disposing the context during a cross-document commit can leave
+    // Chromium waiting for a target that has already been replaced.
+    if (changed && destination && destination !== target.pathname && page && !page.isClosed())
+      await page.waitForURL(u=>u.pathname===destination,{waitUntil:'domcontentloaded',timeout:1500}).catch(()=>{})
+    if ((changed || stop.signal.aborted) && destination !== target.pathname &&
+        /\/(?:unsupported(?:-browser)?|browser-not-supported)(?:\.html?)?\/?$/i.test(destination))
+      throw Error('The site redirected to an unsupported-browser page. Choose another reference.')
     if (stop.signal.aborted || error.name === 'TimeoutError') throw Error('The site took too long to respond.')
+    if (changed) throw Error('The document changed during capture. Try the final destination directly.')
     if (/^page\.goto:|^getaddrinfo/.test(error.message)) throw Error('Could not load this site. Check the address or try another page.')
     throw error
   } finally {
