@@ -49,6 +49,8 @@ touch settings. Record a tour with review :PORT --flow steps.json --mobile --fie
 magpie review :PORT (--route / --route /catalog | --flow path.json) [--ref NAME] [--mobile]
   [--crops] [--full] [--trace] [--track actions=.buy] [--live MS] [--css file.css] [--goal TASK]
 For a fast look at a journey use --fields board. Add id to keep the individual frames and report.
+On measured tours and sketches, open spacing if present. It compares touching display letters
+with a shift in em. Test the full setting with --try. The diagram keeps the line breaks fixed.
 --live MS watches overflow. Open film for sampled transitions on clicks, hovers or selections.
 --full saves entire pages alongside the original viewports, including after actions.
 --crops puts sources beside rendered images in art. Add --full to include images below the fold.

@@ -90,12 +90,13 @@ async function observeStep(page,read) {
 // can change between browser calls. Keep unused diagnostics in the page.
 function readFrame(extract,inspect,labels,joins) {
   const y=scrollY
-  const {width,pageHeight,boxes,warnings}=joins(onBox=>extract({minY:y,maxHeight:y+innerHeight,onBox}))
+  const {width,pageHeight,boxes,warnings,spacing}=joins(onBox=>extract({minY:y,maxHeight:y+innerHeight,onBox}))
   for(const box of boxes)box.y-=y
   const sample={width,height:innerHeight,pageHeight,boxes,warnings,offset:y}
   const findings=inspect().findings.slice(0,10).map(({kind,el,at,ratio})=>({kind,el,at,ratio}))
   const copy=labels?labels():null
   const extra={
+    spacing,
     overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
     broken:[...document.images].filter(im=>im.complete&&!im.naturalWidth&&im.getBoundingClientRect().width>1).length,
     title:document.title,
@@ -530,6 +531,8 @@ export async function journey(lib,options,{browser}) {
     if(new Set(views.map(v=>v.route)).size>1 && new Set(views.map(v=>v.title)).size===1)
       observations.push(w+'px · different routes share one document title. Check how a visitor tells them apart.')
   }
+  if(sources.some(s=>s.views.some(v=>v.spacing)))
+    pictures.spacing=await (await import('./spacing.js')).proofSpacing(sources,dir)
   const result={format:'magpie/tour@1',id,goal,sources,observations,...pictures,path:join(dir,'tour.json'),
     limit:'One fresh tab per width with '+(options.live?'live':'reduced')+' motion. Each frame keeps the scroll position after its action.'}
   await persist(result.path,result)

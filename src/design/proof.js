@@ -376,6 +376,8 @@ export async function finishProof(lib,rows,options,visits) {
     const {label,kind,idea,scene}=row[0]
     result.rows.push({label,kind,...(scene&&{idea,scene}),views})
   }
+  if(result.rows.some(r=>r.views.some(v=>v.spacing)))
+    result.spacing=await (await import('./spacing.js')).proofSpacing(result.rows,dir)
   result.limit='Check the pictures. DOM counts miss drawn lettering and can include hidden layers.'
   if(result.kept)await save(result.kept,options.selection.html)
   await persist(path,result)
@@ -386,6 +388,7 @@ export function describe(r) {
   if(!r.rows.length)return r.board
   const lines=[r.id+'   '+r.board]
   if(r.kept)lines.push('Continue in '+r.kept+' · check the standalone page after removing the other groups.')
+  if(r.spacing)lines.push('Check display spacing  '+r.spacing)
   if(r.map)lines.push(r.map,r.key)
   if(r.note)lines.push(r.note)
   const size=v=>v.width+'px'+(v.phone?' touch':'')
