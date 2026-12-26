@@ -1,10 +1,11 @@
 import {join} from 'node:path'
-import {link,mkdtemp,rm} from 'node:fs/promises'
+import {link,mkdtemp,rm,stat} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {parseWidths} from './library.js'
 import {readRecord,newRun,persist,save,board,across,targets,folder} from './frames.js'
 import {commonWidths} from './common-widths.js'
 import {localURL} from './prove.js'
+import {fixtureOrigin,openFile} from './local-file.js'
 import {pageReady,prepareViewport} from './capture.js'
 import {camera} from './viewport.js'
 import {extract} from './model/extract.js'
@@ -103,6 +104,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
   const height=width<=500?844:900
   const limit=Math.min(12000,Math.floor(12000000/width))
   const phone=!!mobile&&width<768
+  const localFile=url.protocol==='file:',origin=localFile?fixtureOrigin:url.origin
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:theme,
     isMobile:phone,hasTouch:phone,serviceWorkers:'block',acceptDownloads:false,reducedMotion:live?'no-preference':'reduce'})
   try {
@@ -124,12 +126,13 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
     })
     await page.context().route('**/*',route=>{
       const req=route.request()
-      if(req.isNavigationRequest() && new URL(req.url()).origin!==url.origin)return route.abort()
+      if(req.isNavigationRequest() && new URL(req.url()).origin!==origin)return route.abort()
       return route.continue()
     })
     page.context().on('page',tab=>{if(tab!==page)tab.close().catch(()=>{})})
     const load=async address=>{
-      const res=await page.goto(address,{waitUntil:'domcontentloaded',timeout:15000})
+      const nav={waitUntil:'domcontentloaded',timeout:15000}
+      const res=localFile?await openFile(page,url.href,nav):await page.goto(address,nav)
       if(res&&!res.ok())throw Error('Local route returned HTTP '+res.status()+'.')
     }
     if(steps[0].action!=='route')await load(url.href)
@@ -160,7 +163,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           await page.waitForLoadState('domcontentloaded')
           if(waitMs)await page.waitForTimeout(waitMs)
           if(failure)throw Error('Navigation returned HTTP '+failure+'.')
-          if(new URL(page.url()).origin!==url.origin)throw Error('Page left the local app.')
+          if(new URL(page.url()).origin!==origin)throw Error('Page left the local app.')
           // Chromium can deliver a tap before its default navigation has
           // committed. A skipped stop still has to let the handler run.
           if(!show) {
@@ -177,18 +180,8 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           // navigation checks and readiness, but skip unused measurements,
           // duplicate screenshots, per-site reports and contact sheets.
           if(panel){
-            const {h,w,scrolled}=await page.evaluate(full=>({
-              h:full?Math.max(innerHeight,document.scrollingElement.scrollHeight):innerHeight,
-              w:innerWidth,scrolled:scrollY!==0
-            }),!!full)
-            if(w!==width||!full&&h!==height)throw Error('Unexpected viewport. Check the viewport meta tag.')
-            if(h>limit)throw Error('Full page exceeds the capture limit. Use viewport panels or shorten this state.')
-            const image=full&&(h>height||scrolled)
-              ?await page.screenshot({type:'png',fullPage:true,clip:{x:0,y:0,width,height:h},timeout:10000})
-              :await viewport(null,true)
-            if(image.readUInt32BE(16)!==width||image.readUInt32BE(20)!==h)
-              throw Error('Unexpected image dimensions. Check the viewport and page height.')
-            return {image,ready}
+            const shot=await panelImage(page,viewport,{full,phone,width,height})
+            return {...shot,ready}
           }
           // Freeze before the final capture. A timed confirmation can expire
           // while computing paint or saving a full-page image.
@@ -233,6 +226,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
         const file=join(dir,width+'-'+(i+1)+'.png')
         await save(file,image)
         if(panel){
+          for(const issue of captured.issues)problems.add(issue)
           if(!ready)problems.add('Page or media still changing.')
           for(const issue of problems)frames.push(width+'px, step '+(i+1)+' · '+issue)
           problems.clear()
@@ -292,6 +286,33 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
   }finally{await page.close().catch(()=>{})}
 }
 
+// Chromium can shrink a wide phone layout to fit the device. Its ordinary
+// screenshot uses device pixels, while fullPage clips use CSS pixels.
+async function panelImage(page,viewport,{full,phone,width,height}){
+  const {w,h,windowHeight,scrolled,overflow}=await page.evaluate(phone=>({
+    w:phone?Math.round(visualViewport.width):innerWidth,
+    windowHeight:phone?Math.ceil(visualViewport.height):innerHeight,
+    h:document.scrollingElement.scrollHeight,scrolled:scrollY!==0,
+    overflow:document.scrollingElement.scrollWidth-document.documentElement.clientWidth
+  }),phone)
+  const issues=[]
+  if(overflow>0)issues.push(overflow+'px of horizontal document overflow.')
+  const whole=full&&(h>windowHeight||scrolled)
+  if(w!==width)issues.push(w+'px visible on a '+width+'px device. Check scaling and viewport metadata.'+
+    (whole?' Full page resampled to device width.':''))
+  if(!whole)return {image:await viewport(null,true),issues}
+  if(w<1||h>12000||h*w>12000000||Math.ceil(h*width/w)>Math.min(12000,Math.floor(12000000/width)))
+    throw Error('Full page exceeds the capture limit. Use viewport panels or shorten this state.')
+  let image=await page.screenshot({type:'png',fullPage:true,clip:{x:0,y:0,width:w,height:h},timeout:10000})
+  if(image.readUInt32BE(16)!==w||image.readUInt32BE(20)!==h)
+    throw Error('Unexpected image dimensions. Check the viewport and page height.')
+  if(w!==width){
+    const {default:sharp}=await import('sharp')
+    image=await sharp(image).resize({width}).png({compressionLevel:1}).toBuffer()
+  }
+  return {image,issues}
+}
+
 async function itinerary({route,flow}) {
   if(route&&flow!==undefined)throw Error('Choose either --route or --flow.')
   return flow!==undefined?readRecord(flow,100000):route?.map(route=>({route}))
@@ -307,11 +328,14 @@ export async function reviewPanel(inputs,options,connect,assemble) {
   const actions=await itinerary(options)
   const plans=inputs.map(input=>{
     const url=localURL(input)
-    if(url.protocol==='file:')throw Error('Use running local builds for a panel.')
+    if(url.protocol==='file:'&&(actions!==undefined||!/\.html?$/i.test(url.pathname)))
+      throw Error('Use running local builds for steps, or HTML files without --flow or --route.')
     const steps=plan(url,actions===undefined?[{route:url.href}]:actions)
     if(widths.length*steps.filter(s=>s.show).length>24)throw Error('Use at most 24 frames per build.')
     return {url,steps}
   })
+  for(const {url} of plans)if(url.protocol==='file:'&&!(await stat(url)).isFile())
+    throw Error('Choose a local HTML file.')
   const {browser}=await connect()
   const dir=await mkdtemp(join(tmpdir(),'magpie-panel-'))
   const opts={panel:true,theme,waitMs:Number(wait),mobile,full}

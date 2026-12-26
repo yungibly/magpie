@@ -120,6 +120,8 @@ magpie review :5173 --scope .work --cut .caption --widths 1200,360 --png
 
 Use trusted local files or loopback addresses. A sheet holds up to eight rows and sixteen frames. Each draft gets a fresh tab at each width. With saved studies the sheet defaults to their common widths. `--sheet` also works with one draft or just saved studies. Add `--trace` to compare the distribution of colour and empty space with estimated type, images and shared edges. Grouping, opacity, canvas and occlusion can all mislead. Inspect the actual pictures.
 
+Use `--trace --fields board,map,shifts` on alternatives. At each matching viewport, `shifts` compares each local alternative with the first draft, skipping reference rows. The overlap is the shared percentage of normalized contrast in an 8×8 grid with soft cell boundaries. The largest losses and gains in a 3×3 grid are percentage points of total contrast. An empty frame has no comparison. A colour inversion can preserve almost all of the placement. Different subjects can have the same reading. Use the result to locate a change and look at it. Avoid optimizing the percentage.
+
 With one draft, each CSS file, cut selector or edit produces an independent variant. A comma groups elements into one cut. Repeated `--cut` arguments give separate alternatives. `--edit` tests a quieter treatment of framed containers and small labels before headings. Controls and semantic regions are excluded from this automatic experiment. No source files change. Alternatives share a tab with its clock paused, so page scripts, observers and network responses can still change the result. Confirm any change on a fresh load. JPEGs are quick previews. Choose `--png` for lossless frames.
 
 Read the measurements for concrete consequences. Character counts are capped DOM samples, a control leaving view may just have scrolled, and repeated destinations can serve different reading paths. Check what is lost as well as what is gained. Use `compare` with guard widths for an independent CSS trial.
@@ -199,9 +201,11 @@ magpie review :5173 :5174 :5175 --flow seats.json --mobile --full \
   --goal "Choose a date and seats" --panel 3
 ```
 
-Use two or three loopback URLs. Run only trusted steps on resettable test data. Each build executes the shared steps in a fresh context for each width. A form submission still reaches the application. `--route` can replace `--flow`. With neither, each build opens its own URL. Magpie reads the script once, checks every route against its origin and prepares any requested reference boards before starting. A later interaction failure stops the run. Earlier actions may already have completed.
+Before a server exists, try `magpie review a.html b.html --panel 3 --goal "Choose a print"`. You can include a third sketch. Local HTML files load with their sibling assets and support a single opening view per width.
 
-This path keeps only the anonymous packets and a private record. It skips per-site reports and extra sheets. With `--full` a page beyond the usual height or pixel limit stops the comparison. Omit `--full` for viewports. Check warnings before sharing the individual folders and run `magpie decide RUN` after the ballots arrive. The goal and rendered pages can still give away identities. Use neutral content. For different steps per build, collect independent journeys first.
+For journeys use two or three loopback URLs. Run only trusted steps on resettable test data. Each build executes the shared steps in a fresh context for each width. A form submission still reaches the application. `--route` can replace `--flow`. With neither, each build opens its own URL. Magpie reads the script once, checks every route against its origin and prepares any requested reference boards before starting. A later interaction failure stops the run. Earlier actions may already have completed.
+
+This path keeps only the anonymous packets and a private record. It skips per-site reports and extra sheets. With `--full` a page beyond the usual height or pixel limit stops the comparison. Omit `--full` for viewports. On a scaled phone, short pages keep the device screenshot. A longer page is captured across the visible CSS width and resampled to the device width. Warnings flag overflow and resampling. Check them before sharing the individual folders and run `magpie decide RUN` after the ballots arrive. The goal and rendered pages can still give away identities. Use neutral content. For different steps per build, collect independent journeys first.
 
 `match` also accepts two directories of matching `WIDTH-STEP.png` files. For example, `390-2.png` is step two at 390 pixels wide. Each reviewer gets a separate anonymous folder. A and B stay consistent across routes and widths for that person. Keep the key private. Collect the JSON objects in reviewer order as an array. `decide` verifies that the supplied review images and instructions have stayed intact, excludes failed identical-image checks and reports ties, costs and dissent. Check actual workflows separately. Neither command calls a model or makes a taste prediction.
 
@@ -224,7 +228,7 @@ For three inputs, each reviewer ranks craft, restraint and overall separately. G
 
 ```sh
 magpie direction print studio --board --fields 'board,sources.*.views.*.type.px'
-magpie review a.html b.html --ref print --trace --fields 'board,map,rows.*.views.*.warnings'
+magpie review a.html b.html --ref print --trace --fields 'board,map,shifts,rows.*.views.*.warnings'
 ```
 
 `--fields` returns compact JSON keyed by path. A star maps over an array, indices start at zero and missing entries are null. Browser output stays untrusted. Image-only requests can defer pixel analysis until a later direction. An unchanged whole reference sheet reuses its private copy. Live pages and cropped studies always render anew.

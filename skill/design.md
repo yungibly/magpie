@@ -23,7 +23,11 @@ Work on the hardest populated screen and the opening screen together. Build two 
 
 Look at the specimen first. Choose the face, wrap and spacing that give the subject character. Test a short and a long name. Use the estimated ink of a saved study or supply your own text box widths. A precise fit still needs a margin.
 
-Open the trace, then the pictures. Cover the logo and squint. Which shape would you remember? Which one lets you do the next thing? Spot a deliberate unoccupied area and the strongest line of alignment. Choose a direction and bring its strongest relationship to every route, including the completion state. Give the phone its own composition. At actual size, check where the subject almost meets an edge or another shape. Crop with intent or separate them. A few accidental tangencies can undo an excellent drawing.
+Open the trace, then the pictures. Cover the logo and squint. Which shape would you remember? Which one lets you do the next thing? Spot a deliberate unoccupied area and the strongest line of alignment. Read shifts to see which areas gained or lost contrast. If the two drafts still put the same shapes in the same places, change a relationship that matters. There is no overlap target.
+
+Give the bolder idea a fair test before dropping it. Separate a flaw in the idea from a flaw you can fix. If lettering swallows a silhouette, try a change of scale or an opening around the subject. If the phone overflows, recompose it. Compare the repaired version with the strongest alternative at both sizes. You can ask for a blind read with magpie review a.html b.html --panel 3 --goal "Choose a print".
+
+Choose a direction and bring its strongest relationship to every route, including the completion state. Give the phone its own composition. At actual size, check where the subject almost meets an edge or another shape. Crop with intent or separate them. A few accidental tangencies can undo an excellent drawing.
 
 ## Edit a real screen
 

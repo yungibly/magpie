@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import {tracing} from '../src/design/tracing.js'
+import {describeShift} from '../src/design/model/contrast-shift.js'
 
 async function shot(rects=[],boxes=[],{width=320,height=200,format='png',background='#fff'}={}) {
   const image=await sharp({create:{width,height,channels:3,background}})
@@ -13,6 +14,26 @@ async function shot(rects=[],boxes=[],{width=320,height=200,format='png',backgro
 
 const heading={x:0,y:10,w:310,h:78,role:'heading',style:{chars:48,size:30,ink:'#000000',leading:1.2}}
 const ink=(x,y,n)=>Array.from({length:n},(_,i)=>[x+i*12,y,5,20])
+
+test('draft shifts follow painted contrast and exclude blank, reference and mismatched frames',async()=>{
+  const frame=async (rects,label,kind='draft',options)=>({...await shot(rects,[],options),kind,label})
+  const empty=await frame([],'empty')
+  const small=[20,20,34,24]
+  const ref=await frame([small],'study','reference')
+  const first=await frame([small],'first')
+  const inverted=await frame([[...small,'#fff']],'inverted','style',{background:'#000'})
+  const far=await frame([[260,152,34,24]],'far')
+  const tall=await frame([small],'tall','draft',{height:300})
+  const {shifts}=await tracing([[ref],[first],[inverted],[far],[empty],[tall]])
+  assert.deepEqual(shifts.map(x=>x.to),['inverted','far','empty'])
+  assert.equal(shifts[0].contrast.overlap,100)
+  assert.equal(shifts[1].contrast.overlap,0)
+  assert.equal(shifts[1].contrast.less.region,'upper left')
+  assert.equal(shifts[1].contrast.more.region,'lower right')
+  assert.match(describeShift(shifts[1]),/first → far.*upper left.*lower right/)
+  assert.equal(shifts[2].contrast,null)
+  assert.match(describeShift(shifts[2]),/too little/)
+})
 
 test('projects visible lines, merges spans and collapses duplicates without drawing glyphs',async()=>{
   const frame=await shot([...ink(40,22,10),...ink(40,58,4)],[heading])
