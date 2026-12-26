@@ -67,7 +67,7 @@ function route(cmd,{args,flags:f}) {
   if(cmd==='review') {
     if(f.vary||f.states!==undefined){
       if(!f.vary||args.length!==1)throw Error('Use --vary with one local HTML study.')
-      return mode('variations','vary states mobile wait')
+      return mode('variations','vary states mobile wait ref')
     }
     const shared='theme wait ref '
     if(f.mobile&&f.bind)throw Error('Use --bind on one page without --mobile. For a running journey use --track name=selector with --mobile.')

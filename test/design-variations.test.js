@@ -6,6 +6,7 @@ import {createServer} from 'node:http'
 import {once} from 'node:events'
 import sharp from 'sharp'
 import {invoke} from '../src/commands/batch.js'
+import {workspace} from '../src/design/library.js'
 import {workbench} from './fixtures/explore/workbench.js'
 
 const pixel=async(image,left=0)=>[...await sharp(image).extract({left,top:0,width:1,height:1}).removeAlpha().raw().toBuffer()]
@@ -98,4 +99,36 @@ test('review rejects ambiguous, oversized or non-file sweeps before opening Chro
   await assert.rejects(run(...vary,'--wait','10001'),/10000/)
   await assert.rejects(invoke(['review',':5173',...vary],store),/local HTML/)
   await assert.rejects(access(join(store.home,'browser.json')),{code:'ENOENT'})
+})
+
+test('a lineup uses local studies without extra visits and compares the same state across the primary decision',async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const lib=await workspace(store)
+  const frame=async color=>({width:390,height:844,boxes:[],
+    image:await sharp({create:{width:390,height:844,channels:3,background:color}}).webp().toBuffer()})
+  await lib.put('day',[{...await frame('red'),sections:[{...await frame('blue'),stop:40}]}])
+  const file=join(store.home,'lineup.html')
+  await writeFile(file,`<!doctype html><style>
+    body{margin:0}main{width:120px;height:120px;background:black}
+    [data-art=reverse] body {background:black;color:white}
+    [data-art=reverse] main{background:white}
+    [data-art=next] main{position:absolute;right:0;bottom:0}
+    [data-size=small] main{width:30px}
+  </style><main></main>`)
+  const ref=['review',file,'--vary','art=first,reverse,next','--ref','day']
+  await assert.rejects(invoke([...ref,'--ref','day'],store),/distinct/)
+  await assert.rejects(invoke([...ref,'--widths','980'],store),/390/)
+  await assert.rejects(invoke([...ref,'--ref','unknown'],store),/No study/)
+  await assert.rejects(access(join(store.home,'browser.json')),{code:'ENOENT'})
+  const r=await invoke([...ref,'--ref','day@40','--vary','size=big,small'],store)
+  assert.equal(r.visits,6)
+  assert.deepEqual(r.references,['day','day@40'])
+  assert.deepEqual(r.changes.map(c=>[c.width,c.from,c.to]),[[390,1,3],[390,1,5],[390,3,5]])
+  assert.ok(r.changes[0].contrast.overlap>92)
+  assert.ok(r.changes[1].contrast.overlap<20)
+  assert.match(r.summary,/1 and 3 put contrast/)
+  assert.ok(!r.summary.includes('1 and 5 put contrast'))
+  assert.equal((await sharp(r.lineup).metadata()).format,'webp')
+  assert.deepEqual(await pixel(r.variants[0].states[0].views[0].image,60,60),[0,0,0])
 })

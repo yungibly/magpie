@@ -71,6 +71,14 @@ magpie review study.html --vary form=legend,inside --states choice=a,b --mobile
 
 Your local HTML supplies the artwork and responds to the settings. Use CSS such as `html[data-form="inside"]` or read `new URLSearchParams(location.search).get("choice")`. Open the returned sheet to see all eight frames. You can add one more axis, such as `--vary scale=.7,1,1.4`. Keep to 24 frames including widths. Each render starts fresh. [Work through a drawing](docs/DESIGN.md#try-a-drawing-at-several-settings) with live lettering.
 
+To see whether an alternative holds up beside the work you studied, include one or two saved frames.
+
+```sh
+magpie review study.html --vary form=legend,inside --states choice=a,b --mobile --ref print --ref studio@40
+```
+
+Open `lineup` for a row at each shared width. It shows each study and a column for each value of the first `--vary` setting. Other settings and the visitor choice stay at their first value here. The main `board` keeps every combination. No additional visits. The report includes the overlap in contrast distribution between alternatives. A similar distribution can be intentional. Use this to inspect where the visual weight sits. Judge the idea from the actual drawings.
+
 Keep the v- ID and your favourite number. Compare the untouched original to another alternative or the finished journey from disk. Match visitor choices by label, or use `--pair` to count the saved stops on each side from one. Magpie puts the actual downloaded image beside your sketch.
 
 ```sh

@@ -1,7 +1,7 @@
 import {lstat} from 'node:fs/promises'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {parseWidths} from './library.js'
+import {commonWidths} from './common-widths.js'
 import {localURL} from './prove.js'
 import {fixtureOrigin,openFile} from './local-file.js'
 import {pageReady,prepareViewport} from './capture.js'
@@ -94,7 +94,9 @@ function rows(variants,widths) {
 }
 
 export async function variations(lib,file,flags,connect) {
-  const {vary,states,waitMs=0}=flags,widths=parseWidths(flags.widths)
+  const {vary,states,waitMs=0,ref=[]}=flags
+  if(ref.length>2||new Set(ref).size!==ref.length)throw Error('Use one or two distinct saved studies with --vary.')
+  const widths=await commonWidths(lib,flags,{preferDefaults:true})
   if(!vary?.length||vary.length>2)throw Error('Choose one or two --vary settings.')
   if(!Number.isInteger(waitMs)||waitMs<0||waitMs>10000)throw Error('Use --wait from 0 to 10000 ms.')
   const axes=vary.map(v=>axis(v,'vary')),choice=states===undefined?null:axis(states,'states')
@@ -117,6 +119,8 @@ export async function variations(lib,file,flags,connect) {
     })
   }))
   const jobs=variants.flatMap(v=>v.states.flatMap(state=>widths.map(width=>({state,width}))))
+  // Keep source captures outside the sketch, including its JS context.
+  const lineup=ref.length?await (await import('./lineup.js')).prepare(lib,ref,widths,axes):null
   const {browser}=await connect()
   const frames=await across(jobs,job=>capture(browser,url.href,job,flags))
   for(const [i,job] of jobs.entries()){
@@ -128,16 +132,20 @@ export async function variations(lib,file,flags,connect) {
 
   const {id,dir}=await newRun(lib,'v')
   const board=join(dir,'variations.webp'),path=join(dir,'variations.json')
-  await save(board,await contact(rows(variants,widths),true))
-  const warnings=[]
+  const [sheet,comparison]=await Promise.all([
+    contact(rows(variants,widths),true),
+    lineup?.(variants,dir)
+  ])
+  await save(board,sheet)
+  const warnings=comparison?.warnings||[]
   for(const [i,job] of jobs.entries()){
     const view=frames[i],image=join(dir,view.width+'-'+(i+1)+'.png')
     await save(image,view.image)
     view.image=image
     for(const note of view.warnings)warnings.push(job.state.label+' · '+view.width+'px · '+note)
   }
-  const result={format:'magpie/variations@1',id,board,path,visits:count,variants,warnings}
+  const result={format:'magpie/variations@1',id,board,path,visits:count,variants,warnings,...comparison}
   await persist(path,result)
-  const summary=[id+'   '+board,...variants.flatMap(v=>v.states.map(s=>s.label+'   '+s.query)),...warnings,path].join('\n')
+  const summary=[id+'   '+board,...(comparison?['Beside the studies   '+comparison.lineup,comparison.note]:[]),...variants.flatMap(v=>v.states.map(s=>s.label+'   '+s.query)),...warnings,path].join('\n')
   return {...result,summary}
 }

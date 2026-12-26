@@ -40,6 +40,8 @@ export async function guide(store,names,{board}){
     for(const name of studies)lines.push('    magpie reference '+name+' --board --fields board')
   }
   const intro='Open the local studies below. Each sheet includes the saved widths and scroll stops. Work from these images offline.'
+  const refs=studies.slice(0,2).map(name=>' --ref '+name).join('')
   const guide=doc.replace(/^Start with the studies saved .*$/m,()=>intro+'\n\n'+lines.join('\n'))
+    .replace('--states choice=a,b --mobile',s=>s+refs)
   return {guide,studies,...(board&&{boards})}
 }
