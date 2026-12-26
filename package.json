@@ -1,6 +1,6 @@
 {
   "name": "magpie",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A CLI that lets coding agents visit sites, see how a design works, and keep the decisions rather than the page.",
   "type": "module",
   "private": true,
