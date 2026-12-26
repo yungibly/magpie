@@ -181,6 +181,18 @@ Inside the body, mark elements with two to six short `data-idea` names. Several 
 
 With `--ideas --fields board` alone, the quick pass skips DOM measurements and writes only the sheet. Omit `--fields` to keep individual images and reports. Ideas can have different controls without triggering warnings about a lost button between designs.
 
+Once you choose a direction, start the actual page from it. Keep assets beside the sketch or below it. A file proof only serves files under its own directory.
+
+```sh
+magpie review rough.html --keep letters --mobile
+magpie review rough.html letters.html --ideas --mobile
+magpie review rough.html :5173 --ideas --mobile --try quieter.css
+```
+
+`--keep` implies `--ideas`. For a local static HTML file up to 2 MB it writes a new sibling `letters.html`. It parses the original source, retains shared elements, styles and scripts, removes the other groups and sets `html[data-idea]`. It leaves the sketch untouched and refuses to replace an existing file. Check the standalone page. HTML gets reserialized, selectors that depend on siblings can change, and scripts may expect the other groups. Runtime DOM changes and form state stay out of the file.
+
+Add a second target to place the working page beside the sketches. Only that page gets `--try`, `--edit` or `--cut`. Check which relationships survived at both sizes. Consider deleting something added during implementation before redrawing the art.
+
 For two or three ideas, you can go straight to an independent review. This loads the sketch once per width. It sends the rendered PNGs to the same blind review as separate files without writing an intermediate copy.
 
 ```sh
