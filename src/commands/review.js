@@ -13,11 +13,13 @@ For a small change pass a named rule, e.g. --try 'space=h1 { letter-spacing: -.0
 Alternatives share a tab per width. Inspect what they cost. --png saves lossless frames.
 Use --scope to start at a section. Use --sheet with only saved references to work offline.
 
-magpie review study.html --vary layout=inside,outside [--vary size=1,2] [--states choice=a,b] [--mobile]
+magpie review study.html --vary layout=inside,outside [--vary size=1,2] [--states choice=a,b] [--mobile] [--ref NAME]
 Sweep one local drawing across alternatives and visitor choices. Read values with
 new URLSearchParams(location.search) or CSS html[data-layout=inside].
 Change the composition with --vary, hold the same real choices across every row with --states.
 Open board to compare, then use the chosen query values in the real build.
+Add one or two --ref studies for lineup. It compares the first axis at the first visitor choice
+and holds the second setting steady. Open lineup beside board. Contrast overlap measures position.
 
 magpie review v-ABCDEF:2 --against TOUR [--pair 1,4 --pair 2,5] [--panel 3 --goal TASK]
 Compare two saved alternatives or tours offline. Append :2 to a v- ID for alternative two.

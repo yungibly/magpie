@@ -29,6 +29,7 @@ test('guide uses real local studies and never inserts page text, arbitrary names
   const local=await guide()
   assert.deepEqual(local.studies,['fern','poppy'])
   assert.match(local.guide,/magpie reference fern --board --fields board/)
+  assert.match(local.guide,/--vary .* --ref fern --ref poppy/)
   assert.doesNotMatch(local.guide,/secret text|alias|other name|https?:/)
   for(const invalid of [['rose'],['https://example.org'],['fern','fern'],['..'],['alias']])
     await assert.rejects(guide(...invalid),/local names/)
