@@ -149,3 +149,45 @@ We alternated the order of the builds in one Node process. Each saved case ran f
 For the first two rows run `review --ref books --ref noho --sheet` on saved Aardvark Book Club and Noho captures, then replace `--sheet` with `--trace`. For each of Veld, Common Kiln and Dog Ear, use the same four saved states at 1440 and 390 px. Time `contact(rows,false,true)` on one build for the full-page overview, and `match DIR1 DIR2 DIR3 --panel 3 --goal "Select one for production."` on all three builds. Exclude the initial warm-up with a traced study and one match per build. Host load varied. Two slow Common Kiln overviews outweighed two wins on that client.
 
 The saved sheets, traces, 288 normalized full-page PNGs and 72 reviewer boards matched by hash, comparing boards with the same column order. The random identical-image check can use different samples. Median total packet bytes rose 0.12% within pairs.
+
+## Trying alternatives during the same commission
+
+[Raw observations](../bench/design/studio-timings.jsonl) include warm-ups, slower runs and the checks on saved files. These samples are from a shared Linux host. Other work continued during the measurements. Each comparison changes a specific operation. You cannot add the savings together.
+
+| Task | Timed pairs | Faster | Median saving within pairs | What matched |
+| --- | ---: | ---: | ---: | --- |
+| Process photographs with two columns at a time | 18 | 16 | 19.8% | 144 proof and asset files |
+| Change type on a previously prepared set of photos | 10 | 10 | 20.0% | 90 boards, sketches and assets |
+| Change ink and reprocess the photographs | 6 | 6 | 15.9% | 54 boards, sketches and assets |
+| Compare three treatments after the same actions | 6 | 6 | 50.2% | 36 final-state images |
+
+### Sketches
+
+For three designs at 1440 and 390, try three separate files, then gather the same markup in one file using `data-idea` per alternative. Run `review --mobile` on the separate files, then `review rough.html --ideas --mobile`. Check all six images. Add `--fields board` to the second invocation to get the sheet alone. Each variant ran once to warm up, then four more times in rotating order, with a new CLI process per call. The complete reports had identical frame hashes. The labels differ.
+
+| Sketch workflow | Median seconds | Median bytes written to review |
+| --- | ---: | ---: |
+| Three files at `c3dfa85` | 5.841 | 942,849 |
+| Three files at `8582f9e` | 5.987 | 942,849 |
+| One file with three ideas | 3.447 | 942,043 |
+| One file, sheet only | 2.777 | 289,356 |
+
+Separate files took about as long as before. Putting alternatives in a shared context reduced six visits to two. Use separate files when scripts, styles or state could leak between studies.
+
+### Artwork
+
+For `plates` compare `printArt` at `b05e34f` and `f7e6f95` with the same one- or three-photo set and a new private output folder. The paired CPU saving was 1.7%. A faster four-column variant cost more CPU and was dropped.
+
+For `retitle` compare `9a811ba` and `fe51fb0`. Use `direction --art` with one butterfly and a title, then three performances with three selectable names. Change the font on every round and change the words on the single-photo poster. For `newInk` compare `9a811ba` and `be1f6c6` and also change the ink on every round to force a rebuild. Each pair used the same files, a shared warm browser and a fresh CLI process per call. Alternate which version goes first. Compare the sketch HTML, proof, rendered layout and all photo assets by SHA-256. Font files are outside the counts. Times include writing the reports. Retitling saved a median 45.8% of CLI process CPU time, including image workers. Rebuilding saved 9.1% overall but **used 5.9% more** on the single-photo subset. CPU here excludes the shared Chromium daemon.
+
+### Same final state
+
+The `edits` trial used First Bite. Compare a site and two CSS treatments on three servers against one site with `--cut` and `--try`. Each call captures the full final state on the phone and desktop and makes three anonymous reviewer folders. Each visit opened the guide, chose a butterfly, then changed six plant selections. The separate audit recorded all 48 and 16 clicks respectively in order. Across six timed pairs, the new approach used two visits and 56 requests per run, down from six and 168. Median elapsed time fell from 12.44 s to 6.14 s. All 216 packet PNGs matched their private records. This check covers the final state. Use separate sites to compare different scripts, interactions or earlier steps.
+
+### Public pages
+
+In `scroll` compare `8cf8a2e` with the early exposure in `be70537`. Two rounds alternated the order of each version against Stripe, Mammoth Murals and Escape Coffee. Stripe used `--wait 4000 --stops 24,63`. A late change in page height could put the footer in the frame for 63%. One of 24 scroll frames was marked unstable before, zero of 24 after. Four of the revised frames used provisional recovery and should still be inspected. The median for a whole visit increased from 14.95 s to 15.67 s. This is a small field check of a recovery path. Network state and moving pages varied.
+
+### Reading the timing data
+
+`saved` and `live` are the board measurements above, with milliseconds and round `i` starting at zero after warm-up. For `sketch`, use rounds above zero and `t` in seconds. The modes are base, pilot, ideas and sheet in table order. For `plates`, `retitle` and `newInk`, use rounds above zero. Arrays give the earlier build first even when it ran second. Plate times are milliseconds. Retitling and ink times are seconds. For `edits` compare timed rows only, grouping by pair. The `scroll` visits include both rounds, with the earlier version numbered zero.
