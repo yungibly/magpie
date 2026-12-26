@@ -322,6 +322,8 @@ test('sketch a decision and its outcome in one visit, with the same blind letter
   await writeFile(file,head+a+'<section data-idea="red"></section>')
   await assert.rejects(run('--ideas'),/data-scene/)
   await writeFile(file,head+a+b+part('green','rack',0)+part('green','third',0))
+  await assert.rejects(run('--ideas'),/same scenes/)
+  await writeFile(file,head+a+b+part('green','rack',0)+part('green','third',0)+part('green','fourth',0)+part('green','fifth',0))
   await assert.rejects(run('--ideas'),/Too many scenes/)
 })
 
@@ -341,4 +343,33 @@ test('one local project can request a critique of an actual journey with no inve
   assert.deepEqual(d.ratings,[3])
   assert.deepEqual(d.inspect,[])
   assert.equal(d.leave,1)
+})
+
+test('a storyboard fits three directions, two decisions and an opening on desktop and phone',async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const file=join(store.home,'triptych.html')
+  const concepts=['stamp','coil','flip'],scenes=['first','second','cover']
+  const html=concepts.flatMap((idea,i)=>scenes.map((scene,j)=>
+    `<main data-idea="${idea}" data-scene="${scene}" style="height:100vh;background:rgb(${i*90+30},${j*90+30},64)"></main>`))
+  await writeFile(file,'<!doctype html><meta name=viewport content="width=device-width"><style>body{margin:0}</style>'+html.join(''))
+  const run=(...args)=>invoke(['review',file,'--mobile','--ideas',...args],store)
+  const result=await run()
+  assert.equal(result.visits,2)
+  assert.equal(result.rows.length,9)
+  const {width,height}=await sharp(result.board).metadata()
+  assert.ok(width>1500&&width<=1600&&height<950)
+  for(const [index,r] of result.rows.entries()){
+    const i=index%3,j=Math.floor(index/3)
+    assert.equal(r.idea,concepts[i])
+    assert.equal(r.scene,scenes[j])
+    const pos={left:Math.round(width*(i+.3)/3),top:Math.round(height*(j+.5)/3),width:1,height:1}
+    const [red,green]=await sharp(result.board).extract(pos).raw().toBuffer()
+    assert.ok(Math.abs(red-(i*90+30))<10&&Math.abs(green-(j*90+30))<10)
+  }
+  const r=await run('--panel','1','--goal','Choose a print')
+  assert.deepEqual(r.scenes,scenes)
+  assert.equal(r.visits,2)
+  for(const name of 'ABC')for(const w of [390,1440])
+    assert.equal((await sharp(join(r.packets[0],name,w+'-3.png')).metadata()).width,w)
 })

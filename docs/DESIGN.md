@@ -195,7 +195,7 @@ magpie review rough.html --ideas --mobile --fields board
 magpie review rough.html --ideas --mobile --ref print --trace
 ```
 
-Inside the body, mark elements with two to six short `data-idea` names. Several elements may belong to one idea. Keep groups separate without nesting. Each render sets the name on `html` and hides other groups. Use the same names in the same order at every width. A single visit per width keeps shared assets and state together. For independent scripts, use separate sketches. Up to eight rows including references and sixteen frames fit on one sheet.
+Inside the body, mark elements with two to six short `data-idea` names. Several elements may belong to one idea. Keep groups separate without nesting. Each render sets the name on `html` and hides other groups. Use the same names in the same order at every width. A single visit per width keeps shared assets and state together. For independent scripts, use separate sketches. Sketch groups fit up to twelve pairs and 24 frames including references. Use at most 16 with --trace.
 
 ### Try the idea where people use it
 
@@ -208,7 +208,7 @@ A cover can be striking and lead to an ordinary form. Sketch the moment someone 
 <main data-idea="print" data-scene="cover">…</main>
 ```
 
-This uses the same `review rough.html --ideas --mobile` command. Magpie sets both attributes on `html` during review. It shows one idea and scene at a time in first-appearance order, matching scenes by name, in the same visit per width. The sheet groups the alternatives by scene. Each pair counts as one row. A panel gives each idea one consistent letter across scenes and widths. Describe the row order in `--goal`. The private names stay out of the panel.
+This uses the same `review rough.html --ideas --mobile` command. Magpie sets both attributes on `html` during review. It shows one idea and scene at a time in first-appearance order, matching scenes by name, in the same visit per width. With up to three ideas and two widths, read across to compare alternatives for a scene and down to follow one direction. Larger groups wrap after six frames. Each pair keeps its own row in JSON. A panel gives each idea one consistent letter across scenes and widths. Describe the row order in `--goal`. The private names stay out of the panel.
 
 With `--ideas --fields board` alone, the quick pass skips DOM measurements and writes only the sheet. Omit `--fields` to keep individual images and reports. Ideas can have different controls without triggering warnings about a lost button between designs.
 

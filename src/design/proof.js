@@ -34,7 +34,7 @@ export function planProof(args,options,sizes) {
   if (((edit||cut.length)&&args.length!==1&&!compare) || (styles.length&&!args.length))
     throw Error('For cuts and automatic edits choose one local target. Use --try with at least one draft.')
   const reserved=ref.length+(compare?1+variants.length:0)
-  const ideaRows=Math.min(8,Math.floor(16/sizes.length))-reserved
+  const ideaRows=Math.min(12,Math.floor((options.trace?16:24)/sizes.length))-reserved
   const ideaLimit=options.ideas?Math.min(options.panel?3:6,ideaRows):0
   if(options.ideas&&((!compare&&args.length!==1)||compare&&args[0]===args[1]||
     !compare&&variants.length||scope||ideaLimit<2))
@@ -267,6 +267,19 @@ export async function proof(lib,args,options,connect) {
   return finishProof(lib,rows,options,visits)
 }
 
+// Read across to choose a direction, down to check that it survives.
+// Preserve the individual rows in the machine-readable report and panels.
+function storyboard(rows){
+  const board=[]
+  for(const views of rows){
+    const {label,scene}=views[0]
+    const row=board.at(-1)
+    if(scene&&row?.scene===scene&&row.views.length+views.length<=6)row.views.push(...views)
+    else board.push({id:label,take:[],views:[...views],scene})
+  }
+  return board
+}
+
 export async function finishProof(lib,rows,options,visits) {
   const {id,dir}=await newRun(lib,'p')
   const board=join(dir,'proof.webp'), path=join(dir,'proof.json')
@@ -285,7 +298,7 @@ export async function finishProof(lib,rows,options,visits) {
   // Both sheets read the original frames. Let the encoder work on the
   // contact sheet while the trace measures contrast and type in JS.
   const [sheet,trace]=await Promise.all([
-    contact(rows.map(views=>({id:views[0].label,take:[],views})),true),
+    contact(storyboard(rows),true),
     options.trace&&traceSheet(rows,dir)
   ])
   if(trace)Object.assign(result,trace)
