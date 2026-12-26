@@ -88,6 +88,7 @@ export async function track(page,bindings={}) {
         }
         if(cut||(!isVisible&&blocked)){
           t.partial++
+          t.firstPartial??=bounds({left,top,width:right-left,height:bottom-top})
           // Only quote an observed lower edge. More window height may not
           // help when a panel or a pinned bar sets that edge.
           const gap=Math.ceil(r.bottom-edge)

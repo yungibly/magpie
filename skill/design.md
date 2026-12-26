@@ -37,7 +37,7 @@ Read every label out loud. If the picture, heading or control already says it, t
 ## Follow the whole journey
 
     magpie review :5173 --route / --route /catalog --route /bag --ref print --mobile --trace
-    magpie review :5173 --flow steps.json --mobile --full --crops --track items=.product --fields board,pages,glance,art,observations
+    magpie review :5173 --flow steps.json --mobile --full --crops --track items=.product --fields board,pages,glance,art,details,observations
     magpie review :5173 --flow steps.json --mobile --cut ".scenery" --try closer.css --fields board,edits.board
     magpie review :5173 --full --map --bind title=h1 --bind action=.buy --pair title,action
 
@@ -48,6 +48,8 @@ A steps file can contain
 End the flow on a real choice or completed result. Test two changes there in the same visit. Remove the loudest secondary shape, then give more room to the thing the visitor is deciding about. Use your own selectors and a CSS file. Inspect edits.board at both widths. Does the character survive with fewer competing accents? Is there space around a small subject that would be better spent showing its detail? Keep a signature from the opening, let its role change. A memorable scene can step back when someone needs to compare or act.
 
 Open art if present. Each row starts with a decoded source followed by its appearances on screen. Look for the detail that made you choose the image. What happened to the light, surface, gesture or space between people? Would you recognise the item again at the point of choice? Try changing the treatment of one image on the weakest screen. Compare it to the original in context. A strong identity can vary across the journey.
+
+Open details to read a tracked choice at each step. Can you tell what a number refers to without remembering another screen? Can you see the difference that matters before you open more information? Try putting the evidence itself where the link or miniature sits. Compare that with keeping it one tap away. Let the subject guide what stays.
 
 Open the reduced view, every full route and the populated result. Name the weakest screen. Does the person still know what they chose? Can they compare alternatives, see the price and act without remembering a previous page? Check image details in --crops. Remove accidental repetitions, fix line endings and collisions, and carry the character of the best screen through the weakest. Test keyboard use, errors, intermediate widths, real touch and motion. Re-render after revisions.
 

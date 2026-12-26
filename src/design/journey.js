@@ -272,6 +272,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
         if(extra.overflow>0)warnings.push(extra.overflow+'px of horizontal document overflow.')
         if(sample.width!==width||sample.height!==height){
           warnings.push('Layout viewport '+sample.width+'×'+sample.height+' differs from device. Check the viewport meta tag. Element attribution skipped.')
+          if(bindings)extra.mismatched=true
           Object.assign(sample,{width,height,boxes:[]})
         }
         if(extra.broken)warnings.push(extra.broken+' image(s) failed to load.')
@@ -377,6 +378,12 @@ export async function journey(lib,options,{browser}) {
     }
   }
   const observations=[]
+  if(options.bindings){
+    const {details}=await import('./details.js')
+    const {file,skipped}=await details(rows,dir)
+    if(file)pictures.details=file
+    if(skipped)observations.push('Tracked detail sheet skipped '+skipped+' scaled, mismatched or extra examples.')
+  }
   if(options.crops) {
     const {artwork}=await import('./art.js')
     const {file,skipped}=await artwork(rows,dir)

@@ -2,6 +2,11 @@ import test,{before,after} from 'node:test'
 import assert from 'node:assert/strict'
 import {privateBrowser} from '../src/core/browser.js'
 import {track,describeTracks} from '../src/design/track.js'
+import {details} from '../src/design/details.js'
+import sharp from 'sharp'
+import {mkdtemp,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 
 let browser
 before(async()=>{browser=await privateBrowser()})
@@ -24,10 +29,27 @@ test('tour tracks the current phone window, including partial and covered rows u
   assert.deepEqual([rows.total,rows.visible,rows.full,rows.partial,rows.hidden,rows.outside],[11,10,7,1,1,1])
   assert.deepEqual([rows.occluded,rows.covered,rows.nextPx,rows.nextEdge],[2,1,42,'bar'])
   assert.deepEqual(rows.firstFull,[0,0,390,100])
+  assert.deepEqual(rows.firstPartial,[0,700,390,100])
   assert.deepEqual([orders.controls,orders.reachable,prices.full,saved.total],[9,8,8,0])
   assert.doesNotMatch(JSON.stringify(result),/Private price/)
   assert.match(describeTracks(result)[0],/7\/10 full.*42px/)
   assert.match(describeTracks(result)[3],/no matches/)
+})
+
+test('tracked details keep viewport pixels, skip unreliable geometry and include partial examples',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'magpie-detail-'))
+  t.after(()=>rm(dir,{force:true,recursive:true}))
+  const width=390,height=844
+  const image=await sharp({create:{width,height,channels:3,background:'#101420'}})
+    .composite([{input:{create:{width:1,height:1,channels:3,background:'#f44633'}},left:145,top:522}]).png().toBuffer()
+  const frame=tracks=>({view:{tracks},tile:{image,width,height,label:'4 / 390'}})
+  const partial={firstPartial:[100,502,90,40]}
+  const empty=await details([[frame({a:{...partial,scale:.5},b:{total:0}})]],dir)
+  assert.deepEqual(empty,{skipped:1})
+  const result=await details([[frame({amount:partial})]],dir)
+  const pixel=await sharp(result.file).extract({left:12+145,top:12+26+79,width:1,height:1})
+    .removeAlpha().raw().toBuffer()
+  assert.equal(pixel.toString('hex'),'f44633')
 })
 
 test('window and nested scroller gaps stay distinct after an action has scrolled the document',async t=>{
