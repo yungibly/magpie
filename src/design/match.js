@@ -92,9 +92,13 @@ export async function match(lib,inputs,options,connect) {
     // normalization and hashing path as separate files, without a staging copy.
     const {collectProof}=await import('./proof.js')
     const {rows,visits}=await collectProof(lib,inputs,{...options,waitMs:Number(options.wait||0),ref:[],png:true},connect)
-    const dirs=rows.map(row=>new Map(row.map(v=>[v.width+'-1.png',v.image])))
-    const names=rows.map(row=>row[0].label)
-    const result=await packetSet(lib,names,dirs,{goal,panel,studies,sketches})
+    const names=[...new Set(rows.map(([v])=>v.idea??v.label))]
+    const dirs=names.map(name=>new Map(rows.filter(([v])=>(v.idea??v.label)===name)
+      .flatMap((row,i)=>row.map(v=>[v.width+'-'+(i+1)+'.png',v.image]))))
+    const scenes=[...new Set(rows.map(([v])=>v.scene).filter(Boolean))]
+    const prompt=scenes.length>1?goal+'\nCompare each idea across all rows. Can the original visual idea do useful work as the visitor makes a choice?':goal
+    const result=await packetSet(lib,names,dirs,{goal:prompt,panel,studies,sketches})
+    if(scenes.length)result.scenes=scenes
     const warnings=[...new Set(rows.flatMap(row=>row.flatMap(v=>v.warnings.map(w=>v.width+'px · '+w))))]
     return {...result,visits,...(warnings.length&&{warnings})}
   }

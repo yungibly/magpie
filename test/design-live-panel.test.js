@@ -286,3 +286,41 @@ test('a download action shows the rendered output and keeps its original name pr
   await writeFile(flow,JSON.stringify([{download:'#pass',capture:false}]))
   await assert.rejects(run('review',url,...args),/Capture the download/)
 })
+
+test('sketch a decision and its outcome in one visit, with the same blind letters for both',async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const file=join(store.home,'drawings.html')
+  const run=(...args)=>invoke(['review',file,'--mobile','--widths','390',...args],store)
+  const head='<!doctype html><meta name="viewport" content="width=device-width"><style>html[data-scene=sheet] section{border-top:5px solid yellow}</style>'
+  const part=(name,scene,i)=>'<section data-idea="'+name+'" data-scene="'+scene+'" style="height:85vh;background:rgb('+i+',30,90)"></section>'
+  const a=part('blue','rack',60)+part('blue','sheet',80)
+  const b=part('red','sheet',180)+part('red','rack',160)
+  await writeFile(file,head+a+b)
+  const kept=await run('--keep','blue')
+  assert.equal(kept.visits,1)
+  assert.deepEqual(kept.rows.map(v=>[v.idea,v.scene]),[['blue','rack'],['red','rack'],['blue','sheet'],['red','sheet']])
+  const page=await readFile(kept.kept,'utf8')
+  assert.doesNotMatch(page,/data-idea="red"/)
+  assert.equal(page.match(/data-idea="blue"/g).length,3)
+  const r=await run('--ideas','--panel','2','--goal','Make a sheet')
+  assert.equal(r.visits,1)
+  assert.deepEqual(r.scenes,['rack','sheet'])
+  const record=JSON.parse(await readFile(join(r.packets[0],'../record.json')))
+  assert.deepEqual(record.inputs,['blue','red'])
+  for(const [i,path] of r.packets.entries()){
+    const content=await readFile(join(path,'task.txt'),'utf8')
+    assert.doesNotMatch(content,/rack|blue|drawings\.html/)
+    assert.match(content,/across all rows/)
+    for(const [j,letter] of [...'AB'].entries())for(const step of [1,2]){
+      const pixels=await sharp(join(path,letter,'390-'+step+'.png')).extract({left:20,top:40,width:1,height:1}).raw().toBuffer()
+      assert.equal(pixels[0],100*record.key[i].order[j]+40+step*20)
+    }
+  }
+  await writeFile(file,head+a+part('red','rack',160))
+  await assert.rejects(run('--ideas'),/same scenes/)
+  await writeFile(file,head+a+'<section data-idea="red"></section>')
+  await assert.rejects(run('--ideas'),/data-scene/)
+  await writeFile(file,head+a+b+part('green','rack',0)+part('green','third',0))
+  await assert.rejects(run('--ideas'),/Too many scenes/)
+})

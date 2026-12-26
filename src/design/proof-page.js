@@ -96,16 +96,17 @@ export function makeProof(extract, scope, keepPosition=false) {
     if(!changes.has(el)) changes.set(el,el.getAttribute('style'))
     el.style.setProperty(prop,value,'important')
   }
-  function prepare({kind,value,label}) {
+  function prepare({kind,value,label,idea=label,scene}) {
     for (const [el,attr] of changes) {
       if(attr===null) el.removeAttribute('style')
       else el.setAttribute('style',attr)
     }
     changes.clear()
     if(kind==='draft'){
-      document.documentElement.dataset.idea=label
+      document.documentElement.dataset.idea=idea
+      if(scene)document.documentElement.dataset.scene=scene
       for(const el of document.body.querySelectorAll('[data-idea]'))
-        if(el.dataset.idea!==label)set(el,'display','none')
+        if(el.dataset.idea!==idea||scene&&el.dataset.scene!==scene)set(el,'display','none')
       base=undefined
       align()
       return {}
