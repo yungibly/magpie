@@ -146,7 +146,13 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
     let frozen,tapUntil=0
     const read=panel?null:`(${readFrame})(${extract},${inspect},${checkLabels?labels:null},${joins})`
     for(const [i,{action,arg,show,value,expect,label}] of steps.entries()) {
+      let stop
       try {
+        if(live&&show&&['click','hover','select'].includes(action)){
+          // A skipped route can still be a blank canvas or fallback type.
+          if(!steps[i-1]?.show)await observeStep(page,()=>page.evaluate(`(${pageReady})(innerHeight,true)`))
+          stop=await (await import('./gesture.js')).watch(page,Number(live)).catch(()=>{})
+        }
         let delivery
         if(action==='route')await load(new URL(arg,url).href)
         else if(action==='reload')await page.reload({waitUntil:'domcontentloaded',timeout:15000})
@@ -236,6 +242,8 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           return {ready,motion,sample,findings,tracks,coverage,extra,image,copy,framing,documentImage}
         })
         if(!show)continue
+        const shots=await stop?.()
+        stop=undefined
         const {ready,motion,sample,findings,tracks,coverage,extra,image,copy}=captured
         const file=join(dir,width+'-'+(i+1)+'.png')
         if(panel&&editPlan)frozen.image=image
@@ -293,8 +301,10 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
         if(extra.broken)warnings.push(extra.broken+' image(s) failed to load.')
         const view={...await structure(sample,image),...extra,phone,motion,tracks,coverage,pageHeight:sample.pageHeight,offset:sample.offset,image:file,warnings,findings}
         const art=captured.framing&&!captured.framing.changed&&sample.boxes.length?captured.framing.art:undefined
-        frames.push({view,label,copy,art,tile:{width,height,image,label:(i+1)+' / '+width,...(trace&&{boxes:sample.boxes})}})
+        const gesture=shots&&await (await import('./gesture.js')).choose(shots,image)
+        frames.push({view,label,copy,art,gesture,tile:{width,height,image,label:(i+1)+' / '+width,...(trace&&{boxes:sample.boxes})}})
       } catch(e) {throw Error(width+'px, step '+(i+1)+' ('+action+') · '+e.message.split('\n')[0])}
+      finally{await stop?.()}
     }
     // Only change the page after its final action and all baseline images.
     // A cut never changes which element a later step would click.
@@ -445,6 +455,7 @@ export async function journey(lib,options,{browser}) {
   const pictures=await board(browser,tiles,dir)
   if(steps.some(s=>s.action==='download'))
     pictures.downloads=await (await import('./handoff.js')).outputs(rows,dir)
+  if(options.live)pictures.film=await (await import('./gesture.js')).film(rows,dir)
   if(options.editPlan){
     const {finishProof}=await import('./proof.js')
     const edits=runs[0].alternatives.map((_,i)=>runs.map(r=>r.alternatives[i]))
