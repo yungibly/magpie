@@ -26,13 +26,13 @@ async function experiment({page,cdp,sample},options) {
   if(choice.reason) throw Error(choice.reason)
   const {stack,depth,grouped}=choice
   const result=await evalHere('('+installTrace+')('+JSON.stringify({selector:choice.selector||selector})+')')
-  if(!result.anchor) throw Error('Choose one visible element. Anchor '+result.reason+'.')
+  if(!result.anchor) throw Error('Choose one visible element. Anchor '+result.reason+'. Try --at X,Y on the original viewport.')
   if(selector&&scroll==null){
     const moved=await evalHere('(()=>{const e=probe.node("t1"),r=e.getBoundingClientRect();if(r.top>=innerHeight||r.bottom<=0){e.scrollIntoView({block:"center",behavior:"instant"});return true}})()')
     if(moved) await pause(250)
   }
   const view=await evalHere('probe.view(false)')
-  if(view.status!=='ok'||!view.inViewport) throw Error('Target is hidden or outside the viewport.')
+  if(view.status!=='ok'||!view.inViewport) throw Error('Target is hidden or outside the viewport. Try --at X,Y on the visible artwork.')
   const warnings=sample.warnings.filter(w=>/loading|blank|content was/.test(w))
   if(!view.settled)warnings.push('Layout was still changing. Check the replay.')
   // Stop page callbacks only after hydration and selection. Virtual time

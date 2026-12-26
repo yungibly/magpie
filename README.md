@@ -11,10 +11,11 @@
 | Save a responsive study | `magpie reference https://example.org --as print --stops 40 --board` |
 | Try your own words in the measured space | `magpie direction print --type "Summer season" --font display.woff2` |
 | Put sketches beside the real page | `magpie review a.html b.html --ref print --trace` |
+| Measure the gap between two points in a saved frame | `magpie reference print:1440 --at 260,334 --at 254,540 --board` |
 | See what a cut costs | `magpie review :5173 --edit --cut .banner` |
 | Follow a complete local site | `magpie review :5173 --route / --route /work --ref print --mobile` |
 
-Substitute your URL, local files, selectors and routes. Open the image paths it prints. For a small machine reply, append `--fields board,map` to the sketch comparison. Use `magpie help review` for options, `magpie guide` for the design process or `magpie help all` for the full command list. Existing command names work in scripts.
+Substitute your URL, local files, selectors and routes. Open the image paths it prints. For a small machine reply, append `--fields board,map` to the sketch comparison. Use `magpie help review` for options, `magpie guide` for the design process or `magpie help all` for the full command list. Existing command names work in scripts. You can also put shared options first, as in `magpie --home .work --fields board direction print --board`.
 
 ## Build from two references
 

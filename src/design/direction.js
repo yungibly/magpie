@@ -17,7 +17,7 @@ const heightAt = w => w<=500?844:900
 // Immutable captures can be remixed hundreds of times. Hash both inputs so
 // replacing a frame on disk never silently reuses its old measurements.
 async function measured(lib,sample,pixels) {
-  const id=createHash('sha256').update('structure-v3').update(pixels)
+  const id=createHash('sha256').update('structure-v4').update(pixels)
     .update(JSON.stringify([sample.width,sample.height,sample.boxes])).digest('hex')
   const path=join(await folder(lib.root,'analysis'),id+'.json')
   const hit=await readRecord(path,65536).catch(()=>null)
@@ -58,6 +58,11 @@ export async function reference(lib,ctx,connect) {
     return {studies}
   }
   if(f.as===undefined){
+    const pair=/^([^:]+):(\d{3,4})$/.exec(url)
+    if(pair&&studyId(pair[1])){
+      if(f.widths!==undefined)throw Error('Choose one width in the name or use --widths.')
+      return direction(lib,{args:[pair[1]],flags:{...f,widths:pair[2]}})
+    }
     if(/[./:]/.test(url))throw Error('Use magpie reference URL --as NAME.')
     const study=await lib.get(url)
     return direction(lib,{...ctx,args:[url,...(study.stops||[]).map(s=>url+'@'+s)]})
@@ -151,6 +156,7 @@ function describeFrame(v,short) {
   if (t) {
     lines.push('  Type   '+t.px+'px '+t.face+' '+t.weight+' · '+t.leading+' line · '+t.tracking+'em · '+t.id+' at '+t.rect+
       (t.pieces>1?' · '+t.pieces+' boxes at this size':'')+(t.ratio?' · '+t.ratio+'× smaller-text median':''))
+    if(t.block)lines.push('  Inside '+t.block.role+' '+t.block.id+' at '+t.block.rect)
     if(t.headingPx)lines.push('  Largest heading is only '+t.headingPx+'px. Check the lettering in the image.')
   } else if(t===null)lines.push('  No measurable text in the frame. Check the artwork.')
   if(l)lines.push('  Space  '+l.quiet+'% low detail · largest quiet rectangle in % ['+(l.open||'none')+'] · contrast top/middle/bottom '+(l.contrastByThird?.join('/')||'none')+

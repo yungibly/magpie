@@ -1,6 +1,6 @@
 import {readFile, writeFile, stat} from 'node:fs/promises'
 import {resolve, basename} from 'node:path'
-import {workspace} from './library.js'
+import {workspace,parseWidths} from './library.js'
 import {clean} from './command.js'
 
 async function input(path,json=false) {
@@ -34,6 +34,15 @@ function route(cmd,{args,flags:f}) {
     if(bad)throw Error('Cannot use --'+bad+' here. See magpie help '+cmd+'.')
     return name
   }
+  if(cmd==='reference'&&any('at effects scroll')){
+    if(args.length!==1||!f.at)throw Error('Choose a study or URL with --at X,Y.')
+    if(/^https?:\/\//i.test(args[0])) {
+      if(f.at.length!==1||!/^\s*\d+\s*,\s*\d+\s*$/.test(f.at[0])||f.widths!==undefined&&parseWidths(f.widths).length!==1)
+        throw Error('Use one --at X,Y and one width for a live paint test.')
+      return mode('peel','at effects scroll theme wait board')
+    }
+    return mode('points','at board')
+  }
   if(cmd==='direction'&&any('type font tracks weights lines heights max clamp theme')){
     if(args.length>1)throw Error('Use one study with --type.')
     return mode('typeset','type font tracks weights lines heights max clamp theme')
@@ -61,6 +70,11 @@ export async function execute(name,ctx) {
   if(args.length&&!['direction','proof','typeset','match'].includes(cmd)) throw Error('Unexpected arguments. See magpie '+cmd+' --help.')
   const lib=await workspace(ctx.store)
   const connect=async()=>({browser:(await ctx.browser()).context.browser()})
+  if(cmd==='points'){
+    const {inspect,describePoints}=await import('./pick.js')
+    const data=await inspect(lib,arg,f)
+    return print(data,describePoints(data))
+  }
   if(cmd==='typeset'){
     const {typeset}=await import('./typeset.js')
     const result=await typeset(lib,{...ctx,args:f.type||[],study:arg},connect)
@@ -103,7 +117,7 @@ export async function execute(name,ctx) {
   if(cmd==='review'&&f.ref&&f.wait!==undefined)throw Error('Use --wait while capturing a reference. A saved frame cannot change.')
   if(!arg&&!f.ref) throw Error('Choose a target. See magpie '+cmd+' --help.')
   if(cmd==='peel'||cmd==='sequence') {
-    const spec={url:arg,selector:f.selector,at:f.at,near:f.near,depth:number(f.depth),width:number(f.width),
+    const spec={url:arg,selector:f.selector,at:name==='reference'?f.at[0]:f.at,near:f.near,depth:number(f.depth),width:number(f.width??f.widths),
       css:f.css!==undefined?await input(f.css):undefined,against:f.against!==undefined?await input(f.against,true):undefined,
       scroll:number(f.scroll),wheel:f.wheel,waitMs:number(f.wait),theme:f.theme,effects:f.effects,steps:number(f.steps),interval:number(f.interval)}
     if(cmd==='sequence'){
