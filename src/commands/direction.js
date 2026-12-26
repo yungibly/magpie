@@ -10,11 +10,13 @@ Use NAME@55 to pick a saved scroll stop.
 Inspect one or more sources, or select just the relationships you want from each. Mixed briefs
 preserve evidence and width changes. Images, type and proportions need interpretation.
 
-magpie direction --art PHOTO [PHOTO ...] [--ink '#153073'] [--ground auto|keep|HEX] [--out DIR]
+magpie direction --art PHOTO [PHOTO ...] [--ink '#153073'] [--ground auto|keep|HEX] [--svg] [--out DIR]
 Make a proof and transparent WebP files from 1–8 local JPEG, PNG or WebP images you can use.
 Inspect the source, cut, continuous ink and halftone. A mostly flat edge can be lifted.
 --ground keep skips removal. With HEX give the colour at the edge. A dark ground reverses the ink.
 The longest side is at most 1800px. --out writes assets to a new directory.
+With --svg make one-colour vector illustrations instead. Compare a smooth mark and a hatched print.
+Check details and stray shapes against the source. Edit the paths or change the root fill to recolour.
 Use --fields board alone to preview without writing assets.
 
 magpie direction [NAME ...] --art PHOTO [PHOTO ...] --type "Your title" --font face.woff2 [--out DIR]
@@ -28,4 +30,4 @@ For 2–6 pictures, give one --type per picture in order to make the art itself 
 Try both the words and the pictures with a keyboard or touch. --out keeps editable HTML and assets.
 Use review rough.html --keep spread --mobile to develop a choice.
 
-${typeOptions.usage}`, {multi:['take','crop',...typeOptions.flags.multi],bool:['board','art',...typeOptions.flags.bool]})
+${typeOptions.usage}`, {multi:['take','crop',...typeOptions.flags.multi],bool:['board','art','svg',...typeOptions.flags.bool]})

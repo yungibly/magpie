@@ -115,9 +115,14 @@ Try one or two images from the project. Put a treatment beside the original befo
 ```sh
 magpie direction --art photos/dancer.jpg photos/stage.png --ink '#ea3016' --fields board
 magpie direction --art photos/dancer.jpg --ink '#ea3016' --out public/plates
+magpie direction --art photos/dancer.jpg photos/stage.png --svg --out public/prints
 ```
 
-Open the board. The first column shows the source. Next are a possible cut, continuous ink and a halftone. Try the ink on coloured paper, or layer the photograph through a headline. Keep the original if it has the better silhouette or expression.
+If the photographs need to work on a pass, a small control or a printed page, try --svg. It produces one-colour, self-contained SVGs from project images. Open the proof and compare both treatments with the original. The mark smooths the contour. The hatched version varies the width of diagonal cuts with the light. Each uses a single compound path with an even-odd fill. Change the root fill to recolour. Preserve the viewBox and fill rule when using the drawing inline. Keep attribution and use only images you have the right to adapt.
+
+The tracing grid is 490 samples along its longest side. The art is intentionally simplified. Inspect the forms at their intended size for lost details, merged shapes and isolated flecks. Empty treatments are skipped. If both are empty, try a tighter crop or a photograph with more contrast. A visible marking used to identify an animal may disappear in one ink. Keep the original where that matters.
+
+For WebP open the board. The first column shows the source. Next are a possible cut, continuous ink and a halftone. Try the ink on coloured paper, or layer the photograph through a headline. Keep the original if it has the better silhouette or expression.
 
 This runs offline. Use one to eight still JPEG, PNG or WebP images you have permission to use, up to 24 MiB and 36 megapixels each. The board alone skips file generation. A regular run saves WebP files in the review folder. With `--out`, assets go directly into a **new** directory under an existing parent. JSON gives the file paths and crop [left, top, width, height] after orientation and resizing to a maximum edge of 1800 pixels.
 
