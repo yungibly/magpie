@@ -25,7 +25,7 @@ async function source(file){
   const {data,info:{width,height}}=await decoder.rotate().resize(1800,1800,{fit:'inside',withoutEnlargement:true})
     .toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true})
   if(width<4||height<4)throw Error('Choose an image at least four pixels across on both axes.')
-  return {data,width,height}
+  return {data,width,height,jpeg:meta.format==='jpeg'}
 }
 const cell=328,row=334,pad=10
 const raster=({data,width,height})=>sharp(data,{raw:{width,height,channels:4}})
@@ -43,7 +43,7 @@ export async function printArt(lib,files,{ground='auto',ink='#152237',out,fields
   const tiles=[],items=[],exports=[]
   for(const [index,file] of files.entries()){
     const src=await source(file)
-    const cut=lift(src.data,src.width,src.height,ground)
+    const cut=lift(src.data,src.width,src.height,ground,src.jpeg)
     const subject=cut||src
     const {left=0,top=0,width,height}=subject
     const reverse=cut?.ground&&light(cut.ground)<122
