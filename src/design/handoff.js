@@ -105,24 +105,44 @@ async function detail(first,last,raw,[x,y,w,h]){
 async function comparePreview(tile,view,t,maxCell){
   const file=view.download
   const skip=skipped=>{file.preview={skipped}}
-  if(t.total!==1||!t.firstFull)return skip('Choose one fully visible preview.')
-  if(t.paintUncertain)return skip('Other layers may cover the preview.')
+  const reason=t.total!==1||!t.firstFull?'Choose one fully visible preview.':
+    t.paintUncertain?'Other layers may cover the preview.':null
+  // Keep the failed visibility check. A crop of the recorded page can
+  // still show framing and typography, including whatever covers them.
+  const full=reason&&view.full&&t.total===1&&t.documentBox
+  if(reason&&!full)return skip(reason)
+  const source=full?view.full:tile.image,limit=full?view.fullHeight:tile.height
   // The tracker rounds position and extent independently. A fully visible
   // element at the bottom edge can add up to one pixel past the viewport.
-  const [left,top,wantedW,wantedH]=t.firstFull
-  const width=Math.min(wantedW,tile.width-left),height=Math.min(wantedH,tile.height-top)
+  const [left,top,wantedW,wantedH]=full||t.firstFull
+  const width=Math.min(wantedW,tile.width-left),height=Math.min(wantedH,limit-top)
   if(view.mismatched||t.scale||left<0||top<0||width<1||height<1||width<wantedW-1||height<wantedH-1)
     return skip('Preview coordinates do not match the viewport.')
   const {width:w,height:h}=await sharp(file.image).metadata()
   const size=Math.floor(Math.min(636,width,maxCell*width/height,maxCell*w/h))
   if(!size)return skip('The preview and export do not fit together.')
-  const label=tile.label+'px · '+width+'px preview'
+  const label=tile.label+'px · '+width+'×'+height+(full?' page crop · check layers':' preview')
   const [preview,print]=await Promise.all([
-    sharp(tile.image).extract({left,top,width,height}).resize(size).png().toBuffer(),
+    sharp(source).extract({left,top,width,height}).resize(size).png().toBuffer(),
     sharp(file.image).resize(size).png().toBuffer()
   ])
   file.preview={width,height,shownWidth:size}
-  return [{buf:preview,label},{buf:print,label:'export · both shown at '+size+'px'}]
+  if(full){
+    file.preview.skipped=reason
+    file.preview.pageCrop=true
+    view.warnings.push(reason+' Showing the page crop for visual inspection only.')
+  }
+  // Compare actual aspect ratios. Tiny previews can differ by a whole
+  // CSS pixel through rounding. A wrapped or angled object may be deliberate.
+  const stretch=width*h/(height*w)
+  const mismatch=Math.min(width,height,w,h)>=32&&Math.max(stretch,1/stretch)>1.08
+  if(mismatch){
+    file.preview.aspectChange=true
+    view.warnings??=[]
+    view.warnings.push('Preview '+width+'×'+height+' and file '+w+'×'+h+' have different proportions. Check crops, type and placement in downloads.')
+  }
+  const note=mismatch?'different proportions':'both shown at '+size+'px'
+  return [{buf:preview,label},{buf:print,label:w+'×'+h+' export · '+note}]
 }
 
 export async function outputs(rows,dir){

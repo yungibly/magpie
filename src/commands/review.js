@@ -69,7 +69,9 @@ Or use --flow instead of routes with a JSON file or inline array of steps, e.g.
 Use route, click, hover, fill or select and a string "value" for fill and select.
 {"scroll":".result"} brings the element into view if needed, without moving the pointer.
 {"download":".print"} clicks and shows a local image download beside its page in downloads.
-Add --track preview=.card to put the visible card and file side by side at the same width.
+Add --track preview=.card to compare the visible artwork and file at the same width.
+With --full a labelled page crop can show the artwork even if the button scrolled it away.
+Check that crop for covering layers and deliberate changes of perspective.
 Use still PNG, JPEG, WebP or self-contained SVG up to 12 MiB. A panel shows the export at this step.
 Use {"reload":true} to revisit the current page. Download twice to check the rendered
 previews for changed pixels at the same width. Use --fields changes,downloads for
