@@ -141,8 +141,18 @@ export function makeProof(extract, scope, keepPosition=false, joins) {
     align()
     const y=scrollY, visible=nodes()
     if (first) inventory=shortlist(visible)
-    const items=visible.filter(el=>el.matches(controls)&&!el.matches('label'))
-    const actions=new Set(items)
+    // In a custom choice the whole picture may be a label for a 1px
+    // native input. Use the input as identity across all of its labels.
+    const actions=new Set()
+    for(const el of visible){
+      if(el instanceof HTMLLabelElement){
+        const input=el.control
+        if(input?.matches('input:is([type=radio],[type=checkbox]):enabled') &&
+           !el.closest('[inert]') && !input.closest('[inert]') &&
+           getComputedStyle(el).pointerEvents!=='none') actions.add(input)
+      }else if(el.matches(controls)) actions.add(el)
+    }
+    const items=[...actions]
     const sample=joins(onBox=>extract({minY:y,maxHeight:y+innerHeight,onBox}))
     for (const box of sample.boxes) {
       box.y-=y

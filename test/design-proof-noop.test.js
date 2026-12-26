@@ -4,6 +4,22 @@ import {readFile,readdir,writeFile} from 'node:fs/promises'
 import {dirname,join} from 'node:path'
 import {workbench} from './fixtures/explore/workbench.js'
 
+test('visible labels stand in for custom choices and share a control across edits',async t=>{
+  const {cli,store,close}=await workbench()
+  t.after(close)
+  const draft=join(store.home,'draft.html')
+  await writeFile(draft,`<!doctype html>
+    <input type=checkbox id=a hidden><label for=a>Apple</label><label for=a>Fruit</label>
+    <label><input type=radio>Oak</label>
+    <label><input type=radio disabled hidden>Birch</label>
+    <label inert><input type=checkbox hidden>Cherry</label>
+    <label style="pointer-events:none"><input type=checkbox hidden>Pear</label>
+    <label for=missing>Persimmon</label>`)
+  const {data:r}=await cli('review',draft,'--widths','390','--cut','label[for=a]:first-of-type','--cut','label[for=a]')
+  assert.deepEqual(r.rows.map(row=>row.views[0].controls),[2,2,1])
+  assert.deepEqual(r.rows.map(row=>row.views[0].lost),[0,0,1])
+})
+
 test('an empty automatic edit leaves the original, explicit cuts and CSS in order',async t=>{
   const {cli,store,close}=await workbench()
   t.after(close)
