@@ -15,7 +15,7 @@ Open both references at desktop and phone size. Use saved studies if available. 
     magpie direction print studio@40 --art a.jpg b.jpg --type Ash --type Oak --font face.woff2 --out studies
     magpie direction print studio@40 --art a.jpg b.jpg --type "Night|fall" --font face.woff2 --out posters
 
-Open both proofs for the one you chose. Check the cut edges against the originals. Use --ground keep if the photograph works better intact. Edit rough.html. For interactive studies try the controls and keep one instance of the pair. Keep licences with assets.
+Try a single photograph to fit the words against its silhouette. Open both proofs. Check the cut edges against the originals. Use --ground keep if the photograph works better intact. Edit rough.html. For interactive studies try the controls and keep one instance of the pair. Keep licences with assets.
 
 When a picture needs a second life in the interface or on a print, try drawing it in one ink. Inspect both SVGs at their final size. Can the artwork change with the choice? Keep it only if it earns the space.
 
