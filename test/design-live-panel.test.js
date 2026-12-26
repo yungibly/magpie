@@ -515,3 +515,21 @@ test('reload compares real downloaded pixels including a change confined to a si
   assert.deepEqual(files[1].pixels,{fromStep:1,width:40,height:30,changed:1,bounds:[24,17,1,1]})
   assert.deepEqual(files[2].pixels,{fromStep:3,width:40,height:30,changed:0})
 })
+
+test('film keeps a real transition frame, even if the final view returns to the start',async t=>{
+  const {choose,film}=await import('../src/design/gesture.js')
+  const {store,close}=await workbench()
+  t.after(close)
+  const solid=background=>sharp({create:{width:70,height:40,channels:3,background}}).png().toBuffer()
+  const [first,a,b,near,last]=await Promise.all(['black','#222','#878787','#f8f8f8','white'].map(solid))
+  const samples=[first,a,b,near,last].map((buf,i)=>({time:i*80,buf}))
+  assert.equal(await choose({first,samples:[samples[0],...samples.slice(3)]},last),undefined)
+  assert.equal((await choose({first,samples},first)).middle,last)
+  const gesture=await choose({first,samples},last)
+  assert.equal(gesture.middle,b)
+  const tile={image:last,label:'2 / 390'},view={motion:{}}
+  assert.equal(await film([[{tile,view}]],store.home),undefined)
+  const out=await film([[{tile,view,gesture}]],store.home)
+  assert.equal(view.motion.sampleMs,160)
+  assert.equal((await sharp(out).metadata()).format,'webp')
+})
