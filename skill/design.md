@@ -10,7 +10,7 @@ Open the images small. Where did you look first? What did the designer leave out
 
 ## Make the hard part first
 
-Work on the actual subject alone, at final quality, in two real states. If people will take something away, design that first. Make it remarkable at a distance and rewarding up close. If the brief changed, would you have to redraw the whole thing? Spend a second pass on its specific character, silhouette, composition, light, material or motion. A new label is almost never the missing detail.
+Work on the actual subject alone, at final quality, in two real states. If people will take something away, design that first. For a download, draw once at delivery size. Show that same artwork in the live preview and save from it. A mockup can wrap or light the original. Make it remarkable at a distance and rewarding up close. If the brief changed, would you have to redraw the whole thing? Spend a second pass on its specific character, silhouette, composition, light, material or motion. A new label is almost never the missing detail.
 
 For original art try this early. Open the sheet. Read the module you need.
 
@@ -37,13 +37,13 @@ Look at `focus`, `lineup` and `board` where present. The right side of `focus` t
 
 ## Earn every addition
 
-Build out from that smallest working version. Give each screen a single job. Make the choices themselves the controls. Each choice should have as much character as the first view. At work, let the result take centre stage. Keep essential names, instructions, accessibility and navigation. Add anything else only for a specific unmet need. Watch for a second headline, a redundant menu, repeated buttons, serial numbers, little pills and explanations of what is already visible.
+Build out from that smallest working version. Give each screen a single job. Make the choices themselves the controls. Each choice should have as much character as the first view. In the working screen, show the result before the commitment. Let it fill the space you freed on a phone. Watch for frames inside frames. Keep essential names, instructions, accessibility and navigation. Add anything else only for a specific unmet need. Watch for a second headline, a redundant menu, repeated buttons, serial numbers, little pills and explanations of what is already visible.
 
     magpie review :5173 --mobile --sheet --edit
     magpie review :5173 --flow steps.json --mobile --full --crops
     [{"route":"/"},{"click":".choose"},{"download":".save"}]
 
-Use your real steps. Open the pictures, including `pages`, `downloads` and `spacing` when present. Check the moment after a tap, long content, two results, intermediate widths, direct visits, keyboard, reload and reduced motion. Compare against the original idea with your actual IDs and steps.
+Use your real steps. For a download, add `--track preview=.art` with the actual artwork selector. Compare the same crop, words and proportions at equal width. Open the pictures, including `pages`, `downloads` and `spacing` when present. Check the moment after a tap, long content, two results, intermediate widths, direct visits, keyboard, reload and reduced motion. Compare against the original idea with your actual IDs and steps.
 
     magpie review v-ABCDEF:2 --against TOUR --pair 1,4 --pair 2,5 --fields board
 

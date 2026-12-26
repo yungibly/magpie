@@ -40,7 +40,7 @@ export async function track(page,bindings={}) {
     const visibility={opacityProperty:true,visibilityProperty:true}
     const points=[[.5,.5],[.5,0],[.5,1],[0,.5],[1,.5]]
     const inset=(start,end,f)=>start+Math.min(1,(end-start)/2)+f*Math.max(0,end-start-2)
-    function count(nodes) {
+    function count(nodes,preview) {
       const total=nodes.length
       const t={total,visible:0,full:0,partial:0,hidden:0,outside:0,covered:0,unknown:0}
       if(total>limit)t.omitted=total-limit
@@ -56,6 +56,11 @@ export async function track(page,bindings={}) {
         }
         const left=Math.max(x,a.left),top=Math.max(y,a.top)
         const right=Math.min(x+width,a.right),bottom=Math.min(y+height,a.bottom)
+        if(preview&&total===1&&scale===1&&el.getClientRects().length===1){
+          let placed=true
+          for(let p=el;p;p=p.parentElement)if(['sticky','fixed'].includes(getComputedStyle(p).position)){placed=false;break}
+          if(placed)t.documentBox=[r.left+scrollX,r.top+scrollY,r.width,r.height].map(Math.round)
+        }
         const outside=r.bottom<=y||r.top>=y+height||r.left>=x+width||r.right<=x
         if(!outside&&(right<=left||bottom<=top)){t.hidden++;continue}
         t.visible++
@@ -130,7 +135,7 @@ export async function track(page,bindings={}) {
       }
       return t
     }
-    return {tracks:Object.fromEntries(groups.map(([name,nodes])=>[name,count(nodes)])),
+    return {tracks:Object.fromEntries(groups.map(([name,nodes])=>[name,count(nodes,name==='preview')])),
       frame:[performance.timeOrigin,window.navigation?.currentEntry?.id,
         visualViewport.pageLeft,visualViewport.pageTop,width,height]}
   },bindings)

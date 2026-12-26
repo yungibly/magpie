@@ -628,12 +628,30 @@ test('a fully visible preview tolerates separate position and height rounding at
   await outputs([[{tile,view}]],store.home)
   assert.equal(view.download.preview.width,356)
   assert.equal(view.download.preview.height,348)
+  assert.equal(view.download.preview.aspectChange,true)
+  assert.match(view.warnings.join(' '),/356×348.*390×844.*different proportions/)
   const dest=join(store.home,'covered')
   await mkdir(dest)
   view.tracks.preview.paintUncertain=1
   view.warnings=[]
   await outputs([[{tile,view}]],dest)
   assert.match(view.download.preview.skipped,/cover/)
+  const page=join(store.home,'page')
+  await mkdir(page)
+  view.full=join(store.home,'full.png')
+  view.fullHeight=1240
+  await sharp({create:{width:390,height:view.fullHeight,channels:3,background:'navy'}}).png().toFile(view.full)
+  view.tracks.preview={total:1,documentBox:[10,910,130,281]}
+  await outputs([[{tile,view}]],page)
+  assert.equal(view.download.preview.pageCrop,true)
+  assert.match(view.download.preview.skipped,/fully visible/)
+  assert.equal(view.download.preview.aspectChange,undefined)
+  assert.match(view.warnings.join(' '),/page crop/)
+  view.tracks.preview.documentBox[1]=1100
+  const clipped=join(store.home,'partial')
+  await mkdir(clipped)
+  await outputs([[{tile,view}]],clipped)
+  assert.equal(view.download.preview.pageCrop,undefined)
 })
 
 test('a late gesture keeps recent compositor frames and bounds the rolling window',async()=>{
