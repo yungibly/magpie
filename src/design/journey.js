@@ -1,4 +1,5 @@
 import {join} from 'node:path'
+import {existsSync} from 'node:fs'
 import {link,mkdtemp,rm,stat} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {parseWidths} from './library.js'
@@ -347,12 +348,16 @@ async function panelImage(page,viewport,{full,phone,width,height}){
 
 async function itinerary({route,flow}) {
   if(route&&flow!==undefined)throw Error('Choose either --route or --flow.')
+  if(typeof flow==='string'&&flow.trimStart().startsWith('[')&&!existsSync(flow)){
+    if(Buffer.byteLength(flow)>100000)throw Error('Use a flow of at most 100000 bytes.')
+    try{return JSON.parse(flow)}catch{throw Error('Malformed --flow array. Use JSON or provide a local file.')}
+  }
   return flow!==undefined?readRecord(flow,100000):route?.map(route=>({route}))
 }
 
 // Prepare all builds from one read of the steps before the first action.
 // Staging images are private, short lived and never part of the reveal.
-export async function reviewPanel(inputs,options,connect,assemble) {
+export async function reviewPanel(inputs,options,connect,assemble,before) {
   const {wait='0',theme='light',mobile,full}=options
   if(!/^\d{1,5}$/.test(wait)||Number(wait)>10000)throw Error('Use --wait with 0–10000 milliseconds.')
   if(!['light','dark'].includes(theme))throw Error('Use a light or dark theme.')
@@ -368,7 +373,8 @@ export async function reviewPanel(inputs,options,connect,assemble) {
   })
   for(const {url} of plans)if(url.protocol==='file:'&&!(await stat(url)).isFile())
     throw Error('Choose a local HTML file.')
-  if(options.cut||options.styles){
+  if(before)before(plans[0].steps)
+  if(options.cut?.length||options.styles?.length){
     const {planProof}=await import('./proof.js')
     const editPlan=planProof(inputs,{...options,ref:[],waitMs:Number(wait)},widths)
     if(inputs.length!==1||editPlan.variants.length>2)throw Error('Use one local build and up to two edits with --panel.')

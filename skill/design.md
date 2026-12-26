@@ -42,13 +42,15 @@ Open the sheet. At thumbnail size, what will someone remember? At reading size, 
 
     magpie review studies/rough.html --keep fold --mobile
 
-Use your chosen name in place of fold. Use the resulting fold.html and its assets as the actual foundation for both pages. Keep the sketch for comparison. Work directly in the winning composition. Try making an element already in the picture do the job before adding a new bar, card or button.
+Substitute your idea name. Build from fold.html and its assets. Keep the sketch for comparison. Try making an element already in the picture do the job before adding a new bar, card or button.
 
 Show the effect of a real choice in the work itself. Open the actual download if the visitor gets one.
 
 Design the phone in its own right. Give each page a clear purpose. Read the page aloud. Lose the second invitation, invented numbering, decorative labels and setup copy if they have no job. Check direct entry, touch, keyboard, intermediate widths and long content.
 
-    magpie review studies/rough.html :5173 --ideas --mobile
+    magpie review studies/fold.html :5173 --ideas --mobile --flow steps.json
+
+Label each captured step with its data-scene name. Compare each drawing to the actual page or download.
 
 Does the build still have the strongest part of the drawing? If the interface took its place, try removing what competes with it. Inspect the lettering at reading size. If the words run together, compare spacing before changing typefaces.
 

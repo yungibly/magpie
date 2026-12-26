@@ -223,6 +223,23 @@ A cover can be striking and lead to an ordinary form. Sketch the moment someone 
 
 This uses the same `review rough.html --ideas --mobile` command. Magpie sets both attributes on `html` during review. It shows one idea and scene at a time in first-appearance order, matching scenes by name, in the same visit per width. With up to three ideas and two widths, read across to compare alternatives for a scene and down to follow one direction. Larger groups wrap after six frames. Each pair keeps its own row in JSON. A panel gives each idea one consistent letter across scenes and widths. Describe the row order in `--goal`. The private names stay out of the panel.
 
+### What made it into the build?
+
+When the drawing has several scenes, keep one idea and compare it with the same moments in the live product. Say the drawing showed a finished print first (`data-scene="print"`), then the entrance (`data-scene="start"`). The real actions go the other way.
+
+```sh
+magpie review rough.html --keep fold --mobile
+magpie review fold.html :5173 --ideas --mobile --flow '[
+  {"route":"/","label":"start"},
+  {"click":".choose","capture":false},
+  {"download":".save","label":"print"}
+]'
+```
+
+Read across each row. Did the gesture in the drawing survive the actual choice? Is it still visible on the exported image? The rows follow sketch order. `views[].step` in each live row is the original one-based action number, including skipped steps. This compares viewport pixels and files. Run the journey on its own for DOM details or full pages. Add `--fields board` for just the sheet.
+
+Use one or two ideas plus the running site. Each scene gets exactly one matching captured label. Use `"capture":false` for other actions. The CLI checks this pairing before acting on the running site. You can also add `--panel 3 --goal "Select and save a print"` to compare the ideas and working result blind. The site is called `current` at reveal. Keep this name free. Limit the combined sheet to twelve rows of frames and 24 frames in all.
+
 With `--ideas --fields board` alone, the quick pass skips DOM measurements and writes only the sheet. Omit `--fields` to keep individual images and reports. Ideas can have different controls without triggering warnings about a lost button between designs.
 
 Once you choose a direction, start the actual page from it. Keep assets beside the sketch or below it. A file proof only serves files under its own directory.

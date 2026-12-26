@@ -130,12 +130,14 @@ export async function captureProof(page,width,plan,options,draft,errors,frozen) 
     await pauseClock(page)
     const groups=await page.evaluate(()=>{
       const nodes=[...document.body.querySelectorAll('[data-idea]')]
-      if(nodes.some(n=>n.parentElement.closest('[data-idea]')))
+      if(nodes.some(n=>n.parentElement.closest('[data-idea]:not(html)')))
         throw Error('Do not nest data-idea elements.')
       return nodes.map(n=>[n.dataset.idea,n.dataset.scene??null])
     })
     const names=[...new Set(groups.map(g=>g[0]))]
-    if(names.length<2||names.length>ideaLimit||names.some(n=>!safeId(n)))
+    if(options.follow&&(!names.length||names.length>2||names.includes('current')))
+      throw Error('Compare one or two ideas with a journey. Reserve current for the working site.')
+    if(names.length<(options.follow?1:2)||names.length>ideaLimit||names.some(n=>!safeId(n)))
       throw Error('Mark 2 to '+ideaLimit+' ideas with short data-idea names using letters, numbers, _ or -.')
     const scenes=[...new Set(groups.map(g=>g[1]))]
     if(names.length*scenes.length>plan.ideaRows)throw Error('Too many scenes. Choose up to '+plan.ideaRows+' idea and scene pairs.')
@@ -252,6 +254,43 @@ export async function collectProof(lib,args,options,connect) {
   return {rows,visits:drafts.length*sizes.length}
 }
 
+// Join the storyboard to the real actions by scene, including the actual
+// downloaded file. Read the steps once. Reject mismatches before any action
+// in the app and reuse the blind capture path for fresh viewport PNGs.
+export async function follow(lib,[file,app],options,connect){
+  const {reviewPanel}=await import('./journey.js')
+  const sketch=await collectProof(lib,[file],{...options,follow:true,png:true},connect)
+  const scenes=[...new Set(sketch.rows.map(([v])=>v.scene))]
+  const widths=sketch.rows[0].map(v=>v.width)
+  if(scenes.includes(undefined)||scenes.includes(null))throw Error('Give each idea a data-scene name matching each captured step label.')
+  if(sketch.rows.length+scenes.length>12||(sketch.rows.length+scenes.length)*widths.length>24)
+    throw Error('Choose at most twelve rows and 24 frames including the working site.')
+  const steps=new Map()
+  const verify=plan=>{
+    for(const [i,v] of plan.entries())if(v.show){
+      if(steps.has(v.label)||!scenes.includes(v.label))throw Error('Use each data-scene once as a captured step label. Check step '+(i+1)+'.')
+      steps.set(v.label,i+1)
+    }
+    if(steps.size!==scenes.length)throw Error('Give every scene a matching captured step label.')
+  }
+  const rows=[]
+  const load=async ([dir])=>{
+    for(const scene of scenes){
+      rows.push(...sketch.rows.filter(([v])=>v.scene===scene))
+      const step=steps.get(scene)
+      rows.push(await across(widths,async width=>({
+        kind:'live',label:'current / '+scene,idea:'current',scene,width,height:width<=500?844:900,
+        image:await readFile(join(dir,width+'-'+step+'.png')),view:{step},warnings:[]
+      })))
+    }
+    return {}
+  }
+  const {warnings=[]}=await reviewPanel([app],{...options,widths:widths.join(',')},connect,load,verify)
+  for(const row of rows)if(row[0].kind==='live')for(const v of row)
+    v.warnings=warnings.filter(w=>w.startsWith(v.width+'px, step '+v.view.step+' · '))
+  return {rows,visits:sketch.visits+widths.length}
+}
+
 export async function proof(lib,args,options,connect) {
   if(options.keep!==undefined){
     if(args.length!==1||!safeId(options.keep))throw Error('Use one local sketch and a short name with --keep.')
@@ -265,7 +304,8 @@ export async function proof(lib,args,options,connect) {
     options={...options,ideas:true,selection:{name:options.keep,path,source:await readFile(file,'utf8')}}
   }
   options={...options,quick:!!(options.ideas&&options.fields==='board'&&!options.trace&&!options.edit&&!options.selection)}
-  const {rows,visits}=await collectProof(lib,args,options,connect)
+  if(options.flow!==undefined)options.png=true
+  const {rows,visits}=await (options.flow!==undefined?follow:collectProof)(lib,args,options,connect)
   return finishProof(lib,rows,options,visits)
 }
 
@@ -315,7 +355,7 @@ export async function finishProof(lib,rows,options,visits) {
         await save(image,v.image)
         images.set(v.image,image)
       }
-      return {width:v.width,height:v.height,...numbers(v.boxes),...v.view,image,warnings:v.warnings}
+      return {width:v.width,height:v.height,...(v.boxes&&numbers(v.boxes)),...v.view,image,warnings:v.warnings}
     })
     const {label,kind,idea,scene}=row[0]
     result.rows.push({label,kind,...(scene&&{idea,scene}),views})
