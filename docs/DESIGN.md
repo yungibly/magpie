@@ -227,6 +227,14 @@ magpie review rough.html --ideas --mobile --panel 3 --goal "Choose a workshop"
 
 Give each reviewer only their folder. Keep design names out of the visible sketch and goal. After they write their ballots, `magpie decide RUN` reveals the idea names and distinguishes what to develop from what works now.
 
+For a small experiment, name a CSS rule directly.
+
+```sh
+magpie review :5173 --sheet --mobile --try 'room=.name { letter-spacing: -.03em }'
+```
+
+The sheet and journey modes check for possible joins in tightly spaced display type. They compare rasterized glyph edges with the browser's letter positions. This is a prompt to inspect the word at reading size. Keep an intentional wordmark if it reads better. The sample covers up to six visible text runs at 36 px or larger, at most 120 upright Latin letters or digits. Shaping, variable fonts, ligatures, transforms and effects can change the actual ink. Quick board and whole-site panel captures skip this check.
+
 To give a promising idea a fair test, try `magpie review first.html second.html --try repair.css --mobile --trace`. You get the two originals and a third row with the CSS applied to the **last** sketch. Repeat `--try` for independent treatments of that sketch. The comparison uses one tab per original per width. Each repair gets a contrast comparison with both the first draft and its own original. Keep `--edit` and `--cut` to one local target.
 
 Use `--mobile` for the same phone scaling and touch emulation as a blind panel below 768 px. For a single running app, request `--sheet --mobile` to stay in the sketch view. A single app with `--mobile` alone starts a journey. Check the pictures if the visible width differs from the device width. Even transparent corners on a rotated image can make Chromium shrink the whole layout. In scaled views the trace keeps the picture and omits measurements that would put type and images in the wrong place.

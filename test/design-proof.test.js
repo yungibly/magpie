@@ -218,3 +218,35 @@ test('keep starts from the original static source, not a page snapshot, and neve
   await assert.rejects(run('review',file,'--keep','fold','--panel','3'),/Cannot use --keep/)
   await assert.rejects(run('review',file,'--keep','absent','--widths','390'),/No such data-idea/)
 })
+
+test('test a named local rule on touching type, without disclosing the words or applying a fix',async t=>{
+  const {run,store,url}=await site(t)
+  const file=join(store.home,'tight.html')
+  await writeFile(file,'<!doctype html><style>h1{font:900 88px Arial,sans-serif;letter-spacing:-.19em}</style><h1>BOOBERRY</h1>')
+  const warning=/Display letters may join/
+  const r=await run('review',file,'--widths','1440','--try','room=h1{letter-spacing:-.03em}')
+  assert.equal(r.visits,1)
+  assert.deepEqual(r.rows.map(row=>row.label),['original','room'])
+  assert.match(r.rows[0].views[0].warnings.join(),warning)
+  assert.doesNotMatch(r.rows[1].views[0].warnings.join(),warning)
+  assert.doesNotMatch(JSON.stringify(r),/BOOBERRY/)
+  await assert.rejects(run('review',file,'--try','bad=@import "external.css";h1{color:red}'),/self-contained/)
+  const trip=await run('review',url,'--route','/','--widths','1440','--try','large=h1{font-size:56px}')
+  assert.equal(trip.edits.rows[1].views[0].display,56)
+})
+
+test('even a board-only sketch signals missing local assets without changing the original frame',async t=>{
+  const {run,store}=await site(t)
+  const file=join(store.home,'sketch.html')
+  const html='<!doctype html><main data-idea="one">One</main><main data-idea="two">Two</main>'
+  const sheet=()=>run('review',file,'--ideas','--widths','390')
+  await writeFile(file,html)
+  const normal=await sheet()
+  await writeFile(file,html+'<link rel="stylesheet" href="../not-here.css">')
+  const missing=await sheet()
+  const {board}=await run('review',file,'--ideas','--widths','390','--fields','board')
+  assert.match(missing.rows[0].views[0].warnings.join(),/Missing stylesheet/)
+  assert.deepEqual(await readFile(normal.rows[0].views[0].image),await readFile(missing.rows[0].views[0].image))
+  assert.deepEqual(await readFile(board),await readFile(missing.board))
+  assert.notDeepEqual(await readFile(board),await readFile(normal.board))
+})
