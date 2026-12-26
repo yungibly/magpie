@@ -13,6 +13,7 @@ test('full journeys keep the clicked viewport and collect entire pages in one vi
   let visits=0
   const server=createServer((req,res)=>{
     res.writeHead(200,{'content-type':'text/html'})
+    if(req.url==='/short')return res.end('<!doctype html><meta name="viewport" content="width=device-width"><button>Buy</button><p>Spare</p>')
     if(req.url==='/')visits++
     res.end(`<!doctype html><meta name="viewport" content="width=device-width"><title>Fresh</title>
     <style>body{margin:0} main{height:1700px;background:linear-gradient(#fff,teal)}button{height:100px}</style>
@@ -58,4 +59,15 @@ test('full journeys keep the clicked viewport and collect entire pages in one vi
   const tour=await invoke(['tour',url,'--route','/','--widths','390'],store)
   assert.equal(tour.fullDir,undefined)
   assert.equal(tour.sources[0].views[0].full,undefined)
+  const simple=await invoke(['review',url+'/short','--full','--cut','p','--widths','390'],store)
+  const v=simple.sources[0].views[0]
+  assert.equal(simple.pages,simple.board)
+  assert.equal(simple.edits.rows[1].views[0].hidden,1)
+  assert.equal(v.full,join(simple.fullDir,'390-1.png'))
+  assert.deepEqual(await readFile(v.image),await readFile(v.full))
+  assert.notEqual((await stat(start.image)).ino,(await stat(start.full)).ino)
+  // Either name remains useful if an agent removes the other.
+  const {unlink}=await import('node:fs/promises')
+  await unlink(v.full)
+  assert.ok((await stat(v.image)).isFile())
 })

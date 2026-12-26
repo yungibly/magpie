@@ -55,6 +55,16 @@ Use `--crops` when saving a reference and on a local tour. A crop record explain
 
 Magpie considers up to six loaded `img` elements per viewport, ranked by intersecting box area. These measurements describe the image inside its own box. Compare with the page screenshot for masks, ancestor clipping, transforms, overlaps, motion or a replacement image from `srcset`. SVGs without explicit dimensions can have fallback sizes. CSS backgrounds and canvas scenes have no such box.
 
+On a local journey, open the `art` sheet first. Each row begins with a source preview, followed by the actual pixels around that image on the page. Step numbers include skipped actions. Look at the same detail across screens, what the type covers and what a mask or a filter costs. Check the original viewport too. Each tile is scaled independently. Identical preview pixels share a row and duplicate thumbnails are omitted.
+
+```sh
+magpie review :5173 --route / --route /shop --mobile --crops --fields board,art
+```
+
+The sheet uses the six largest eligible local-page images at each step, including images inside inline SVG. It samples rectangles at least 56 CSS pixels per side at normal viewport scale, with at most 18 rows. Canvas, CSS backgrounds and inaccessible images can be missing. SVG source previews use the image element's declared size. The SVG tile covers its enclosing SVG viewport. Artwork outside that area may be missing. Keep these files private.
+
+For a local image with a simple rectangular crop, `inView` reports estimated source percentages after clipping by the browser viewport and ancestor boxes when they differ materially from `visible`. It can account for a positive CSS zoom or scale. Estimates are omitted for ambiguous geometry, rotation, masks, borders or padding. Rounded edges and overlapping paint still require inspection. A missing estimate does not guarantee a clear view.
+
 A public study records only geometry for this check. A local sheet reuses decoded images without extra requests and skips previews the browser cannot read. The tour warns if the image geometry changed during the screenshot. With crop data on both sides, `direction --take media=studio@40 --against TOUR` also compares the share of the largest image retained.
 
 ### Measure the relationship between two points
@@ -142,6 +152,7 @@ Use the printed ID in place of `TOUR`. Here the third captured state is step fou
 
 - With `--full` the same visit saves the viewport and the whole page, including the populated state. Open `pages` for the overview and `sources.*.views.*.full` for individual PNGs. Give two or three `fullDir` paths to `match` to compare entire pages. Journey IDs still compare the original viewports. Full captures stop at 12,000 CSS pixels or 12 megapixels, whichever comes first. They encourage native lazy images to load without scrolling the app. Custom scroll effects and sticky layers need checking against the viewport.
 - A flow has at most 24 steps, eight captured stops and 24 pictures total. Actions are `route`, `click`, `fill`, `hover` or `select`. A selector must resolve to one element. The page keeps the scroll position after an action. No hidden assertion establishes that the order actually saved.
+- If the page fits within one viewport, the two names for the identical PNG may be hard links to one file. Treat captures as immutable and copy one before editing. Separate reviewers always receive independent files.
 - To compare edits on a populated result, end on a captured step and run `magpie review :5173 --flow job.json --mobile --cut ".scenery" --try closer.css --fields board,edits.board`. Open both images. After the final action and waits, Magpie pauses the page clock and records the original viewport. Each edit starts from that state, preserving the vertical position when space permits. The separate `edits` report reuses the final PNG as its unedited row, with zero extra visits. Network updates or a live canvas may still change. Explicit cuts must match a selector. Compare `matched` with `hidden`, the number of matching boxes visible in the viewport before the cut. An automatic `--edit` without targets is skipped.
 - For an asynchronous navigation use `{"click":".submit","expect":"/receipt","capture":false}` to wait for the destination, even on a step that omits the picture. A query or hash in the expected path must also match. Magpie can retry a measurement after a navigation without repeating the click.
 - Compare two or more widths to see `omissions` on narrower views. A signal means at least two distinct short labels, half or more of their group on the widest layout, disappeared on the same route. The check looks below the fold and accepts moved text. Only counts and selector hints are kept by this check. A mobile rewrite, expandable menu or different data can trigger it. It can miss clipped text, an isolated label or a missing detail repeated elsewhere. Inspect the images before making a change.

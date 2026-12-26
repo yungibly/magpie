@@ -6,6 +6,7 @@ export default design('tour', "Review a whole local journey side by side, includ
 --full adds a whole-page sheet and a folder for match. It preserves each viewport too.
 --ref puts saved studies above the actual stops. --trace compares their compositions.
 --crops pairs original images with their object-fit crops on a local sheet.
+Open art for the same images as seen on the page, including filters, text and masks.
 Use --track for repeated elements. Measure how many are fully in view, including after actions.
 Multiple widths also flag groups of short labels that disappear on narrower layouts.
 Across routes, check links to items whose heading appears only at another stop.

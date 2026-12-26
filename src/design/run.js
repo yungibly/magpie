@@ -49,7 +49,7 @@ function route(cmd,{args,flags:f}) {
   }
   if(cmd==='review') {
     const shared='theme wait ref '
-    if (any('route track flow live mobile crops') || (f.full && args.length===1 && (f.ref||f.trace))) {
+    if (any('route track flow live mobile crops') || (f.full && args.length===1 && any('ref trace edit cut try'))) {
       if(args.length!==1)throw Error('Use one local origin for a journey.')
       return mode('tour',shared+'route track flow live mobile crops goal css trace full cut try edit')
     }

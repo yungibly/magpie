@@ -1,4 +1,5 @@
 import {join} from 'node:path'
+import {link} from 'node:fs/promises'
 import {readRecord,newRun,persist,save,board,across,targets,folder} from './frames.js'
 import {commonWidths} from './common-widths.js'
 import {localURL} from './prove.js'
@@ -177,12 +178,20 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
             tracks=await track(page,bindings)
             coverage=describeTracks(tracks)
           }
-          const scan=crops?(await import('./crops.js')).cropScript:null
+          let scan
+          if(crops){
+            const {cropScript}=await import('./crops.js')
+            const {subjects}=await import('./art.js')
+            scan=(draw=false)=>`(async()=>{const result=${cropScript(draw)}
+              result.art=await (${subjects})(${draw},result.crops)
+              return result})()`
+          }
           const before=scan?await page.evaluate(scan()):null
           const image=await viewport(!live&&action==='route'?sample:null)
           const framing=scan?await page.evaluate(scan(true)):null
           if(framing)framing.changed=JSON.stringify(before.crops)!==
-            JSON.stringify(framing.crops.map(({preview,...geometry})=>geometry))
+            JSON.stringify(framing.crops.map(({preview,...geometry})=>geometry))||
+            JSON.stringify(before.art)!==JSON.stringify(framing.art.map(({preview,...geometry})=>geometry))
           // Do not rewind, navigate or repeat any input to see below the fold.
           // Keep the true viewport even when sticky elements move in a full shot.
           let documentImage
@@ -215,7 +224,15 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           if(png.readUInt32BE(16)!==width)throw Error('Unexpected full page width. Check the viewport meta tag.')
           if(extra.fullHeight<sample.pageHeight)
             warnings.push('Full-page capture stopped at '+extra.fullHeight+'px of '+sample.pageHeight+'px.')
-          await save(extra.full,png)
+          // One immutable capture, indexed both by tour and by full page.
+          // Never link a reviewed input or share files between reviewers.
+          if(png===image) {
+            try {await link(file,extra.full)}
+            catch(e) {
+              if(!['EPERM','EXDEV','EMLINK','ENOTSUP','EOPNOTSUPP','ENOSYS','EINVAL','EACCES'].includes(e.code))throw e
+              await save(extra.full,png)
+            }
+          } else await save(extra.full,png)
         }
         problems.clear()
         if(!ready)warnings.push('Page or media still changing. Check this frame.')
@@ -227,7 +244,8 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
         }
         if(extra.broken)warnings.push(extra.broken+' image(s) failed to load.')
         const view={...await structure(sample,image),...extra,phone,motion,tracks,coverage,pageHeight:sample.pageHeight,offset:sample.offset,image:file,warnings,findings}
-        frames.push({view,label,copy,tile:{width,height,image,label:(i+1)+' / '+width,...(trace&&{boxes:sample.boxes})}})
+        const art=captured.framing&&!captured.framing.changed&&sample.boxes.length?captured.framing.art:undefined
+        frames.push({view,label,copy,art,tile:{width,height,image,label:(i+1)+' / '+width,...(trace&&{boxes:sample.boxes})}})
       } catch(e) {throw Error(width+'px, step '+(i+1)+' ('+action+') · '+e.message.split('\n')[0])}
     }
     // Only change the page after its final action and all baseline images.
@@ -290,6 +308,12 @@ export async function journey(lib,options,{browser}) {
     }
   }
   const observations=[]
+  if(options.crops) {
+    const {artwork}=await import('./art.js')
+    const {file,skipped}=await artwork(rows,dir)
+    if(file)pictures.art=file
+    if(skipped)observations.push('Artwork sheet skipped '+skipped+' previews that were unavailable or over the limit.')
+  }
   if(refs.length){
     pictures.references=refs
     for(const row of studies)for(const v of row)for(const s of v.warnings)
