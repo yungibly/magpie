@@ -46,7 +46,8 @@ Use route, click, hover, fill or select and a string "value" for fill and select
 Add --track preview=.card to put the visible card and file side by side at the same width.
 Use still PNG, JPEG, WebP or self-contained SVG up to 12 MiB. A panel shows the export at this step.
 Use {"reload":true} to revisit the current page. Download twice to check the rendered
-previews for changed pixels at the same width.
+previews for changed pixels at the same width. Use --fields changes,downloads for
+counts and the sheet. Change one final letter to check whether it reached the file.
 Add "expect":"/receipt" on a click to wait for a redirect. Only run trusted steps.
 
 magpie review :5173 [:5174] [:5175] --panel 3 --goal "Choose a seat" [--flow path.json] [--mobile] [--full]

@@ -518,6 +518,31 @@ test('reload compares real downloaded pixels including a change confined to a si
   const files=d.sources.map(s=>s.views[0].download)
   assert.deepEqual(files[1].pixels,{fromStep:1,width:40,height:30,changed:1,bounds:[24,17,1,1]})
   assert.deepEqual(files[2].pixels,{fromStep:3,width:40,height:30,changed:0})
+  assert.deepEqual(d.changes,[
+    {width:390,fromStep:1,step:3,changed:1,bounds:[24,17,1,1]},
+    {width:390,fromStep:3,step:5,changed:0}
+  ])
+})
+
+test('a small change at an export edge gets a before and after crop on the sheet',async t=>{
+  const {outputs}=await import('../src/design/handoff.js')
+  const {store,close}=await workbench()
+  t.after(close)
+  const make=width=>sharp({create:{width,height:340,channels:3,background:'white'}})
+  const first=join(store.home,'first.png'),last=join(store.home,'last.png')
+  await make(940).png().toFile(first)
+  const mark=await sharp({create:{width:36,height:40,channels:3,background:'black'}}).png().toBuffer()
+  await make(940).composite([{input:mark,left:904,top:300}]).png().toFile(last)
+  const item=(image,step)=>({tile:{image:first,label:'390'},view:{width:390,download:{image,step,format:'png',width:940,height:340}}})
+  const r=await outputs([[item(first,2),item(last,5)]],store.home)
+  assert.deepEqual(r.changes,[{width:390,fromStep:2,step:5,changed:1440,bounds:[904,300,36,40]}])
+  const {data,info}=await sharp(r.downloads).greyscale().raw().toBuffer({resolveWithObject:true})
+  const sample=x=>data[(info.height-32)*info.width+x]
+  assert.ok(sample(632)>240&&sample(1286)<10)
+  const dir=join(store.home,'single')
+  await mkdir(dir)
+  const single=await outputs([[item(last,1)]],dir)
+  assert.equal(single.changes,undefined)
 })
 
 test('film keeps a real transition frame, even if the final view returns to the start',async t=>{

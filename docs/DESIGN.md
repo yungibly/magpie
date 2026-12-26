@@ -385,6 +385,10 @@ magpie review :5173 --flow '[
 
 `{"reload":true}` reloads the current page in the same tab. Each download after the first compares its rendered preview with the previous download at that width. `fromStep` counts actions including skipped stops. `changed` counts differing RGBA pixels and `bounds` gives their enclosing x, y, width and height in preview pixels from the top left. Different preview sizes give `sizeChanged` and the two sizes. Check the actual images. A change might be intentional, and large files and SVGs use bounded previews. A zero count only means the previews match. Panel comparisons still show pictures only.
 
+For a compact reply, use `--fields changes,downloads` with two or more download steps. The `width` in each change is the browser width, and `step` and `fromStep` refer to the flow. The sheet includes a close-up of both renders for small local changes on a large print, up to six pairs on shorter sheets.
+
+Try changing only the final letter of the longest name or greeting the form allows. In one postcard study the field held the new letter and the downloaded image was identical. The greeting had run off the drawing. A positive count can also come from a whole line moving, so read the words in the picture.
+
 ## Try a change and ask someone else
 
 Both `review` and `compare` open a fresh context. Set up a fixture or a URL that restores the populated result. If reaching it requires a sequence of actions, repeat the same `tour --flow` with `--css` and compare the tours using `match`.
