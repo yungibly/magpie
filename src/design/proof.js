@@ -135,8 +135,9 @@ export async function captureProof(page,width,plan,options,draft,errors,frozen) 
       return nodes.map(n=>[n.dataset.idea,n.dataset.scene??null])
     })
     const names=[...new Set(groups.map(g=>g[0]))]
-    if(options.follow&&(!names.length||names.length>2||names.includes('current')))
-      throw Error('Compare one or two ideas with a journey. Reserve current for the working site.')
+    const reserved=options.against??'current'
+    if(options.follow&&(!names.length||names.length>2||names.includes(reserved)))
+      throw Error('Compare one or two ideas with a journey. Reserve '+reserved+' for the comparison.')
     if(names.length<(options.follow?1:2)||names.length>ideaLimit||names.some(n=>!safeId(n)))
       throw Error('Mark 2 to '+ideaLimit+' ideas with short data-idea names using letters, numbers, _ or -.')
     const scenes=[...new Set(groups.map(g=>g[1]))]
@@ -254,17 +255,31 @@ export async function collectProof(lib,args,options,connect) {
   return {rows,visits:drafts.length*sizes.length}
 }
 
+export function proofScenes(sketch){
+  const scenes=[...new Set(sketch.rows.map(([v])=>v.scene))]
+  const widths=sketch.rows[0].map(v=>v.width)
+  if(scenes.includes(undefined)||scenes.includes(null))throw Error('Give each idea a data-scene name matching each captured step label.')
+  if(sketch.rows.length+scenes.length>12||(sketch.rows.length+scenes.length)*widths.length>24)
+    throw Error('Choose at most twelve rows and 24 frames including the working site.')
+  return {scenes,widths}
+}
+
+// Use the same captures for a private sheet and an anonymous panel.
+export async function proofRows(lib,args,options,connect){
+  if(options.against!==undefined){
+    const {savedProof}=await import('./saved-proof.js')
+    return savedProof(lib,args,{...options,ideas:true},connect)
+  }
+  return (options.flow===undefined?collectProof:follow)(lib,args,options,connect)
+}
+
 // Join the storyboard to the real actions by scene, including the actual
 // downloaded file. Read the steps once. Reject mismatches before any action
 // in the app and reuse the blind capture path for fresh viewport PNGs.
 export async function follow(lib,[file,app],options,connect){
   const {reviewPanel}=await import('./journey.js')
   const sketch=await collectProof(lib,[file],{...options,follow:true,png:true},connect)
-  const scenes=[...new Set(sketch.rows.map(([v])=>v.scene))]
-  const widths=sketch.rows[0].map(v=>v.width)
-  if(scenes.includes(undefined)||scenes.includes(null))throw Error('Give each idea a data-scene name matching each captured step label.')
-  if(sketch.rows.length+scenes.length>12||(sketch.rows.length+scenes.length)*widths.length>24)
-    throw Error('Choose at most twelve rows and 24 frames including the working site.')
+  const {scenes,widths}=proofScenes(sketch)
   const steps=new Map()
   const verify=plan=>{
     for(const [i,v] of plan.entries())if(v.show){
@@ -304,9 +319,9 @@ export async function proof(lib,args,options,connect) {
     if(await lstat(path).catch(()=>null))throw Error('Refusing to replace an existing file with --keep.')
     options={...options,ideas:true,selection:{name:options.keep,path,source:await readFile(file,'utf8')}}
   }
-  options={...options,quick:!!(options.ideas&&options.fields==='board'&&!options.trace&&!options.edit&&!options.selection)}
-  if(options.flow!==undefined)options.png=true
-  const {rows,visits}=await (options.flow!==undefined?follow:collectProof)(lib,args,options,connect)
+  options={...options,quick:!!((options.ideas||options.against!==undefined)&&options.fields==='board'&&!options.trace&&!options.edit&&!options.selection)}
+  if(options.flow!==undefined||options.against!==undefined)options.png=true
+  const {rows,visits}=await proofRows(lib,args,options,connect)
   return finishProof(lib,rows,options,visits)
 }
 
