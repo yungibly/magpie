@@ -33,7 +33,7 @@ async function measured(lib,sample,pixels) {
 // order, dimensions and labels so repeated consultations reuse one file.
 // Cropped regions and live builds get fresh output directories.
 async function cachedSheet(lib,rows,hashes) {
-  const key=rows.map(({id,take,views})=>[id,take,views.map(v=>[v.width,v.height,hashes.get(v.image)])])
+  const key=rows.map(({id,take,views})=>[id,take,views.map(v=>[v.width,v.height,hashes.get(v.image),...(v.capture?.recovery?[true]:[])])])
   const digest=createHash('sha256').update(JSON.stringify(['contact-v2',key])).digest('hex')
   const dir=await folder(lib.root,'analysis')
   const path=join(dir,digest+'.png')
@@ -112,6 +112,7 @@ export async function direction(lib,{args,flags:f}) {
       if(f.board&&!output)hashes.set(sample.imagePath,createHash('sha256').update(pixels).digest('hex'))
       const frame=piece?.frame||(imagesOnly?{}:await measured(lib,sample,pixels))
       return {width:w,height:sample.height,image:piece?.image||sample.imagePath,patch:piece?.patch,offset:sample.offset,requestedY:sample.requestedY,capture:sample.capture,
+        ...(sample.hasSettled&&{settledImage:sample.settledPath}),
         ...(!piece&&take.includes('media')&&sample.crops?{crops:sample.crops}:{}),
         ...Object.fromEntries(take.map(k=>[k,frame[k]])),warnings:useful(sample.warnings||[])}
     },2)
@@ -149,7 +150,7 @@ function describeFrame(v,short,tour) {
     const row=[v.width+'px'+(v.offset?' +'+v.offset:'')+motion,...metrics,
       l?.alternate&&'similar peaks at '+l.hotspot+' & '+l.alternate.at,
       v.findings?.length&&[...new Set(v.findings.map(finding))].join(', ')]
-    const details=[...(v.coverage||[]),v.cropSheet,
+    const details=[...(v.coverage||[]),v.cropSheet,v.settledImage&&'  Collapsed view  '+v.settledImage,
       ...(v.crops||[]).filter(c=>c.inView||c.visible&&(c.visible[2]<100||c.visible[3]<100))
         .map(c=>'  '+c.selector+' · visible source % ['+c.visible+']'+
           (c.inView?' · in viewport after clipping ≈ ['+c.inView+']':'')),
@@ -159,6 +160,7 @@ function describeFrame(v,short,tour) {
   }
   const lines=[v.width+'×'+v.height+(v.patch?' patch ['+v.patch+']':'')+(v.offset!==undefined?' at '+v.offset+'px':'')+
     (v.requestedY!==undefined?' (requested '+v.requestedY+'px)':'')+motion+'   '+v.image]
+  if(v.settledImage)lines.push('  Collapsed view  '+v.settledImage)
   if (t) {
     lines.push('  Type   '+t.px+'px '+t.face+' '+t.weight+' · '+t.leading+' line · '+t.tracking+'em · '+t.id+' at '+t.rect+
       (t.pieces>1?' · '+t.pieces+' boxes at this size':'')+(t.ratio?' · '+t.ratio+'× smaller-text median':''))

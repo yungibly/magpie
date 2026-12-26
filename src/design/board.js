@@ -21,8 +21,9 @@ export async function contact(rows,proof=false,full=false) {
       let left=gap,height=0
       for(const [index,v] of group.entries()) {
         const w=Math.max(1,Math.floor(dims[index][0]*scale)), h=Math.max(1,Math.round(dims[index][1]*scale))
-        const alert=proof&&v.warnings?.find(s=>/^Missing (font|stylesheet|image)\./.test(s))
-        const prefix=alert?'Missing '+alert.split(/[. ]/)[1]+' · ':''
+        const missing=proof&&v.warnings?.find(s=>/^Missing (font|stylesheet|image)\./.test(s))
+        const alert=missing||v.capture?.recovery
+        const prefix=missing?'Missing '+missing.split(/[. ]/)[1]+' · ':alert?'Provisional · ':''
         tiles.push({dims:dims[index],label:prefix+v.width+'   '+label,alert,image:v.image,left,top,w,h})
         left+=w+gap
         height=Math.max(height,h)

@@ -136,7 +136,8 @@ async function measure(cdp, options, focused = false) {
     const state = ${screenState}
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
     if(options.stop){
-      const range=document.scrollingElement.scrollHeight-innerHeight
+      const range=options.resume?.range??(document.scrollingElement.scrollHeight-innerHeight)
+      if(options.standby&&range<=8)return {range}
       // Follow a central reading pane only on pages without a meaningful
       // root range. A tiny code sample or sidebar must not redirect a study.
       let panel
@@ -147,9 +148,9 @@ async function measure(cdp, options, focused = false) {
         }
       }
       let y = Math.round((panel?panel.scrollHeight-panel.clientHeight:range)*options.stop/100)
-      if(!options.wheel)(panel||window).scrollTo({top:y,behavior:'instant'})
+      if(!options.wheel&&!options.resume)(panel||window).scrollTo({top:y,behavior:'instant'})
       if(options.early)await new Promise(requestAnimationFrame)
-      else await sleep(options.wheel?700:350)
+      else await sleep(options.wheel?700:options.resume?.wait??350)
       let settled=options.early||await settle()
       // A lazy block above us may push the document and its scroll anchor
       // together. Retarget once, without chasing an infinite feed.
@@ -183,7 +184,7 @@ async function measure(cdp, options, focused = false) {
         if(y<4)sample.warnings.push('No meaningful document scroll range. Try --wheel 3200 with --stops on a virtual scene.')
         else if(Math.abs(position-y)>24)sample.warnings.push('The page settled away from the requested position.')
       }
-      return {...sample,height:innerHeight,offset,...(!panel&&!options.wheel&&{requestedY:y}),stop:options.stop}
+      return {...sample,height:innerHeight,offset,...(options.standby&&{range}),...(!panel&&!options.wheel&&{requestedY:y}),stop:options.stop}
     }
     let settled = await settle()
     if (${focused} && !document.scripts.length) {
@@ -323,7 +324,8 @@ async function visit(browser, req, observe, focused) {
     const shoot = async () => Buffer.from((await cdp.send('Page.captureScreenshot',
       {format:'webp',quality:86,optimizeForSpeed:true})).data,'base64')
     let viewportImage
-    if (!observe && await page.evaluate(()=>document.scripts.length>0)) {
+    const scripted=!observe&&await page.evaluate(()=>document.scripts.length>0)
+    if (scripted) {
       viewportImage = await shoot()
       // A textless canvas may be a deliberate composition. Never stack the
       // uniform-frame retries on top of a full scene timeout.
@@ -373,6 +375,10 @@ async function visit(browser, req, observe, focused) {
     if(stops.length){
       top.sections=[]
       let sent=0,previous=top.image
+      // One large jump on a long, scripted public document may remove
+      // the very section being studied. Use the existing settling interval
+      // for an early exposure, without a second scroll or waiting twice.
+      const backup=scripted&&guarded&&!req.early&&!req.wheel?longJump(stops,top.pageHeight,height):null
       for(const stop of stops){
         if(req.wheel){
           const end=Math.round(stop*req.wheel/100)
@@ -383,7 +389,9 @@ async function visit(browser, req, observe, focused) {
             if(sent<end)await new Promise(done=>setTimeout(done,55))
           }
         }
-        const next=await measure(cdp,{...opts,stop,waitMs:0,early:req.early,wheel:sent})
+        const options={...opts,stop,waitMs:0,early:req.early,wheel:sent}
+        const {first,next}=await measureStop(cdp,options,{standby:stop===backup,shoot,snapshot,
+          errors:()=>scriptErrors,height,initial:top.pageHeight})
         const shot=await shoot()
         // Compare with the opening height too. A failed component can leave
         // a short footer where even a later "successful" 85% lookup is wrong.
@@ -412,7 +420,13 @@ async function visit(browser, req, observe, focused) {
           (req.early?'':' Retry with a new name and --stops '+stop+' --early.'))
         else if(scriptErrors)next.warnings.push('A page script failed. Check this section for missing content.')
         if(moved||reflow)next.warnings.push('The page moved during capture. Element positions may disagree with the image.')
-        top.sections.push(snapshot(next,shot))
+        const section=snapshot(next,shot)
+        const lost=collapsed&&(scriptErrors||missed||moved||reflow)
+        // A stable scrollY can still land on a different section when
+        // the percentage moves by more than a viewport during the wait.
+        const shrank=(initial-minimum)*stop/100>height
+        const recovered=first&&(lost||shrank)&&await replacement(top,section,first,true)
+        top.sections.push(recovered||section)
       }
     }
     return top
@@ -459,15 +473,66 @@ export async function recoverSection(top, retry) {
   if(index<0)return
   const lost=top.sections[index]
   const early=await retry(lost.stop).catch(()=>null)
-  const frame=early?.sections?.[0], c=frame?.capture
-  if(!c || !c.early || c.collapsed || c.missed || c.moved || c.reflow || c.scriptErrors ||
-    frame.url!==lost.url || Math.abs(c.initialHeight-top.pageHeight)>top.height ||
-    await nearlyFlat(frame.image))return
+  const frame=await replacement(top,lost,early?.sections?.[0],false)
+  if(frame)top.sections[index]=frame
+}
+
+export async function measureStop(cdp,options,{standby,shoot,snapshot,errors,height,initial}){
+  let first
+  if(standby){
+    const start=performance.now()
+    const early=await measure(cdp,{...options,early:true,standby:true})
+    if(early.range>8){
+      const image=await shoot()
+      const {cssContentSize,cssLayoutViewport}=await cdp.send('Page.getLayoutMetrics')
+      const {range,...frame}=early
+      const after=cssContentSize.height
+      options={...options,resume:{range,wait:Math.max(0,350-(performance.now()-start))}}
+      if(Math.abs(early.offset-early.requestedY)<=24&&Math.abs(cssLayoutViewport.pageY-early.offset)<=24&&
+         [range+height,early.pageHeight,after].every(h=>Math.abs(h-initial)<=24)){
+        frame.capture={early:true,initialHeight:range+height,measuredHeight:early.pageHeight,
+          afterHeight:after,scriptErrors:errors(),collapsed:false,missed:false,reflow:false,moved:false}
+        frame.warnings.push('Early frame after scrolling. Images, type and effects may still be loading.')
+        if(errors())frame.warnings.push('A page script failed. Check this section for missing content.')
+        first=snapshot(frame,image)
+      }
+    }
+  }
+  return {first,next:await measure(cdp,options)}
+}
+
+export function longJump(stops,total,height){
+  let previous=0,limit=height*3,chosen=null
+  for(const stop of stops){
+    const jump=(total-height)*(stop-previous)/100
+    if(jump>limit){chosen=stop;limit=jump}
+    previous=stop
+  }
+  return chosen
+}
+
+async function replacement(top,lost,frame,sameVisit){
+  const c=frame?.capture
+  if(!c || !c.early || c.collapsed || c.missed || c.moved || c.reflow || c.travel ||
+    frame.stop!==lost.stop || frame.url!==lost.url || Math.abs(c.initialHeight-top.pageHeight)>top.height)return
+  // A script error can be unrelated to the requested section. Only prefer
+  // this risk over a known miss when the same scroll range and location
+  // agree before, during and immediately after capture.
+  if(c.scriptErrors||sameVisit){
+    const near=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=24
+    if((!lost.capture.missed&&!sameVisit)||!near(frame.requestedY,lost.requestedY)||!near(frame.offset,lost.requestedY)||
+      ![c.initialHeight,c.measuredHeight,c.afterHeight].every(h=>near(h,top.pageHeight)))return
+  }
+  if(await nearlyFlat(frame.image))return
   c.recovery={requested:lost.requestedY,actual:lost.offset,afterHeight:lost.capture.afterHeight,
     ...(lost.capture.moved&&{moved:true}),...(lost.capture.reflow&&{reflow:true}),
     scriptErrors:lost.capture.scriptErrors}
-  frame.warnings.unshift('The page shrank during capture. Replaced this stop with a provisional frame from a fresh visit.')
-  top.sections[index]=frame
+  // Preserve the other pixels without mixing measurements from two visits.
+  if(lost.image)frame.settledImage=lost.image
+  if(sameVisit)c.recovery.sameVisit=true
+  frame.warnings.unshift('The page shrank during capture. Replaced this stop with a provisional frame from '+
+    (sameVisit?'the same visit.':'a fresh visit.'))
+  return frame
 }
 
 export { launch as launchBrowser, ready as pageReady }

@@ -115,3 +115,73 @@ test('public recovery keeps the failed evidence for a mismatched or unstable sec
   assert.match(top.sections[0].warnings[0],/provisional/)
   assert.equal(top.sections[1].capture.recovery,undefined)
 })
+
+test('keep both pictures when an early retry with script errors actually reaches the lost section',async t=>{
+  const {workspace}=await import('../src/design/library.js')
+  const {readFile}=await import('node:fs/promises')
+  const {store,close}=await workbench()
+  t.after(close)
+  const image=await sharp(Buffer.from('<svg width="390" height="844"><rect width="195" height="844" fill="#321"/></svg>')).webp().toBuffer()
+  const original=await sharp({create:{width:390,height:844,channels:3,background:'#999'}}).webp().toBuffer()
+  const base={url:'https://example.org/',width:390,height:844,boxes:[],pageHeight:6000,warnings:[]}
+  const lost={...base,stop:70,image:original,offset:1900,requestedY:3609,capture:{afterHeight:2744,collapsed:true,missed:true,scriptErrors:2}}
+  const top={...base,image:original,sections:[lost]}
+  const retry={...base,stop:70,image,requestedY:3609,offset:3609,capture:{early:true,scriptErrors:1,
+    initialHeight:6000,measuredHeight:6000,afterHeight:5999,missed:false}}
+  for(const change of [{stop:69},{requestedY:3200},{offset:0},...[{afterHeight:8400},{measuredHeight:6100},
+    {initialHeight:5950},{travel:{kind:'panel'}},{reflow:true}].map(c=>({capture:{...retry.capture,...c}}))]){
+    await recoverSection(top,async()=>({sections:[{...retry,...change}]}))
+    assert.equal(top.sections[0],lost)
+  }
+  lost.capture.missed=false
+  await recoverSection(top,async()=>({sections:[retry]}))
+  assert.equal(top.sections[0],lost)
+  lost.capture.missed=true
+  await recoverSection(top,async()=>({sections:[retry]}))
+  assert.equal(top.sections[0].settledImage,original)
+  assert.equal(top.sections[0].capture.scriptErrors,1)
+  assert.equal(top.sections[0].capture.recovery.scriptErrors,2)
+  const lib=await workspace(store)
+  await lib.put('missing',[top])
+  const result=await invoke(['direction','missing@70','--board','--fields','sources.*.views.*.image,sources.*.views.*.settledImage'],store)
+  const v=await lib.get('missing@70:390')
+  assert.deepEqual(await readFile(v.imagePath),image)
+  assert.deepEqual(await readFile(v.settledPath),original)
+  assert.ok(JSON.stringify(result).includes('390-settled.webp'))
+  assert.equal(v.settledImage,undefined)
+})
+
+test('one deep scroll can keep the early target through a shrinking page without another scroll',async t=>{
+  const {launchBrowser,longJump,measureStop}=await import('../src/design/capture.js')
+  assert.equal(longJump([20,55,75],10000,800),55)
+  assert.equal(longJump([20,55,75],3000,800),null)
+  const browser=await launchBrowser()
+  t.after(()=>browser.close())
+  const page=await browser.newPage({viewport:{width:390,height:800}})
+  await page.setContent('<style>body{margin:0;height:10800px;background:linear-gradient(red,blue)}</style><script>let steps=0;addEventListener("scroll",()=>steps++)</script>')
+  const cdp=await page.context().newCDPSession(page)
+  const options={stop:60,maxWidth:390,maxHeight:800,saveFrame:true}
+  let images=0
+  const helpers={
+    standby:true,height:800,initial:10800,errors:()=>0,
+    shoot:async()=>{
+      images++
+      return page.screenshot()
+    },
+    snapshot:(frame,image)=>({...frame,image})
+  }
+  // Schedule after the metrics so the early geometry is stable.
+  const session={send:async(...args)=>{
+    const result=await cdp.send(...args)
+    if(args[0]==='Page.getLayoutMetrics')await page.evaluate(()=>document.body.style.height='8800px')
+    return result
+  }}
+  const {first,next}=await measureStop(session,options,helpers)
+  assert.equal(images,1)
+  assert.equal(first.offset,6000)
+  assert.equal(next.offset,6000)
+  assert.equal(next.requestedY,6000)
+  assert.equal(first.pageHeight,10800)
+  assert.equal(next.pageHeight,8800)
+  assert.equal(await page.evaluate(()=>steps),1)
+})

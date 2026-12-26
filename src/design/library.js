@@ -43,7 +43,8 @@ export async function workspace(store) {
     const sample = JSON.parse(await readFile(file,'utf8'))
     if (!Number.isInteger(sample.width) || (width && sample.width!==Number(width)) || !Array.isArray(sample.boxes))
       throw Error('Invalid frame '+name+'.')
-    return { ...sample, imagePath:join(dir,prefix+sample.width+'.webp') }
+    return { ...sample, imagePath:join(dir,prefix+sample.width+'.webp'),
+      ...(sample.hasSettled&&{settledPath:join(dir,prefix+sample.width+'-settled.webp')}) }
   }
   async function put(id, frames) {
     if (!safeId(id)) throw Error('Give the study a short name.')
@@ -56,7 +57,11 @@ export async function workspace(store) {
         const prefix=stop?'stop-'+stop+'-':''
         const samples=[]
         for (const frame of frames) {
-          const {image,sections,...sample}=stop?frame.sections[i-1]:frame
+          const {image,sections,settledImage,...sample}=stop?frame.sections[i-1]:frame
+          if(settledImage){
+            await save(prefix+sample.width+'-settled.webp',settledImage)
+            sample.hasSettled=true
+          }
           await save(prefix+sample.width+'.webp',image)
           await save(prefix+sample.width+'.json',JSON.stringify(sample))
           samples.push(sample)
