@@ -179,6 +179,19 @@ magpie review rough.html --ideas --mobile --ref print --trace
 
 Inside the body, mark elements with two to six short `data-idea` names. Several elements may belong to one idea. Keep groups separate without nesting. Each render sets the name on `html` and hides other groups. Use the same names in the same order at every width. A single visit per width keeps shared assets and state together. For independent scripts, use separate sketches. Up to eight rows including references and sixteen frames fit on one sheet.
 
+### Try the idea where people use it
+
+A cover can be striking and lead to an ordinary form. Sketch the moment someone has made a choice. Use real content. Then try the opening that leads to it. Put the same scene names on each idea.
+
+```html
+<main data-idea="letters" data-scene="result">…</main>
+<main data-idea="letters" data-scene="cover">…</main>
+<main data-idea="print" data-scene="result">…</main>
+<main data-idea="print" data-scene="cover">…</main>
+```
+
+This uses the same `review rough.html --ideas --mobile` command. Magpie sets both attributes on `html` during review. It shows one idea and scene at a time in first-appearance order, matching scenes by name, in the same visit per width. The sheet groups the alternatives by scene. Each pair counts as one row. A panel gives each idea one consistent letter across scenes and widths. Describe the row order in `--goal`. The private names stay out of the panel.
+
 With `--ideas --fields board` alone, the quick pass skips DOM measurements and writes only the sheet. Omit `--fields` to keep individual images and reports. Ideas can have different controls without triggering warnings about a lost button between designs.
 
 Once you choose a direction, start the actual page from it. Keep assets beside the sketch or below it. A file proof only serves files under its own directory.
@@ -189,7 +202,7 @@ magpie review rough.html letters.html --ideas --mobile
 magpie review rough.html :5173 --ideas --mobile --try quieter.css
 ```
 
-`--keep` implies `--ideas`. For a local static HTML file up to 2 MB it writes a new sibling `letters.html`. It parses the original source, retains shared elements, styles and scripts, removes the other groups and sets `html[data-idea]`. It leaves the sketch untouched and refuses to replace an existing file. Check the standalone page. HTML gets reserialized, selectors that depend on siblings can change, and scripts may expect the other groups. Runtime DOM changes and form state stay out of the file.
+`--keep` implies `--ideas`. For a local static HTML file up to 2 MB it writes a new sibling `letters.html`. It parses the original source, retains shared elements, styles and scripts, removes the other groups and sets `html[data-idea]`. When you use scenes, it keeps all the chosen idea's sections together in source order for you to develop. It leaves the sketch untouched and refuses to replace an existing file. Check the standalone page. HTML gets reserialized, selectors that depend on siblings can change, and scripts may expect the other groups. Runtime DOM changes and form state stay out of the file.
 
 Add a second target to place the working page beside the sketches. Only that page gets `--try`, `--edit` or `--cut`. Check which relationships survived at both sizes. Consider deleting something added during implementation before redrawing the art.
 

@@ -33,7 +33,8 @@ export function planProof(args,options,sizes) {
   if (((edit||cut.length)&&args.length!==1&&!compare) || (styles.length&&!args.length))
     throw Error('For cuts and automatic edits choose one local target. Use --try with at least one draft.')
   const reserved=ref.length+(compare?1+variants.length:0)
-  const ideaLimit=options.ideas?Math.min(options.panel?3:6,8-reserved,Math.floor(16/sizes.length)-reserved):0
+  const ideaRows=Math.min(8,Math.floor(16/sizes.length))-reserved
+  const ideaLimit=options.ideas?Math.min(options.panel?3:6,ideaRows):0
   if(options.ideas&&((!compare&&args.length!==1)||compare&&args[0]===args[1]||
     !compare&&variants.length||scope||ideaLimit<2))
     throw Error('Use --ideas with one sketch, optionally followed by the current page. Leave room for two ideas.')
@@ -43,7 +44,7 @@ export function planProof(args,options,sizes) {
   if(compare)drafts[1].label='current'
   const names=[...drafts,...variants].map(v=>v.label)
   if(new Set(names).size!==names.length)throw Error('Use different names for alternatives.')
-  return {ref,variants,drafts,theme,waitMs,scope,mobile:options.mobile,ideaLimit}
+  return {ref,variants,drafts,theme,waitMs,scope,mobile:options.mobile,ideaLimit,ideaRows}
 }
 
 // Let new fonts, responsive images and lazy media settle after reflow. A
@@ -124,15 +125,26 @@ export async function captureProof(page,width,plan,options,draft,errors,frozen) 
   let items=[draft,...variants]
   if(ideaLimit){
     await pauseClock(page)
-    const names=await page.evaluate(()=>{
+    const groups=await page.evaluate(()=>{
       const nodes=[...document.body.querySelectorAll('[data-idea]')]
       if(nodes.some(n=>n.parentElement.closest('[data-idea]')))
         throw Error('Do not nest data-idea elements.')
-      return [...new Set(nodes.map(n=>n.dataset.idea))]
+      return nodes.map(n=>[n.dataset.idea,n.dataset.scene??null])
     })
+    const names=[...new Set(groups.map(g=>g[0]))]
     if(names.length<2||names.length>ideaLimit||names.some(n=>!safeId(n)))
       throw Error('Mark 2 to '+ideaLimit+' ideas with short data-idea names using letters, numbers, _ or -.')
-    items=names.map(label=>({kind:'draft',label}))
+    const scenes=[...new Set(groups.map(g=>g[1]))]
+    if(names.length*scenes.length>plan.ideaRows)throw Error('Too many scenes. Choose up to '+plan.ideaRows+' idea and scene pairs.')
+    if(scenes.length===1&&scenes[0]===null)items=names.map(label=>({kind:'draft',label}))
+    else {
+      // Compare the same moments even if one idea reversed the DOM order.
+      if(scenes.some(s=>!safeId(s)))throw Error('Use short data-scene names on every idea group.')
+      items=scenes.flatMap(scene=>names.map(idea=>{
+        if(!groups.some(([k,s])=>k===idea&&s===scene))throw Error('Include the same scenes for every idea.')
+        return {kind:'draft',idea,scene,label:idea+' / '+scene}
+      }))
+    }
   }
   const probe=frozen?.probe||await startProof(page,plan)
   const cdp=await page.context().newCDPSession(page)
@@ -166,7 +178,7 @@ export async function captureProof(page,width,plan,options,draft,errors,frozen) 
     if (view.limited) warnings.push('DOM sample truncated')
     if (view.overflow) warnings.push(view.overflow+'px overflow')
     if (view.lost) warnings.push(view.lost+' controls left view ('+view.missing.join(', ')+')')
-    frames.push({label:item.label,kind:item.kind,width,height,boxes,image,path:reuse?frozen.path:undefined,warnings,view:{...view,...effect}})
+    frames.push({label:item.label,kind:item.kind,idea:item.idea,scene:item.scene,width,height,boxes,image,path:reuse?frozen.path:undefined,warnings,view:{...view,...effect}})
   }
   return frames
 }
@@ -259,7 +271,7 @@ export async function finishProof(lib,rows,options,visits) {
   const result={format:'magpie/proof@1',id,board,path,visits,rows:[]}
   if(options.selection){
     const {name,html,path}=options.selection
-    if(!html||!rows.some(r=>r[0].kind==='draft'&&r[0].label===name))
+    if(!html||!rows.some(r=>r[0].kind==='draft'&&(r[0].idea??r[0].label)===name))
       throw Error('Choose a rendered idea from the sketch.')
     result.kept=path
   }
@@ -288,7 +300,8 @@ export async function finishProof(lib,rows,options,visits) {
       }
       return {width:v.width,height:v.height,...numbers(v.boxes),...v.view,image,warnings:v.warnings}
     })
-    result.rows.push({label:row[0].label,kind:row[0].kind,views})
+    const {label,kind,idea,scene}=row[0]
+    result.rows.push({label,kind,...(scene&&{idea,scene}),views})
   }
   result.limit='Check the pictures. DOM counts miss drawn lettering and can include hidden layers.'
   if(result.kept)await save(result.kept,options.selection.html)
