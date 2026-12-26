@@ -7,6 +7,7 @@ import {readFaces,loadFaces} from './typeset.js'
 import {printArt} from './print.js'
 import {light} from './model/plates.js'
 import {arrange} from './model/arrange.js'
+import {choices} from './model/choices.js'
 import {proof} from './proof.js'
 import {read} from './tracing.js'
 import {paintField} from './model/attention-field.js'
@@ -91,13 +92,18 @@ async function measure(item){
 
 export async function compose(lib,args,f,connect){
   const refs=args.filter(studyId),files=args.filter(s=>!studyId(s))
-  if(refs.length>2||!files.length||files.length>3||f.type.length!==1||f.font?.length!==1)
-    throw Error('Choose up to two studies, one to three photos, one --type and one --font.')
+  const interactive=f.type.length>1&&f.type.length===files.length
+  if(refs.length>2||!files.length||files.length>(interactive?6:3)||(!interactive&&f.type.length!==1)||f.font?.length!==1)
+    throw Error('Use one --font, up to two studies and one --type for 1–3 photos or one --type per photo for 2–6 choices.')
+  const labels=interactive?f.type.map(s=>s.trim()):null
+  if(interactive&&(new Set(labels).size!==labels.length||labels.some(s=>!s||s.length>40||/[\x00-\x1f|]/.test(s))))
+    throw Error('For choices, give each photo a distinct name on one line up to 40 characters.')
   const text=f.type[0].replace(/\\n|\r\n?/g,'\n')
   const lines=text.split(/[\n|]/).map(s=>s.trim().replace(/\s+/g,' '))
   const title=lines.join(text.includes('|')?'':' ')
   if(title.length>60||lines.length>2||lines.some(s=>!s||/[\x00-\x1f]/.test(s)))
     throw Error('Use one or two nonempty lines, up to 60 characters total.')
+  const words=labels??[...new Set([...lines,title])]
   const weight=f.weights??'800'
   if(!/^\d{1,4}$/.test(weight)||weight<1||weight>1000)throw Error('Use one --weights value from 1 to 1000.')
   if(f.out!==undefined&&(!f.out.trim()||await lstat(f.out).catch(()=>null)))throw Error('Use a new directory for --out.')
@@ -107,7 +113,7 @@ export async function compose(lib,args,f,connect){
   const warnings=[]
   let stats
   try{
-    await loadFaces(page,faces,{copy:[title],weights:[Number(weight)]},warnings)
+    await loadFaces(page,faces,{copy:labels??[title],weights:[Number(weight)]},warnings)
     stats=await page.evaluate(({weight,words})=>{
       const ctx=document.createElement('canvas').getContext('2d')
       ctx.font=weight+' 200px Specimen0'
@@ -115,18 +121,18 @@ export async function compose(lib,args,f,connect){
         const m=ctx.measureText(s),left=m.actualBoundingBoxLeft,up=m.actualBoundingBoxAscent
         return [s,{left,up,w:left+m.actualBoundingBoxRight,h:up+m.actualBoundingBoxDescent,advance:m.width}]
       })
-    },{weight,words:[...new Set([...lines,title])]})
+    },{weight,words})
   }finally{await page.close().catch(()=>{})}
   if(stats.some(([,m])=>!(m.w>0&&m.h>0&&m.advance>0)))throw Error('Choose visible lettering.')
   const {report}=await printArt(lib,files,{ink:f.ink??colours.ink,ground:f.ground,compose:true})
-  const images=await Promise.all(report.items.map(measure))
+  const images=interactive?report.items.map(i=>({photo:basename(i.outputs.cut||i.outputs.photo),cut:!!i.outputs.cut})):await Promise.all(report.items.map(measure))
   const dir=dirname(report.path),face='display'+extname(f.font[0]).toLowerCase()
   if(f.ink){
     if(Math.abs(light(report.ink)-light(Buffer.from(colours.paper.slice(1),'hex')))<95)
       colours.paper=light(report.ink)>140?'#171619':'#f9f8ed'
     colours.ink=hex(report.ink)
   }
-  const html=arrange({images,title,lines,weight,face,stats:Object.fromEntries(stats),colours,rhythm,bright:light(report.ink)>152})
+  const html=(interactive?choices:arrange)({images,title,lines,labels,weight,face,stats:Object.fromEntries(stats),colours,rhythm,bright:light(report.ink)>152})
   const sketch=join(dir,'rough.html')
   await save(join(dir,face),Buffer.from(faces[0].data,'base64'))
   await save(sketch,html)
@@ -138,10 +144,11 @@ export async function compose(lib,args,f,connect){
   }
   const out=f.out?join(f.out,'rough.html'):sketch
   const result={format:'magpie/composition@1',id:report.id,board:sheet.board,art:report.board,plates:report.path,
-    sketch:out,refs,colours,rhythm,warnings}
+    sketch:out,refs,colours,rhythm,...(interactive&&{choices:labels}),warnings}
   await persist(join(dir,'composition.json'),result)
   const summary=[result.board,report.board,out,...warnings,
-    'Compare cross, arc and sequence with the original. Check edges, letters and phone scale.',
+    interactive?'Try the words and the pictures as controls. Each study shows two starting selections.':
+      'Compare cross, arc and sequence with the original. Check edges, letters and phone scale.',
     'Edit the HTML and run magpie review on it with --ideas --mobile.'].join('\n')
   return {...result,summary}
 }

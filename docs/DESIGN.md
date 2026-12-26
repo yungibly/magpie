@@ -123,6 +123,19 @@ This runs offline. Use one to eight still JPEG, PNG or WebP images you have perm
 
 A mostly uniform border suggests a colour to remove. Only matching pixels connected to the edge can be lifted. Existing transparency takes precedence. Use `--ground '#eee'` for a known background or `--ground keep` to keep the entire frame. Ink reverses on a dark removed ground. A cut is omitted if no ground or transparency was found, and solid ink needs no screen. Inspect hair, shadows and similarly coloured clothes at full size. The tool cannot tell a subject from a backdrop.
 
+### Try the artwork as a control
+
+When people choose between objects, put the words and pictures to work. Give each local image its own name in order. The studies here are optional.
+
+```sh
+magpie direction print studio@40 --art ash.jpg oak.jpg yew.jpg --type Ash --type Oak --type Yew --font face.woff2 --out studies
+magpie review studies/rough.html --keep spread --mobile
+```
+
+Open the comparison. In `index`, selecting a name brings a picture forward. In `spread`, the pictures are the choices and the selected one opens up in place. Both studies have native radio inputs. Try Tab and the arrow keys, then touch. A pair of examples in each sketch starts with different choices, so the proof shows both ends of the interaction. Keep one instance when adapting the HTML.
+
+Choose two to six images and distinct one-line names up to 40 characters each. Name widths use the project's actual font. The first study supplies the palette. The last study's contrast offsets set the tilt of the index pictures at each orientation. Inspect silhouettes and labels, especially long names on small phones. Use `--ground keep` if the original crop is stronger. The sketches are starting material. Wire your project's data to the inputs and keep asset licences.
+
 ### Put artwork and type in the same frame
 
 Before a new site's first page, try the project name with two or three pictures in a display face. Set aside a private working folder, outside the site you will ship.

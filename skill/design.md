@@ -10,11 +10,12 @@ Open both references at desktop and phone size. Use saved studies if available. 
     magpie reference https://example.net --as studio --stops 40 --board
     magpie direction print studio@40 --board
 
-**With project photographs and a font, run this first.** Substitute the actual files, study names and title. Use | for a deliberate break inside a word.
+**With project photos, try them in use first.** For a choice, give each picture a name in order. This makes working controls. For a poster, give one title instead. Use | for a break within a word. Substitute actual names and files.
 
-    magpie direction print studio@40 --art one.jpg two.jpg --type "Night|fall" --font face.woff2 --out studies
+    magpie direction print studio@40 --art a.jpg b.jpg --type Ash --type Oak --font face.woff2 --out studies
+    magpie direction print studio@40 --art a.jpg b.jpg --type "Night|fall" --font face.woff2 --out posters
 
-Open both proofs. One shows original photos and transparent plates. One tries crossing, bending and repeating the material. Inspect the cut edges. Keep the source where it wins. Use the SVGs in studies/rough.html as editable starting material. Keep licences with assets.
+Open both proofs for the one you chose. Check the cut edges against the originals. Use --ground keep if the photograph works better intact. Edit rough.html. For interactive studies try the controls and keep one instance of the pair. Keep licences with assets.
 
 Invent at least one composition the sheet missed. Without photos, work with the actual object, lettering or an original drawing.
 
@@ -35,7 +36,7 @@ Open the sheet. At thumbnail size, what will someone remember? At reading size, 
 
 Use your chosen name in place of fold. Use the resulting fold.html and its assets as the actual foundation for both pages. Keep the sketch for comparison. Work directly in the winning composition. Try making an element already in the picture do the job before adding a new bar, card or button.
 
-Make the finished result for one person with real choices. Could the same gesture that made the opening memorable let people choose, compare or change something? Show the effect of their choice in the work itself. Open the actual download if they get one.
+Show the effect of a real choice in the work itself. Open the actual download if the visitor gets one.
 
 Design the phone in its own right. Give each page a clear purpose. Read the page aloud. Lose the second invitation, invented numbering, decorative labels and setup copy if they have no job. Check direct entry, touch, keyboard, intermediate widths and long content.
 
