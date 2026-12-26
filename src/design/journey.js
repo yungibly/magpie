@@ -17,7 +17,7 @@ import {labels,omissions,unnamedLinks} from './content.js'
 
 function plan(url,steps) {
   if(!Array.isArray(steps)||!steps.length||steps.length>24)throw Error('Choose 1–24 steps.')
-  const names=['route','click','hover','fill','select','download']
+  const names=['route','click','hover','fill','select','scroll','download']
   const prepared=steps.map((s,i)=>{
     const keys=names.filter(k=>typeof s?.[k]==='string' && s[k].trim())
     if(s?.reload===true)keys.push('reload')
@@ -164,6 +164,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
             else await click()
             if(phone&&!live)tapUntil=performance.now()+210
           }
+          if(action==='scroll')await item.scrollIntoViewIfNeeded()
           if(action==='hover')await item.hover()
           if(action==='fill')await item.fill(value)
           if(action==='select')await item.selectOption(value)
