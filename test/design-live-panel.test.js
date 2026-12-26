@@ -444,3 +444,46 @@ test('a two-way trial hides private CSS and identical treatments require a tie',
   assert.equal(d.preferred,null)
   assert.deepEqual(d.inputs,['original','covert'])
 })
+
+test('compare a kept drawing to real actions in sketch order, including skipped steps',async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  let visits=0
+  const server=createServer((req,res)=>{
+    if(req.url!=='/')return res.writeHead(204).end()
+    visits++
+    res.setHeader('content-type','text/html')
+    res.end('<meta name="viewport" content="width=device-width"><style>body{background:#184}</style><button onclick="document.body.style.background=\'#d21\'">Select</button>')
+  }).listen(0,'127.0.0.1')
+  t.after(()=>server.close())
+  await once(server,'listening')
+  const file=join(store.home,'studies.html')
+  const run=(...args)=>invoke(['review',...args,'--widths','390','--mobile'],store)
+  const scenes=['result','start']
+  const markup=['circle','line'].flatMap(name=>scenes.map(scene=>
+    `<main data-idea="${name}" data-scene="${scene}">${name} ${scene}</main>`))
+  await writeFile(file,'<meta name="viewport" content="width=device-width">'+markup.join(''))
+  const kept=await run(file,'--keep','line')
+  const check=(sketch,steps,...args)=>run(sketch,':'+server.address().port,'--ideas','--flow',JSON.stringify(steps),...args)
+  const steps=[{route:'/',label:'start'},{hover:'button',capture:false},{click:'button',label:'result'}]
+  await assert.rejects(check(kept.kept,steps.slice(0,1)),/matching captured/)
+  await assert.rejects(check(file,[steps[0],steps[0]]),/once/)
+  assert.equal(visits,0)
+  const d=await check(kept.kept,steps)
+  assert.equal(d.visits,2)
+  assert.deepEqual(d.rows.map(r=>[r.idea,r.scene,r.views[0].step]),[
+    ['line','result',undefined],['current','result',3],['line','start',undefined],['current','start',1]])
+  const point=path=>sharp(path).extract({left:200,top:400,width:1,height:1}).raw().toBuffer()
+  assert.equal((await point(d.rows[1].views[0].image))[0],221)
+  assert.equal((await point(d.rows[3].views[0].image))[0],17)
+  const panel=await check(file,steps,'--goal','Choose a shape','--panel','1')
+  assert.equal(visits,2)
+  assert.equal(panel.visits,2)
+  assert.deepEqual(panel.scenes,scenes)
+  const [dir]=panel.packets
+  const record=JSON.parse(await readFile(join(dir,'../record.json')))
+  assert.deepEqual(record.inputs,['circle','line','current'])
+  const letter='ABC'[record.key[0].order.indexOf(2)]
+  assert.equal((await point(join(dir,letter,'390-1.png')))[0],221)
+  assert.doesNotMatch(await readFile(join(dir,'task.txt'),'utf8'),/studies\.html|current|circle|start/)
+})

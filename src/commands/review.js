@@ -25,6 +25,10 @@ shared markup and styles. This keeps the original source intact. Check relative 
 Add a second file or running page to see what survived. Only that page gets --try, --cut or --edit.
 For just the sketch with two or three ideas add --panel 3 --goal "Choose a print" to get anonymous sketch folders.
 
+magpie review chosen.html :PORT --ideas --flow steps.json --mobile [--panel 3 --goal TASK]
+Put each sketch scene beside the real page or image download. Use a kept sketch or one with
+two ideas. Label each captured step with its data-scene name, once each. Order can differ.
+
 magpie review :PORT (--route / --route /catalog | --flow path.json) [--ref NAME] [--mobile]
   [--crops] [--full] [--trace] [--track actions=.buy] [--live MS] [--css file.css] [--goal TASK]
 --full saves entire pages alongside the original viewports, including after actions.
@@ -32,7 +36,7 @@ magpie review :PORT (--route / --route /catalog | --flow path.json) [--ref NAME]
 --track groups examples across steps in details. A single clipped box can show how much fits and which edges are lost.
 --cut, --edit and --try test changes on the final captured state, without replaying the steps.
 Use --fields board,pages,edits.board for the three sheets with --full and an edit.
-Or use --flow instead of routes with a JSON file of steps, e.g.
+Or use --flow instead of routes with a JSON file or inline array of steps, e.g.
 [{"route":"/catalog"},{"click":".buy","capture":false},{"route":"/bag","label":"Full"}].
 Use route, click, hover, fill or select and a string "value" for fill and select.
 {"download":".print"} clicks and shows a local image download beside its page in downloads.

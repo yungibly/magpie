@@ -4,18 +4,37 @@
 
 [Install](#install) · [Agent guide](skill/design.md) · [Complete workflow](docs/DESIGN.md) · [Benchmarks](bench/README.md)
 
-## Start with three commands
+## Start with reference, direction and review
 
 | Task | Command |
 | --- | --- |
 | Save a responsive study | `magpie reference https://example.org --as print --stops 40 --board` |
-| Try your own words in the measured space | `magpie direction print --type "Summer season" --font display.woff2` |
-| Put sketches beside the real page | `magpie review a.html b.html --ref print --mobile --trace` |
+| Compose your own picture and title | `magpie direction print --art rose.jpg --type "Rose" --font display.woff2 --out studies` |
+| Compare editable ideas with the source | `magpie review studies/rough.html --ideas --ref print --mobile` |
+| Try your words in the measured space | `magpie direction print --type "Summer season" --font display.woff2` |
 | Measure the gap between two points in a saved frame | `magpie reference print:1440 --at 260,334 --at 254,540 --board` |
 | See what a cut costs | `magpie review :5173 --edit --cut .banner` |
 | Follow a complete local site | `magpie review :5173 --route / --route /work --ref print --mobile` |
 
 Substitute your URL, local files, selectors and routes. Open the image paths it prints. For a small machine reply, append `--fields board,map` to the sketch comparison. Use `magpie help review` for options, `magpie guide` for the design process or `magpie help all` for the full command list. Existing command names work in scripts. You can also put shared options first, as in `magpie --home .work --fields board direction print --board`.
+
+## Start with the thing someone gets to do
+
+For a plant guide, try choosing a tree by its leaves. Use photographs you own or have permission to use. Give each photo its name, in order.
+
+```sh
+magpie direction print --art ash.jpg oak.jpg --type Ash --type Oak --font display.woff2 --out trees
+magpie review trees/rough.html --ideas --mobile --keep spread
+```
+
+Open the first two sheets, then `trees/spread.html`. Try a name or picture and use the arrow keys to change your choice. The file includes two starting selections. Keep the first for the site. Edit its CSS and compare the actual page to the study.
+
+```sh
+magpie review trees/rough.html :5173 --ideas --mobile
+magpie review :5173 --flow '[{"route":"/"},{"click":"[data-scene=first] label:nth-of-type(2)"}]' --mobile --full
+```
+
+Supply your own steps and selector. If the product is a saved image, add `{"download":".save"}` to the flow. Check the result someone keeps. Try `--panel 3 --goal "Choose a tree"` to prepare independent critiques. Reviewers supply the judgments. Magpie keeps the assignments private and checks the returned ballots with `magpie decide RUN`.
 
 ## Build from two references
 
@@ -37,7 +56,7 @@ magpie direction --take type=print --take media=studio@40 --against TOUR:2 --boa
 
 Replace `TOUR` with the printed run ID. The second command compares the second recorded view with the sources at matching widths. Inspect any place where the design changes in opposite directions on a phone. Open the crop sheets to see which parts of your images still fit. Keep a difference if it helps your visitor.
 
-Use `review --flow` to test a filled estimate or an edited order. A single `review` without a journey or alternatives inspects reading order and clipping. For a promising sketch with a fixable flaw, try `magpie review a.html b.html --try repair.css --mobile`. It shows both originals and the second sketch with the CSS applied. For independent criticism, `review --panel 3` prepares anonymous folders for two or three builds. Sketch reviewers can choose which idea to develop separately from which execution works today. [Walk through a complete example](docs/DESIGN.md).
+Use `review --flow` to test a filled estimate or an edited order. A single `review` without a journey or alternatives inspects reading order and clipping. For a promising sketch with a fixable flaw, try `magpie review a.html b.html --try repair.css --mobile`. It shows both originals and the second sketch with the CSS applied. For a blind comparison, give `review --panel 3` two or three builds. Sketch reviewers can choose which idea to develop separately from which execution works today. [Walk through a complete example](docs/DESIGN.md).
 
 ## Keep a reusable decision
 

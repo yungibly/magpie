@@ -60,6 +60,8 @@ function route(cmd,{args,flags:f}) {
   }
   if(cmd==='review') {
     const shared='theme wait ref '
+    if(f.ideas&&f.flow!==undefined&&args.length===2)
+      return f.panel===undefined?mode('proof','theme wait mobile ideas flow'):mode('panel','theme wait mobile ideas flow panel goal')
     if(f.ideas||f.keep!==undefined)return f.panel===undefined?mode('proof',shared+'ideas sheet trace png mobile'+(args.length===2?' try cut edit':' keep')):
       mode('panel',shared+'ideas panel goal mobile')
     if(f.panel!==undefined)return mode('panel',shared+'panel goal route flow mobile full'+(args.length===1?' try cut':''))

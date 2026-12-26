@@ -75,8 +75,9 @@ function shuffle(items){
 export async function match(lib,inputs,options,connect) {
   const {goal,panel=1,ref=[]}=options,count=inputs.length
   const ideas=connect&&options.ideas
-  if((ideas?count!==1:![1,2,3].includes(count))||inputs.some(s=>!s)||!goal?.trim()||goal.length>4000||!/^[1-9]$/.test(panel))
-    throw Error(ideas?'Choose one sketch with two or three ideas, --goal and --panel 1–9.':
+  if((ideas?count!==(options.flow===undefined?1:2):![1,2,3].includes(count))||inputs.some(s=>!s)||!goal?.trim()||goal.length>4000||!/^[1-9]$/.test(panel))
+    throw Error(ideas&&options.flow!==undefined?'Choose a sketch and local site, --goal and --panel 1–9.':
+      ideas?'Choose one sketch with two or three ideas, --goal and --panel 1–9.':
       connect?'Choose one to three local builds, --goal and --panel 1–9.':
       'Choose one to three tours or folders, --goal and optionally --panel 1–9.')
   if(ref.length>3)throw Error('Include at most three saved studies in the review.')
@@ -93,14 +94,14 @@ export async function match(lib,inputs,options,connect) {
     if(!/^\d{1,5}$/.test(options.wait??'0'))throw Error('Use --wait with 0–10000 milliseconds.')
     // Keep the key private. Pass the original PNGs directly to the same
     // normalization and hashing path as separate files, without a staging copy.
-    const {collectProof}=await import('./proof.js')
-    const {rows,visits}=await collectProof(lib,inputs,{...options,waitMs:Number(options.wait||0),ref:[],png:true},connect)
+    const {collectProof,follow}=await import('./proof.js')
+    const {rows,visits}=await (options.flow===undefined?collectProof:follow)(lib,inputs,{...options,waitMs:Number(options.wait||0),ref:[],png:true},connect)
     const names=[...new Set(rows.map(([v])=>v.idea??v.label))]
     const dirs=names.map(name=>new Map(rows.filter(([v])=>(v.idea??v.label)===name)
       .flatMap((row,i)=>row.map(v=>[v.width+'-'+(i+1)+'.png',v.image]))))
     const scenes=[...new Set(rows.map(([v])=>v.scene).filter(Boolean))]
     const prompt=scenes.length>1?goal+'\nCompare each idea across all rows. Can the original visual idea do useful work as the visitor makes a choice?':goal
-    const result=await packetSet(lib,names,dirs,{goal:prompt,panel,studies,sketches})
+    const result=await packetSet(lib,names,dirs,{goal:prompt,panel,studies,sketches:true})
     if(scenes.length)result.scenes=scenes
     const warnings=[...new Set(rows.flatMap(row=>row.flatMap(v=>v.warnings.map(w=>v.width+'px · '+w))))]
     return {...result,visits,...(warnings.length&&{warnings})}
