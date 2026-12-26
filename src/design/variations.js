@@ -34,9 +34,52 @@ function markRoot({origin,values}) {
   observer.observe(document,{childList:true})
 }
 
+// Colour changes can move most contrast while leaving the exact same
+// two-column idea in place. Compare the painted text range, not its
+// full-width heading block. Keep no strings from the page.
+function measure(compare){
+  const result={overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
+    visible:Math.round(visualViewport.width)}
+  if(!compare)return result
+  const range=document.createRange()
+  function largest(selector,text){
+    let best,area=innerWidth*innerHeight*(text ? .018 : .06)
+    for(const el of Array.from(document.querySelectorAll(selector)).slice(0,80)){
+      if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue
+      if(text)range.selectNodeContents(el)
+      const r=text?range.getBoundingClientRect():el.getBoundingClientRect()
+      const x=Math.max(0,r.x),y=Math.max(0,r.y)
+      const w=Math.min(r.right,innerWidth)-x,h=Math.min(r.bottom,innerHeight)-y
+      if(w<=0||h<=0||w*h<=area)continue
+      area=w*h
+      best=[x,y,w,h]
+    }
+    return best
+  }
+  const type=largest('h1,h2,[role=heading]',true),art=largest('img,canvas,svg,video',false)
+  if(!type||!art)return result
+  const [x,y,w,h]=type,[a,b,c,d]=art
+  const relation=x+w<=a?'left of':a+c<=x?'right of':y+h<=b?'above':b+d<=y?'below':null
+  if(relation)result.layout={relation,type:type.map(Math.round),art:art.map(Math.round)}
+  return result
+}
+
+function repeated(variants,widths,step){
+  const first=variants.filter((_,i)=>i%step===0).map(v=>v.states[0].views)
+  const matches=(a,b)=>a?.relation&&a.relation===b?.relation&&['art','type'].every(key=>
+    a[key].every((n,i)=>Math.abs(n-b[key][i])<=(i%2?Math.max(a[key][3],b[key][3]):Math.max(a[key][2],b[key][2]))*.36))
+  const notes=[]
+  for(let i=1;i<first.length;i++)for(let j=0;j<i;j++){
+    if(!first[i].every((v,k)=>matches(v.layout,first[j][k].layout)))continue
+    const where=first[i].map((v,k)=>v.layout.relation+' the image at '+widths[k]+'px').join(', ')
+    notes.push((j*step+1)+' and '+(i*step+1)+' keep the same split. The heading stays '+where+'. For a different idea, try composing the name and subject as one gesture.')
+  }
+  return notes
+}
+
 // Each cell gets fresh storage and a real page load, including canvas draws,
 // media queries and scripts that measure their container just once.
-async function capture(browser,file,{width,state:{query},edit},{mobile,waitMs}) {
+async function capture(browser,file,{width,state:{query},edit,compare},{mobile,waitMs}) {
   const height=width<=500?844:900,phone=!!mobile&&width<768
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,
     isMobile:phone,hasTouch:phone,offline:true,serviceWorkers:'block',acceptDownloads:false,reducedMotion:'reduce'})
@@ -60,10 +103,7 @@ async function capture(browser,file,{width,state:{query},edit},{mobile,waitMs}) 
     if(!res?.ok())throw Error('Cannot open the sketch.')
     if(waitMs)await page.waitForTimeout(waitMs)
     if(!await page.evaluate(pageReady,height))warnings.add('Page still changing')
-    const {overflow,visible}=await page.evaluate(()=>({
-      overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
-      visible:Math.round(visualViewport.width)
-    }))
+    const {overflow,visible,layout}=await page.evaluate(measure,compare)
     if(phone&&visible!==width)warnings.add(visible+'px visible. Check viewport metadata.')
     if(overflow>0)warnings.add(overflow+'px horizontal overflow')
     const image=await camera(page)(null,true)
@@ -71,7 +111,7 @@ async function capture(browser,file,{width,state:{query},edit},{mobile,waitMs}) 
     if(url.origin!==fixtureOrigin||url.pathname!==new URL(res.url()).pathname)throw Error('The sketch navigated away.')
     if(url.search!==query)warnings.add('Page changed the query')
     const exposure=edit?await (await import('./focus.js')).exposure(page):null
-    return {width,height,phone,image,warnings:[...warnings],exposure}
+    return {width,height,phone,image,warnings:[...warnings],exposure,...(layout&&{layout})}
   } catch(e) {
     throw Error(query+' at '+width+'px · '+e.message.split('\n')[0])
   } finally {await page.close().catch(()=>{})}
@@ -120,9 +160,11 @@ export async function variations(lib,file,flags,connect) {
     })
   }))
   const edit=flags.edit&&flags.fields!=='board'
-  const jobs=variants.flatMap((v,i)=>v.states.flatMap((state,j)=>widths.map(width=>({
-    state,width,edit:edit&&!j&&i%(axes[1]?.values.length||1)===0
-  }))))
+  const step=axes[1]?.values.length||1
+  const jobs=variants.flatMap((v,i)=>v.states.flatMap((state,j)=>{
+    const first=!j&&i%step===0
+    return widths.map(width=>({state,width,edit:edit&&first,compare:first&&(!!edit||!!ref.length)}))
+  }))
   if(jobs.filter(j=>j.edit).length>12)throw Error('Use --edit on up to 12 first settings including widths.')
   // Keep source captures outside the sketch, including its JS context.
   const lineup=ref.length?await (await import('./lineup.js')).prepare(lib,ref,widths,axes):null
@@ -144,6 +186,7 @@ export async function variations(lib,file,flags,connect) {
   ])
   await save(board,sheet)
   const warnings=comparison?.warnings||[]
+  warnings.push(...repeated(variants,widths,step))
   for(const [i,job] of jobs.entries()){
     const view=frames[i],image=join(dir,view.width+'-'+(i+1)+'.png')
     await save(image,view.image)

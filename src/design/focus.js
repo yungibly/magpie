@@ -33,7 +33,8 @@ function reduce(){
     return Math.min(320,r.width)*Math.min(80,r.height)*(group.closest('main')?2:1)
   }
   const home=actions.find(({link})=>link.localName==='a'&&link.closest('header,nav')&&
-    link.origin===location.origin&&['/','/index.html'].includes(link.pathname))
+    link.origin===location.origin&&['/','/index.html'].includes(link.pathname))||
+    items.find(({group,words})=>words<=4&&group.matches('header :is(b,strong,em)'))
   const primary=actions.filter(r=>r!==home).sort((a,b)=>area(b)-area(a))[0]
   if(!title||title.size<24)return
   const hidden=items.filter(({group})=>group!==document.body&&!group.contains(title.group)&&

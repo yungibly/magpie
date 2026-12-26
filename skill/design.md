@@ -29,11 +29,11 @@ First sketch just the subject, the name in a display cut and one obvious way in.
 
 Use your own name and font directory. Open the sheet to compare cuts. For live outlines copy your chosen filename including its # number. For shaped type import `{lettering,aspect}` from `./words/lettering.js`. Map `lettering((u,v)=>[u*900,v*900/aspect[0]+lift(u)])` with evenodd fill. Keep accessible text.
 
-Show two genuinely different ideas in a small local HTML sketch. Use real art, viewport metadata and your own axes via `new URLSearchParams(location.search)` or `html[data-idea=one]`.
+Show two genuinely different ideas in a small local HTML sketch. Change how the subject and the name act on each other. Moving the same headline and picture into another frame often produces the same idea. Use real art, viewport metadata and your own axes via `new URLSearchParams(location.search)` or `html[data-idea=one]`.
 
     magpie review study.html --vary idea=one,two --states choice=a,b --mobile --edit
 
-Look at `focus`, `lineup` and `board` where present. The right side of `focus` tries removing other words and actions. Recompose around what remains. Restore anything essential. Develop the bolder premise before choosing. If it feels empty, deepen the subject, scale or typography first. Keep the winning v- ID and number.
+Look at `focus`, `lineup` and `board` where present. The right side of `focus` tries removing other words and actions. Recompose around what remains. Restore anything essential. If the bolder composition crowds the phone, try editing the words or changing the crop before abandoning the idea. If it feels empty, deepen the subject, scale or typography first. Keep the winning v- ID and number.
 
 ## Earn every addition
 
