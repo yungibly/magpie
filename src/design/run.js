@@ -69,6 +69,8 @@ function route(cmd,{args,flags:f}) {
     if(f.mobile&&f.bind)throw Error('Use --bind on one page without --mobile. For a running journey use --track name=selector with --mobile.')
     if(f.against!==undefined){
       if(args.length!==1)throw Error('Choose one local sketch for --against TOUR.')
+      if(/^(v-[a-z0-9]{6}(:\d+)?|t-[a-z0-9]{6})$/i.test(args[0]))
+        return f.panel===undefined?mode('proof','against pair'):mode('panel','against pair panel goal')
       return f.panel===undefined?mode('proof','theme wait mobile ideas against'):mode('panel','theme wait mobile ideas against panel goal')
     }
     if(f.ideas&&f.flow!==undefined&&args.length===2)

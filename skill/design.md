@@ -24,7 +24,7 @@ Build one small HTML study with your actual artwork and a function of the visito
 
 Open the board. Look at it small first. Can you tell which choice made each result without reading a caption? Would you recognise this client from the silhouette alone? At full size, check a defining detail. If the material feels generic, redraw it before adding anything else. Try a second pass at the most consequential variable. For example add `--vary size=.8,1.3` to the same command. Keep to 24 frames including widths. Fix missing assets before judging.
 
-**Keep the strongest idea alive.** Name one relationship to protect. Build the opening, the working state and the result out of that same material. Let it take over the composition. A safe sketch often looks finished sooner. Keep a copy of the bolder one and test what would make it work. An extra label rarely fixes an uncertain drawing.
+**Keep the strongest idea alive.** Name one relationship to protect. Build the opening, the working state and the result out of that same material. Let it take over the composition. A safe sketch often looks finished sooner. Keep the v- ID and the number of the bolder one. Test what would make it work. An extra label rarely fixes an uncertain drawing.
 
 ## Tools for making the drawing
 
@@ -78,6 +78,10 @@ Open the sheet. Look at the phone immediately after the action. Can someone see 
 Open art and details. Check the original next to every crop. Add {"scroll":".print"} to see below the fold, or --live 800 to capture a transition. Open film if present. Test the actual file with {"download":".save"}. Add --track preview=.print to see the file and preview at equal width in downloads. Download twice with --fields changes,downloads. After {"reload":true} does the image stay the same? After changing the last letter of a long name does that letter change on the print?
 
 ## Make one consequential edit
+
+Put an early alternative beside the finished work, even if the sketch has changed. Use the saved study ID with its alternative number and the tour ID. Match by label or pair the first and second choices with the fourth and fifth saved stops. A download shows the actual file.
+
+    magpie review v-ABCDEF:2 --against TOUR --pair 1,4 --pair 2,5 --fields board
 
 Where did the work lose something worth keeping? Test that against the original. Judge a warning by what it costs a visitor. If removing a list looks cleaner, can they still compare their choices?
 
