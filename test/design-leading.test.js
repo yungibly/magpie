@@ -90,3 +90,26 @@ test('overflow through a painted container is visible even when the page fits',a
   assert.equal((await sharp(r.spacing).metadata()).format,'webp')
   assert.doesNotMatch(JSON.stringify(r),/Butterscotch/)
 })
+
+test('the proof checks painted artwork at a control, respecting transparent and clipped margins',async t=>{
+  const r=await review(t,`<style>
+    body{margin:50px}
+    section{position:relative;height:400px}
+    button{position:absolute;z-index:1;top:0;left:80px;width:160px;height:52px;background:gold;border-radius:28px}
+    canvas{position:absolute;left:0;top:30px;clip-path:circle(44%)}
+    .room{top:46px}.over{top:-80px}.turn{transform:rotate(22deg)}
+    .clip{clip-path:circle(30%)}
+  </style>`+['near','clear','clip','room','over','turn'].map(name=>
+    `<section data-idea="${name}"><button>Start</button><canvas class="${name}" width="320" height="320"></canvas></section>`).join('')+
+    `<script>for(const c of document.querySelectorAll('canvas')){
+      const ctx=c.getContext('2d')
+      ctx.arc(160,160,c.className==='clear'?88:141,0,Math.PI*2)
+      ctx.fill()
+    }</script>`,'--ideas')
+  const hit=r.rows.filter(row=>row.views[0].spacing?.some(v=>v.axis==='art'))
+  assert.deepEqual(hit.map(row=>row.label),['near'])
+  const [view]=hit[0].views
+  assert.equal(view.spacing[0].side,'bottom')
+  assert.match(view.warnings.join(),/Artwork may touch/)
+  assert.equal((await sharp(r.spacing).metadata()).format,'webp')
+})

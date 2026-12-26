@@ -10,7 +10,7 @@ import {pageReady,prepareViewport} from './capture.js'
 import {localURL,pauseClock} from './prove.js'
 import {extract} from './model/extract.js'
 import {joins} from './model/joins.js'
-import {textEdges} from './model/edges.js'
+import {localEdges} from './model/edges.js'
 import {makeProof} from './proof-page.js'
 import {describeShift} from './model/contrast-shift.js'
 
@@ -118,7 +118,7 @@ async function capture(browser,draft,width,plan,options) {
 
 export async function startProof(page,{scope,variants},keepPosition=false) {
   if (variants.length) await pauseClock(page)
-  return page.evaluateHandle(`(${makeProof})(${extract},${JSON.stringify(scope)},${keepPosition},${joins},${textEdges})`)
+  return page.evaluateHandle(`(${makeProof})(${extract},${JSON.stringify(scope)},${keepPosition},${joins},${localEdges})`)
 }
 
 export async function captureProof(page,width,plan,options,draft,errors,frozen) {

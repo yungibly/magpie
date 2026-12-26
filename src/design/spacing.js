@@ -14,21 +14,25 @@ export async function proofSpacing(rows,dir){
     for(const pair of spacing){
       const {png,axis,at:[x,y],add}=pair
       delete pair.png
-      const key=axis==='edge'?[width,x,y,pair.side,pair.px].join(','):png
+      const boundary=axis==='edge'||axis==='art'
+      const key=boundary?[axis,width,x,y,pair.side,pair.px].join(','):png
       if(seen.has(key)||tiles.length>=18||!key)continue
       seen.add(key)
       const w=Math.min(344,width),h=Math.min(218,height)
       const left=origin(x,w,width),top=origin(y,h,height)
       const crop=await sharp(image).extract({left,top,width:w,height:h}).png().toBuffer()
       const label=(i+1)+' / '+width+'px · x'+left+' y'+top
-      if(axis==='edge'){
+      if(boundary){
         const x0=origin(x,164,width),y0=origin(y,106,height)
         const detail=await sharp(image).extract({left:x0,top:y0,width:164,height:106})
           .resize(328,212).png().toBuffer()
-        const line={create:{width:2,height:212,channels:4,background:'#e9370e'}}
-        const marked=await sharp(detail).composite([{input:line,top:0,left:Math.min(326,Math.max(0,2*(x-x0)))}]).png().toBuffer()
+        const flat=['top','bottom'].includes(pair.side)
+        const input={create:{width:flat?328:2,height:flat?2:212,channels:4,background:'#e9370e'}}
+        const line={input,top:flat?Math.min(210,Math.max(0,2*(y-y0))):0,left:flat?0:Math.min(326,Math.max(0,2*(x-x0)))}
+        const marked=await sharp(detail).composite([line]).png().toBuffer()
+        const note=axis==='edge'?pair.px+'px beyond':(pair.px<0?-pair.px+'px under':pair.px+'px apart')
         tiles.push({label,buf:crop},{label:'Detail at 2×',buf:detail},
-          {label:pair.side+' edge · '+pair.px+'px beyond',buf:marked})
+          {label:pair.side+' edge · '+note,buf:marked})
         continue
       }
       const mask=sharp(Buffer.from(png,'base64'),{limitInputPixels:160000})

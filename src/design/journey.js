@@ -11,7 +11,7 @@ import {pageReady,prepareViewport} from './capture.js'
 import {camera} from './viewport.js'
 import {extract} from './model/extract.js'
 import {joins} from './model/joins.js'
-import {textEdges} from './model/edges.js'
+import {localEdges} from './model/edges.js'
 import {structure} from './model/structure.js'
 import {inspect} from './fastshot.js'
 import {labels,omissions,unnamedLinks} from './content.js'
@@ -146,7 +146,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
     const frames=[]
     const viewport=camera(page)
     let frozen,tapUntil=0
-    const read=panel||quick?null:`(${readFrame})(${extract},${inspect},${checkLabels?labels:null},${joins},${textEdges})`
+    const read=panel||quick?null:`(${readFrame})(${extract},${inspect},${checkLabels?labels:null},${joins},${localEdges})`
     for(const [i,{action,arg,show,value,expect,label}] of steps.entries()) {
       let stop
       try {
