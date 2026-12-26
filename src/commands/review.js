@@ -9,6 +9,7 @@ With several sketches --try tests CSS on the last one. All originals stay on the
 --mobile emulates phone scaling and touch below 768px. For one running app add --sheet.
 For --cut or --edit use one sketch. --edit quiets frames and introductory labels.
 Each --cut hides matching elements and lets the layout close up. Each --try applies one style.
+For a small change pass a named rule, e.g. --try 'space=h1 { letter-spacing: -.025em }'.
 Alternatives share a tab per width. Inspect what they cost. --png saves lossless frames.
 Use --scope to start at a section. Use --sheet with only saved references to work offline.
 

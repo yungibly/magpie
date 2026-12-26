@@ -9,6 +9,7 @@ import {fixtureOrigin,openFile} from './local-file.js'
 import {pageReady,prepareViewport} from './capture.js'
 import {localURL,pauseClock} from './prove.js'
 import {extract} from './model/extract.js'
+import {joins} from './model/joins.js'
 import {makeProof} from './proof-page.js'
 import {describeShift} from './model/contrast-shift.js'
 
@@ -114,7 +115,7 @@ async function capture(browser,draft,width,plan,options) {
 
 export async function startProof(page,{scope,variants},keepPosition=false) {
   if (variants.length) await pauseClock(page)
-  return page.evaluateHandle(`(${makeProof})(${extract},${JSON.stringify(scope)},${keepPosition})`)
+  return page.evaluateHandle(`(${makeProof})(${extract},${JSON.stringify(scope)},${keepPosition},${joins})`)
 }
 
 export async function captureProof(page,width,plan,options,draft,errors,frozen) {
@@ -164,8 +165,9 @@ export async function captureProof(page,width,plan,options,draft,errors,frozen) 
     const reuse=first&&frozen
     const image=reuse?frozen.image:Buffer.from((await cdp.send('Page.captureScreenshot',options.png?
       {format:'png',optimizeForSpeed:true}:{format:'jpeg',quality:94,optimizeForSpeed:true})).data,'base64')
-    if(options.quick){frames.push({label:item.label,width,height,image});continue}
-    const warnings=[...errors]
+    if(options.quick){frames.push({label:item.label,width,height,image,warnings:[...errors]});continue}
+    const warnings=[...errors,...(view.typeWarnings||[])]
+    delete view.typeWarnings
     if (!settled) warnings.push('Media or fonts still loading')
     if (plan.mobile && width<768) {
       view.phone=true

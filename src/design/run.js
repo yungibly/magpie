@@ -21,7 +21,8 @@ async function styles(files=[]) {
   return Promise.all(files.map(async item=>{
     const i=item.indexOf('='),path=item.slice(i+1)
     const name=i>0?item.slice(0,i):basename(path,'.css').replace(/[^\w-]/g,'_')
-    return {name,css:await input(path)}
+    const inline=i>0&&path.includes('{')&&path.trimEnd().endsWith('}')&&!existsSync(path)
+    return {name,css:inline?path:await input(path)}
   }))
 }
 

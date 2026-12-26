@@ -21,7 +21,9 @@ export async function contact(rows,proof=false,full=false) {
       let left=gap,height=0
       for(const [index,v] of group.entries()) {
         const w=Math.max(1,Math.floor(dims[index][0]*scale)), h=Math.max(1,Math.round(dims[index][1]*scale))
-        tiles.push({dims:dims[index],label:v.width+'   '+label,image:v.image,left,top,w,h})
+        const alert=proof&&v.warnings?.find(s=>/^Missing (font|stylesheet|image)\./.test(s))
+        const prefix=alert?'Missing '+alert.split(/[. ]/)[1]+' · ':''
+        tiles.push({dims:dims[index],label:prefix+v.width+'   '+label,alert,image:v.image,left,top,w,h})
         left+=w+gap
         height=Math.max(height,h)
       }
@@ -30,13 +32,13 @@ export async function contact(rows,proof=false,full=false) {
     }
   }
   const background=proof?'#252526':'#555'
-  const groups=await across(tiles,async ({dims,label,image,left,top,w,h})=>{
+  const groups=await across(tiles,async ({dims,label,alert,image,left,top,w,h})=>{
     const source=sharp(image,{limitInputPixels:16000000})
     const meta=await source.metadata()
     if(!['jpeg','png','webp'].includes(meta.format)||meta.width!==dims[0]||meta.height!==dims[1])
       throw Error('Frame dimensions do not match the measurements.')
     const input=await source.resize(w,h,{fit:'fill'}).flatten({background:'#fff'}).toColourspace('srgb').raw().toBuffer()
-    return [{input:labelSvg(label,w,{bg:'#222',px:14}),left,top},
+    return [{input:labelSvg(label,w,{bg:alert?'#923117':'#222',px:14}),left,top},
       {input,raw:{width:w,height:h,channels:3},left,top:top+title}]
   })
   const output=await opaqueGrid({width,height:top,background},groups.flat())

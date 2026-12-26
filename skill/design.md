@@ -42,7 +42,9 @@ Design the phone in its own right. Give each page a clear purpose. Read the page
 
     magpie review studies/rough.html :5173 --ideas --mobile
 
-Open the sheet. Does the build still have the strongest part of the drawing? If the interface took its place, try removing what competes with it. Carry that idea into the part people came to use.
+Does the build still have the strongest part of the drawing? If the interface took its place, try removing what competes with it. Inspect the lettering at reading size. If the words run together, compare spacing before changing typefaces.
+
+    magpie review :5173 --mobile --sheet --try 'space=.name { letter-spacing: -.03em }'
 
 ## Review an existing build
 
