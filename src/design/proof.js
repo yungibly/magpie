@@ -188,6 +188,10 @@ export async function captureProof(page,width,plan,options,draft,errors,frozen) 
     if (view.lost) warnings.push(view.lost+' controls left view ('+view.missing.join(', ')+')')
     frames.push({label:item.label,kind:item.kind,idea:item.idea,scene:item.scene,width,height,boxes,image,path:reuse?frozen.path:undefined,warnings,view:{...view,...effect}})
   }
+  if(!options.quick&&options.fields!=='board'&&!plan.scope&&variants.some(v=>v.kind==='edit')){
+    await probe.evaluate(p=>p.prepare({kind:'reset'}))
+    frames[0].exposure=await (await import('./focus.js')).exposure(page)
+  }
   return frames
 }
 
@@ -356,10 +360,13 @@ export async function finishProof(lib,rows,options,visits) {
   }
   // Both sheets read the original frames. Let the encoder work on the
   // contact sheet while the trace measures contrast and type in JS.
-  const [sheet,trace]=await Promise.all([
+  const first=rows.find(r=>r.some(v=>v.exposure))
+  const [sheet,trace,focus]=await Promise.all([
     contact(storyboard(rows),true),
-    options.trace&&traceSheet(rows,dir)
+    options.trace&&traceSheet(rows,dir),
+    first&&(await import('./focus.js')).focusSheet(first,dir)
   ])
+  if(focus)Object.assign(result,focus)
   if(trace)Object.assign(result,trace)
   await save(board,sheet)
   if(options.quick)return result
@@ -389,6 +396,7 @@ export function describe(r) {
   if(!r.rows.length)return r.board
   const lines=[r.id+'   '+r.board]
   if(r.kept)lines.push('Continue in '+r.kept+' · check the standalone page after removing the other groups.')
+  if(r.focus)lines.push(r.focus,r.focusNote)
   if(r.spacing)lines.push('Check display spacing  '+r.spacing)
   if(r.map)lines.push(r.map,r.key)
   if(r.note)lines.push(r.note)

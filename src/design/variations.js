@@ -36,7 +36,7 @@ function markRoot({origin,values}) {
 
 // Each cell gets fresh storage and a real page load, including canvas draws,
 // media queries and scripts that measure their container just once.
-async function capture(browser,file,{width,state:{query}},{mobile,waitMs}) {
+async function capture(browser,file,{width,state:{query},edit},{mobile,waitMs}) {
   const height=width<=500?844:900,phone=!!mobile&&width<768
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,
     isMobile:phone,hasTouch:phone,offline:true,serviceWorkers:'block',acceptDownloads:false,reducedMotion:'reduce'})
@@ -70,7 +70,8 @@ async function capture(browser,file,{width,state:{query}},{mobile,waitMs}) {
     const url=new URL(page.url())
     if(url.origin!==fixtureOrigin||url.pathname!==new URL(res.url()).pathname)throw Error('The sketch navigated away.')
     if(url.search!==query)warnings.add('Page changed the query')
-    return {width,height,phone,image,warnings:[...warnings]}
+    const exposure=edit?await (await import('./focus.js')).exposure(page):null
+    return {width,height,phone,image,warnings:[...warnings],exposure}
   } catch(e) {
     throw Error(query+' at '+width+'px · '+e.message.split('\n')[0])
   } finally {await page.close().catch(()=>{})}
@@ -118,7 +119,11 @@ export async function variations(lib,file,flags,connect) {
       return {label,query,views:[]}
     })
   }))
-  const jobs=variants.flatMap(v=>v.states.flatMap(state=>widths.map(width=>({state,width}))))
+  const edit=flags.edit&&flags.fields!=='board'
+  const jobs=variants.flatMap((v,i)=>v.states.flatMap((state,j)=>widths.map(width=>({
+    state,width,edit:edit&&!j&&i%(axes[1]?.values.length||1)===0
+  }))))
+  if(jobs.filter(j=>j.edit).length>12)throw Error('Use --edit on up to 12 first settings including widths.')
   // Keep source captures outside the sketch, including its JS context.
   const lineup=ref.length?await (await import('./lineup.js')).prepare(lib,ref,widths,axes):null
   const {browser}=await connect()
@@ -132,20 +137,22 @@ export async function variations(lib,file,flags,connect) {
 
   const {id,dir}=await newRun(lib,'v')
   const board=join(dir,'variations.webp'),path=join(dir,'variations.json')
-  const [sheet,comparison]=await Promise.all([
+  const [sheet,comparison,focus]=await Promise.all([
     contact(rows(variants,widths),true),
-    lineup?.(variants,dir)
+    lineup?.(variants,dir),
+    edit&&(await import('./focus.js')).focusSheet(frames.map((f,i)=>({...f,label:jobs[i].state.label})),dir)
   ])
   await save(board,sheet)
   const warnings=comparison?.warnings||[]
   for(const [i,job] of jobs.entries()){
     const view=frames[i],image=join(dir,view.width+'-'+(i+1)+'.png')
     await save(image,view.image)
+    delete view.exposure
     view.image=image
     for(const note of view.warnings)warnings.push(job.state.label+' · '+view.width+'px · '+note)
   }
-  const result={format:'magpie/variations@1',id,board,path,visits:count,variants,warnings,...comparison}
+  const result={format:'magpie/variations@1',id,board,path,visits:count,variants,warnings,...comparison,...focus}
   await persist(path,result)
-  const summary=[id+'   '+board,...(comparison?['Beside the studies   '+comparison.lineup,comparison.note]:[]),...variants.flatMap(v=>v.states.map(s=>s.label+'   '+s.query)),...warnings,path].join('\n')
+  const summary=[id+'   '+board,...(focus?[focus.focus,focus.focusNote]:[]),...(comparison?['Beside the studies   '+comparison.lineup,comparison.note]:[]),...variants.flatMap(v=>v.states.map(s=>s.label+'   '+s.query)),...warnings,path].join('\n')
   return {...result,summary}
 }
