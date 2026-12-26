@@ -3,7 +3,8 @@ import {design} from '../design/command.js'
 export default design('review', 'Review sketches beside references, test edits or follow a whole journey.', `magpie review FILE|:PORT/path [SKETCH ...] [--ref NAME ...] [--widths 1440,390]
   [--sheet] [--edit] [--cut CSS ...] [--try [NAME=]file.css ...] [--trace] [--png]
   [--scope CSS] [--wait MS] [--theme light|dark]
-Open the sheet of drafts and references (NAME or NAME@35). --trace abstracts the compositions.
+Open the sheet of drafts and references (NAME or NAME@35). --trace shows each layout
+and reports shifts in contrast between drafts. Use --fields board,map,shifts.
 Use one sketch to try temporary edits. --edit quiets frames and introductory labels.
 Each --cut hides matching elements and lets the layout close up. Each --try applies one style.
 Alternatives share a tab per width. Inspect what they cost. --png saves lossless frames.
@@ -25,6 +26,7 @@ magpie review :5173 :5174 [:5175] --panel 3 --goal "Choose a seat" [--flow path.
 Replay one trusted flow or list of --route paths on two or three local builds. Each width
 starts fresh. Each reviewer gets a private folder. --ref NAME includes that reference.
 Use decide RUN for the reveal. With saved tours or screenshots use match instead.
+For static sketches use magpie review a.html b.html --panel 3 --goal "Choose a print".
 
 magpie review FILE|:PORT/path [--goal TASK] [--bind title=h1 --bind action=.buy]
   [--pair title,action] [--map] [--full] [--stress cases.json] [--css file.css] [--recall TOPIC] [--raw]

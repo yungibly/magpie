@@ -90,3 +90,19 @@ test('mobile panels wait for the browser tap tint without changing the control',
     assert.equal(pixel.toString('hex'),'ff4c30')
   }
 })
+
+test('two HTML sketches can be reviewed blind with their local assets and no scripted actions',async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const files=['one.html','two.html'].map(f=>join(store.home,f))
+  for(const path of files)await writeFile(path,`<!doctype html><meta name="viewport" content="width=device-width">
+    <link rel="stylesheet" href="paper.css"><h1>Start</h1>`)
+  await writeFile(join(store.home,'paper.css'),'body{background:#ac3c16}')
+  const args=['review',...files,'--panel','1','--mobile','--widths','390','--full','--goal','Shop']
+  await assert.rejects(invoke([...args,'--route','/'],store),/without --flow/)
+  const r=await invoke(args,store)
+  const file=join(r.packets[0],'B','390-1.png')
+  const pixel=await sharp(file).extract({left:260,top:200,width:1,height:1}).removeAlpha().raw().toBuffer()
+  assert.equal(pixel.toString('hex'),'ac3c16')
+  assert.doesNotMatch(await readFile(join(r.packets[0],'task.txt'),'utf8'),/one\.html|two\.html/)
+})

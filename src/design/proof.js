@@ -8,6 +8,7 @@ import {pageReady,prepareViewport} from './capture.js'
 import {localURL,pauseClock} from './prove.js'
 import {extract} from './model/extract.js'
 import {makeProof} from './proof-page.js'
+import {describeShift} from './model/contrast-shift.js'
 
 export function planProof(args,options,sizes) {
   const {ref=[],waitMs=0,theme='light',styles=[],scope,cut=[],edit}=options
@@ -153,10 +154,10 @@ function numbers(boxes) {
 
 export async function traceSheet(rows,dir) {
   const {tracing}=await import('./tracing.js')
-  const {image,key,rows:trace}=await tracing(rows)
+  const {image,key,rows:trace,shifts}=await tracing(rows)
   const map=join(dir,'trace.webp')
   await save(map,image)
-  return {map,key,trace}
+  return {map,key,trace,...(shifts&&{shifts})}
 }
 
 export async function proof(lib,args,options,connect) {
@@ -208,6 +209,7 @@ export async function finishProof(lib,rows,options,visits) {
 export function describe(r) {
   const lines=[r.id+'   '+r.board]
   if(r.map)lines.push(r.map,r.key)
+  if(r.shifts)lines.push(...r.shifts.map(describeShift),'Contrast overlap measures placement on an 8×8 grid. Check the pictures for subject, intent and reading order.')
   if(r.note)lines.push(r.note)
   for(const row of r.rows) {
     lines.push(row.label)

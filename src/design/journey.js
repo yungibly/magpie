@@ -1,10 +1,11 @@
 import {join} from 'node:path'
-import {link,mkdtemp,rm} from 'node:fs/promises'
+import {link,mkdtemp,rm,stat} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {parseWidths} from './library.js'
 import {readRecord,newRun,persist,save,board,across,targets,folder} from './frames.js'
 import {commonWidths} from './common-widths.js'
 import {localURL} from './prove.js'
+import {fixtureOrigin,openFile} from './local-file.js'
 import {pageReady,prepareViewport} from './capture.js'
 import {camera} from './viewport.js'
 import {extract} from './model/extract.js'
@@ -103,6 +104,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
   const height=width<=500?844:900
   const limit=Math.min(12000,Math.floor(12000000/width))
   const phone=!!mobile&&width<768
+  const localFile=url.protocol==='file:',origin=localFile?fixtureOrigin:url.origin
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:theme,
     isMobile:phone,hasTouch:phone,serviceWorkers:'block',acceptDownloads:false,reducedMotion:live?'no-preference':'reduce'})
   try {
@@ -124,12 +126,13 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
     })
     await page.context().route('**/*',route=>{
       const req=route.request()
-      if(req.isNavigationRequest() && new URL(req.url()).origin!==url.origin)return route.abort()
+      if(req.isNavigationRequest() && new URL(req.url()).origin!==origin)return route.abort()
       return route.continue()
     })
     page.context().on('page',tab=>{if(tab!==page)tab.close().catch(()=>{})})
     const load=async address=>{
-      const res=await page.goto(address,{waitUntil:'domcontentloaded',timeout:15000})
+      const nav={waitUntil:'domcontentloaded',timeout:15000}
+      const res=localFile?await openFile(page,url.href,nav):await page.goto(address,nav)
       if(res&&!res.ok())throw Error('Local route returned HTTP '+res.status()+'.')
     }
     if(steps[0].action!=='route')await load(url.href)
@@ -160,7 +163,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           await page.waitForLoadState('domcontentloaded')
           if(waitMs)await page.waitForTimeout(waitMs)
           if(failure)throw Error('Navigation returned HTTP '+failure+'.')
-          if(new URL(page.url()).origin!==url.origin)throw Error('Page left the local app.')
+          if(new URL(page.url()).origin!==origin)throw Error('Page left the local app.')
           // Chromium can deliver a tap before its default navigation has
           // committed. A skipped stop still has to let the handler run.
           if(!show) {
@@ -307,11 +310,14 @@ export async function reviewPanel(inputs,options,connect,assemble) {
   const actions=await itinerary(options)
   const plans=inputs.map(input=>{
     const url=localURL(input)
-    if(url.protocol==='file:')throw Error('Use running local builds for a panel.')
+    if(url.protocol==='file:'&&(actions!==undefined||!/\.html?$/i.test(url.pathname)))
+      throw Error('Use running local builds for steps, or HTML files without --flow or --route.')
     const steps=plan(url,actions===undefined?[{route:url.href}]:actions)
     if(widths.length*steps.filter(s=>s.show).length>24)throw Error('Use at most 24 frames per build.')
     return {url,steps}
   })
+  for(const {url} of plans)if(url.protocol==='file:'&&!(await stat(url)).isFile())
+    throw Error('Choose a local HTML file.')
   const {browser}=await connect()
   const dir=await mkdtemp(join(tmpdir(),'magpie-panel-'))
   const opts={panel:true,theme,waitMs:Number(wait),mobile,full}

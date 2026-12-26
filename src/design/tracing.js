@@ -2,6 +2,7 @@ import sharp from 'sharp'
 import {labelSvg, MAX} from '../core/image.js'
 import {paintField} from './model/attention-field.js'
 import {describeAttention} from './model/attention.js'
+import {distribution,shift} from './model/contrast-shift.js'
 import {bounds, textLines, edges, panels, mask} from './tracing-geometry.js'
 
 const {min,max,round,ceil,floor}=Math
@@ -94,7 +95,7 @@ async function study(frame,w,h) {
     const dy=(b+t)/2, half=min(b-t,.65*em)/2
     rect(l,dy-half,r,dy+half,Buffer.from([230,max(44,115-200*density),52]))
   }
-  return {report,color,plan,w,h}
+  return {report,color,plan,w,h,field:frame.kind&&frame.kind!=='reference'?distribution(field):null}
 }
 
 const key='Colour wash + grey shapes, estimated type in red. Ticks mark x/y alignments. Quiet area and left/top shares of contrast in %. Contrast peak [x,y], largest line and clear area [x,y,w,h] in viewport px.'
@@ -131,9 +132,10 @@ export async function tracing(rows) {
 
   const cols=min(8,max(...Array.from(widths.values(),row=>row.length)))
   const tile=min(490,floor((MAX-gap*(cols+1))/cols)), width=tile*cols+(cols+1)*gap
-  const layers=[]
+  const layers=[],shifts=[]
   let top=0
   for (const [size,items] of widths) {
+    let first
     const high=max(...items.map(({frame})=>frame.height)), pair=size<high*.85
     const factor=min(1,(pair?(tile-gutter)/2:tile)/size,(pair?510:306)/high)
     const fit=n=>max(1,round(n*factor))
@@ -144,6 +146,9 @@ export async function tracing(rows) {
         const prepared=await Promise.all(batch.map(({frame:f})=>study(f,fit(size),fit(f.height))))
         for (const [index,{i,j,frame}] of batch.entries()) {
           reports[i][j]=prepared[index].report
+          if(frame.kind==='draft'&&!first)first={frame,field:prepared[index].field}
+          else if(first&&frame.kind&&frame.kind!=='reference'&&frame.height===first.frame.height)
+            shifts.push({width:size,from:first.frame.label,to:frame.label,contrast:shift(first.field,prepared[index].field)})
           place(layers,prepared[index],frame,tile,gap+(start+index)*(tile+gap),top,pair)
         }
       }
@@ -152,5 +157,5 @@ export async function tracing(rows) {
   }
   const image=await sharp({create:{width,height:top,channels:3,background}}).composite(layers)
     .webp({quality:93,effort:1}).toBuffer()
-  return {image,rows:reports,key}
+  return {image,rows:reports,key,...(shifts.length&&{shifts})}
 }
