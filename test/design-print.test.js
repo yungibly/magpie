@@ -211,3 +211,28 @@ test('retitling reuses verified artwork with fresh editable files and invalidate
   assert.notDeepEqual(await readFile(changed.board),await readFile(first.board))
   assert.equal((await readdir(join(home,'analysis'))).length,3)
 })
+
+test('the engraved plate carries pale borders, separate tones and open holes',async()=>{
+  const {relief}=await import('../src/design/model/relief.js')
+  const width=490,height=196,data=Buffer.alloc(4*width*height)
+  for(let y=8;y<188;y++)for(let x=20;x<470;x++){
+    if(y>116&&y<150&&x>205&&x<285)continue
+    const i=(y*width+x)*4
+    data.fill([0,32,62,95,128,164,199,222,255][Math.floor((x-20)/50)],i,i+3)
+    data[i+3]=255
+  }
+  const {hatch}=await relief({width,height,data},[29,42,53],false)
+  const alpha=await sharp(hatch).ensureAlpha().extractChannel(3).raw().toBuffer()
+  const mean=(x,y,w,h)=>{
+    let sum=0
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)sum+=alpha[j*width+i]
+    return sum/(255*w*h)
+  }
+  const tones=Array.from({length:9},(_,i)=>mean(30+i*50,25,30,80))
+  assert.ok(tones.every((t,i)=>!i||tones[i-1]-t>.045),tones)
+  assert.ok(tones[7]>.05&&tones[1]<.97,tones)
+  assert.ok(mean(430,8,30,1)>.65)
+  assert.equal(mean(212,120,64,26),0)
+  assert.equal(mean(0,0,18,height),0)
+  assert.ok(hatch.length<50000)
+})

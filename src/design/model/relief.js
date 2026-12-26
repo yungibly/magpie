@@ -64,8 +64,13 @@ function draw(data,width,height,ink,hatch){
     const k=data[n]/255
     let cut=.46
     if(hatch){
-      const t=x*.35+y*.94+8*Math.sin(x/100+y/260)
-      cut=.58+.31*Math.sin(t*2*Math.PI/8)
+      // A triangular carrier gives each midtone a proportional stroke
+      // width. Let the underlying relief bend the lines. Reduce their
+      // amplitude near a strong detail so it can cross several strokes.
+      const t=x*.35+y*.94+13*Math.sin(x/95+y/260)+.006*hatch[n]
+      const f=t/5.6
+      const depth=.95-.64*Math.min(1,Math.abs(k-hatch[n]/255)*2.5)
+      cut=.5+depth*(Math.abs(f-Math.floor(f)-.5)*2-.5)
     }
     field[(y+1)*stride+x+1]=k-cut
   }
@@ -111,9 +116,10 @@ export async function relief(subject,color,reverse){
   const {data,info:{width,height}}=await sharp(subject.data,{raw:{width:subject.width,height:subject.height,channels:4}})
     .resize(490,490,{fit:'inside'}).raw().toBuffer({resolveWithObject:true})
   const {wash,solid}=separate({data,width,height},color,reverse,true)
-  const field=Buffer.alloc(width*height)
+  const field=Buffer.alloc(width*height),alpha=Buffer.allocUnsafe(field.length)
   const bg=subject.ground
   for(let k=0,i=0;k<field.length;k++,i+=4){
+    alpha[k]=data[i+3]
     let amount=wash[i+3]
     if(reverse&&!solid){
       const r=data[i]-bg[0],g=data[i+1]-bg[1],b=data[i+2]-bg[2]
@@ -126,15 +132,21 @@ export async function relief(subject,color,reverse){
     field[k]=amount
   }
   const blur=(src,sigma)=>sharp(src,{raw:{width,height,channels:1}}).blur(sigma).greyscale().raw().toBuffer()
-  const low=await blur(field,4)
+  const [low,tone,rim]=await Promise.all([blur(field,4),blur(field,1.07),blur(alpha,2.2)])
   for(let k=0;k<field.length;k++){
     const detail=field[k]-low[k]
     const shadow=reverse&&!solid?.75*low[k]*(1-low[k]/255):0
+    // Preserve the inside edge of pale silhouettes and open holes. A
+    // constant translucent ground has no edge. Keep the line screen
+    // independent of the harder sharpening used for the solid mark.
+    const edge=alpha[k]-rim[k]>58
+    const shade=.58*tone[k]+.18*alpha[k]+.76*(tone[k]-low[k])+.21*(field[k]-tone[k])
+    tone[k]=solid?field[k]:edge?alpha[k]:Math.max(0,Math.min(alpha[k],shade))
     field[k]=Math.max(0,Math.min(255,field[k]+.95*detail-shadow))
   }
   const ink='#'+Buffer.from(color).toString('hex')
   const mark=draw(await blur(field,.75),width,height,ink,false)
-  const hatch=draw(field,width,height,ink,true)
+  const hatch=draw(tone,width,height,ink,low)
   if(!mark&&!hatch)throw Error('No printable contours. Try a tighter crop or more contrast.')
   return {mark,hatch,solid}
 }
