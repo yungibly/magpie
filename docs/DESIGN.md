@@ -71,7 +71,9 @@ On a local journey, open the `art` sheet first. Each row begins with a source pr
 magpie review :5173 --route / --route /shop --mobile --crops --fields board,art
 ```
 
-The sheet uses the six largest eligible local-page images at each step, including images inside inline SVG. It samples rectangles at least 56 CSS pixels per side at normal viewport scale, with at most 18 rows. Canvas, CSS backgrounds and inaccessible images can be missing. SVG source previews use the image element's declared size. The SVG tile covers its enclosing SVG viewport. Artwork outside that area may be missing. Keep these files private.
+Try `--full --crops` for a catalogue that stacks on a phone. Check the bottom entry as well as the first. A tile marked `page` comes from the full screenshot. The separate crop diagrams and numerical rectangles still describe the viewport. Magpie does not scroll to force lazy content to load.
+
+The sheet uses up to six eligible images at each step, including images inside inline SVG. With `--full` it takes up to twelve, giving priority to images fully in view. It samples rectangles at least 56 CSS pixels per side at normal viewport scale, with at most 18 rows. Canvas, CSS backgrounds and inaccessible images can be missing. SVG source previews use the image element's declared size. The SVG tile covers its enclosing SVG viewport. Artwork outside that area may be missing. Keep these files private.
 
 For a local image with a simple rectangular crop, `inView` reports estimated source percentages after clipping by the browser viewport and ancestor boxes when they differ materially from `visible`. It can account for a positive CSS zoom or scale. Estimates are omitted for ambiguous geometry, rotation, masks, borders or padding. Rounded edges and overlapping paint still require inspection. A missing estimate does not guarantee a clear view.
 

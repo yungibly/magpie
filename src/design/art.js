@@ -6,8 +6,9 @@ import {save,across} from './frames.js'
 // Local tours only. Read already decoded images without requesting any URL,
 // including <image> inside inline masked or filtered SVG illustrations.
 // The viewport crop is taken from the screenshot, never from this canvas.
-export async function subjects(draw,crops) {
+export async function subjects(draw,crops,pageHeight=0) {
   const items=[]
+  const y=pageHeight?scrollY:0,end=pageHeight||innerHeight
   if(Math.abs(visualViewport.scale-1)>.001)return []
   const nodes=document.querySelectorAll('img,svg image')
   for(let i=0;i<Math.min(1600,nodes.length);i++) {
@@ -17,8 +18,8 @@ export async function subjects(draw,crops) {
     if(!(w>0&&h>0)||(!svg&&!img.complete)||img.closest('defs,mask,clipPath')||
       !img.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue
     const rect=(svg||img).getBoundingClientRect()
-    const l=Math.max(0,Math.floor(rect.left)),t=Math.max(0,Math.floor(rect.top))
-    const r=Math.min(innerWidth,Math.ceil(rect.right)),b=Math.min(innerHeight,Math.ceil(rect.bottom))
+    const l=Math.max(0,Math.floor(rect.left)),t=Math.max(0,Math.floor(rect.top+y))
+    const r=Math.min(innerWidth,Math.ceil(rect.right)),b=Math.min(end,Math.ceil(rect.bottom+y))
     if(r-l<56||b-t<56)continue
     items.push({img,clip:svg||img,kind:svg?'svg':'img',w,h})
   }
@@ -27,10 +28,10 @@ export async function subjects(draw,crops) {
   await new Promise(done=>{
     const io=new IntersectionObserver(entries=>{
       for(const e of entries)rects.set(e.target,e)
-      end()
-    })
-    function end(){clearTimeout(timer);io.disconnect();done()}
-    const timer=setTimeout(end,800)
+      finish()
+    },{rootMargin:Math.ceil(y)+'px 0px '+Math.ceil(Math.max(0,end-y-innerHeight))+'px 0px'})
+    function finish(){clearTimeout(timer);io.disconnect();done()}
+    const timer=setTimeout(finish,800)
     for(const {clip} of items)io.observe(clip)
   })
   // For a simple positive zoom and a rectangular crop, project the
@@ -63,13 +64,22 @@ export async function subjects(draw,crops) {
     const e=rects.get(clip)
     if(!e)continue
     const a=e.intersectionRect
-    const l=Math.max(0,Math.floor(a.left)),t=Math.max(0,Math.floor(a.top))
-    const w=Math.min(innerWidth,Math.ceil(a.right))-l,h=Math.min(innerHeight,Math.ceil(a.bottom))-t
+    // The expanded root changes only the outer viewport. Nested clips
+    // still apply. Never project viewport-fixed artwork onto the full page.
+    const l=Math.max(0,Math.floor(a.left)),w=Math.min(innerWidth,Math.ceil(a.right))-l
+    let page=!!pageHeight&&(a.top<0||a.bottom>innerHeight)
+    if(page)for(let el=clip;el;el=el.parentElement){
+      const pos=getComputedStyle(el).position
+      if(pos==='fixed'||pos==='sticky'){page=false;break}
+    }
+    const t=Math.max(0,Math.floor(a.top+(page?y:0)))
+    const h=Math.min(page?end:innerHeight,Math.ceil(a.bottom+(page?y:0)))-t
     if(w<56||h<56)continue
-    if(item.kind==='img')project(item.img,e.boundingClientRect,a)
-    visible.push({...item,box:[l,t,w,h],area:w*h})
+    if(item.kind==='img'&&a.bottom>0&&a.top<innerHeight)
+      project(item.img,e.boundingClientRect,{left:a.left,right:a.right,top:Math.max(a.top,0),bottom:Math.min(innerHeight,a.bottom)})
+    visible.push({...item,box:[l,t,w,h],area:w*h,page})
   }
-  return visible.sort((a,b)=>b.area-a.area).slice(0,6).map(({img,area,...item})=>{
+  return visible.sort((a,b)=>Number(a.page)-Number(b.page)||b.area-a.area).slice(0,pageHeight?12:6).map(({img,area,...item})=>{
     if(draw)try{
       const canvas=document.createElement('canvas')
       const k=Math.min(1,320/item.w,220/item.h)
@@ -94,26 +104,32 @@ export async function artwork(rows,dir) {
   const groups=new Map()
   let skipped=0
   for(let i=0;i<rows[0].length;i++)for(const entries of rows) {
-    const {art,tile:{image,width,height,label}}=entries[i]
+    const {art,view,tile:{image,width,height,label}}=entries[i]
     if(!art?.length)continue
     const usable=art.filter(a=>a.preview&&a.preview.length<500000)
     skipped+=art.length-usable.length
     if(!usable.length)continue
-    const rgb=await sharp(image,{limitInputPixels:16000000}).removeAlpha().toColourspace('srgb').raw().toBuffer()
-    const raw={width,height,channels:3}
-    for(const {box:[left,top,w,h],preview,kind} of usable) {
+    let rgb,raw,previous
+    for(const {box:[left,top,w,h],preview,kind,page} of usable) {
+      if(page&&(!view.full||top+h>view.fullHeight)){skipped++;continue}
+      if(!rgb||previous!==page){
+        rgb=await sharp(page?view.full:image,{limitInputPixels:16000000}).removeAlpha().toColourspace('srgb').raw().toBuffer()
+        raw={width,height:page?view.fullHeight:height,channels:3}
+        previous=page
+      }
       const key=digest(preview)
       if(!groups.has(key)){
         if(groups.size>=limit){skipped++;continue}
         groups.set(key,{buf:Buffer.from(preview,'base64'),seen:new Set(),cells:[]})
       }
       const group=groups.get(key)
-      const buf=await sharp(rgb,{raw}).extract({left,top,width:w,height:h})
-        .resize({width:320,height:220,fit:'inside',withoutEnlargement:true}).png({compressionLevel:1}).toBuffer()
-      const hash=digest(buf)
+      const {data:buf,info}=await sharp(rgb,{raw}).extract({left,top,width:w,height:h})
+        .resize({width:320,height:220,fit:'inside',withoutEnlargement:true}).raw().toBuffer({resolveWithObject:true})
+      const hash=info.width+':'+digest(buf)
       if(group.seen.has(hash))continue
       group.seen.add(hash)
-      group.cells.push({buf,label:'Step '+parseInt(label,10)+'   /   '+width+' px   ·   '+(kind==='svg'?'svg':'img')})
+      group.cells.push({buf,raw:{width:info.width,height:info.height,channels:3},
+        label:'Step '+parseInt(label,10)+'   /   '+width+' px   ·   '+kind+(page?' · page':'')})
     }
   }
   if(!groups.size)return {skipped}
@@ -126,16 +142,16 @@ export async function artwork(rows,dir) {
   }
   const width=cell*Math.max(...lines.map(g=>g.length)),height=row*lines.length
   const text=[],layers=[]
-  for(const [j,line] of lines.entries())for(const [i,{buf,label}] of line.entries()){
+  for(const [j,line] of lines.entries())for(const [i,{buf,raw,label}] of line.entries()){
     const left=i*cell,top=j*row
     // All headings consist of fixed words, the step index and viewport width.
     text.push(`<text x="${left+12}" y="${top+22}">${label}</text>`)
-    layers.push({buf,left,top})
+    layers.push({buf,raw,left,top})
   }
-  const tiles=await across(layers,async({buf,left,top})=>{
-    const {width:w,height:h}=await sharp(buf,{limitInputPixels:320*220}).metadata()
+  const tiles=await across(layers,async({buf,raw,left,top})=>{
+    const {width:w,height:h}=raw||await sharp(buf,{limitInputPixels:320*220}).metadata()
     if(w>320||h>220)throw Error('Invalid artwork preview.')
-    return {input:buf,left:left+Math.floor((cell-w)/2),top:top+30+Math.floor((220-h)/2)}
+    return {input:buf,...(raw&&{raw}),left:left+Math.floor((cell-w)/2),top:top+30+Math.floor((220-h)/2)}
   })
   const bg=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
     <rect width="100%" height="100%" fill="#202123"/><rect width="${cell}" height="100%" fill="#303236"/>
