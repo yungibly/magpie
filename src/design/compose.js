@@ -2,7 +2,7 @@ import {basename,dirname,extname,join} from 'node:path'
 import {lstat,mkdir,readFile} from 'node:fs/promises'
 import sharp from 'sharp'
 import {studyId,screenshot} from './library.js'
-import {persist,save} from './frames.js'
+import {across,persist,save} from './frames.js'
 import {readFaces,loadFaces} from './typeset.js'
 import {composeArt} from './reprint.js'
 import {light} from './model/plates.js'
@@ -107,30 +107,13 @@ async function measure(item,fit){
   return {w,h,extent,edge,...shape,clear:!!cut,photo:basename(cut||photo),ink:basename(ink),screen:basename(screen||ink)}
 }
 
-export async function compose(lib,args,f,connect){
-  const refs=args.filter(studyId),files=args.filter(s=>!studyId(s))
-  const interactive=f.type.length>1&&f.type.length===files.length
-  if(refs.length>2||!files.length||files.length>(interactive?6:3)||(!interactive&&f.type.length!==1)||f.font?.length!==1)
-    throw Error('Use one --font, up to two studies and one --type for 1–3 photos or one --type per photo for 2–6 choices.')
-  const labels=interactive?f.type.map(s=>s.trim()):null
-  if(interactive&&(new Set(labels).size!==labels.length||labels.some(s=>!s||s.length>40||/[\x00-\x1f|]/.test(s))))
-    throw Error('For choices, give each photo a distinct name on one line up to 40 characters.')
-  const text=f.type[0].replace(/\\n|\r\n?/g,'\n')
-  const lines=text.split(/[\n|]/).map(s=>s.trim().replace(/\s+/g,' '))
-  const title=lines.join(text.includes('|')?'':' ')
-  if(title.length>60||lines.length>2||lines.some(s=>!s||/[\x00-\x1f]/.test(s)))
-    throw Error('Use one or two nonempty lines, up to 60 characters total.')
-  const words=labels??[...new Set([...lines,title])]
-  const weight=f.weights??'800'
-  if(!/^\d{1,4}$/.test(weight)||weight<1||weight>1000)throw Error('Use one --weights value from 1 to 1000.')
-  if(f.out!==undefined&&(!f.out.trim()||await lstat(f.out).catch(()=>null)))throw Error('Use a new directory for --out.')
-  const {colours,rhythm}=await study(lib,refs),faces=await readFaces(f.font)
+async function setType(connect,faces,words,copy,weight,fit){
   const {browser}=await connect()
   const page=await browser.newPage({offline:true,serviceWorkers:'block',acceptDownloads:false})
   const warnings=[]
   let stats
   try{
-    await loadFaces(page,faces,{copy:labels??[title],weights:[Number(weight)]},warnings)
+    await loadFaces(page,faces,{copy,weights:[Number(weight)]},warnings)
     stats=await page.evaluate(({weight,words,fit})=>{
       const ctx=document.createElement('canvas').getContext('2d')
       ctx.font=weight+' 200px Specimen0'
@@ -151,11 +134,37 @@ export async function compose(lib,args,f,connect){
         }
         return [s,{left,up,w,h,advance:m.width,edge}]
       })
-    },{weight,words,fit:files.length===1})
+    },{weight,words,fit})
   }finally{await page.close().catch(()=>{})}
-  if(files.length===1)for(const [,m] of stats)m.edge=contour(Buffer.from(m.edge,'base64'),30)
+  if(fit)for(const [,m] of stats)m.edge=contour(Buffer.from(m.edge,'base64'),30)
   if(stats.some(([,m])=>!(m.w>0&&m.h>0&&m.advance>0)))throw Error('Choose visible lettering.')
-  const report=await composeArt(lib,files,{ink:f.ink??colours.ink,ground:f.ground})
+  return {stats,warnings}
+}
+
+export async function compose(lib,args,f,connect){
+  const refs=args.filter(studyId),files=args.filter(s=>!studyId(s))
+  const interactive=f.type.length>1&&f.type.length===files.length
+  if(refs.length>2||!files.length||files.length>(interactive?6:3)||(!interactive&&f.type.length!==1)||f.font?.length!==1)
+    throw Error('Use one --font, up to two studies and one --type for 1–3 photos or one --type per photo for 2–6 choices.')
+  const labels=interactive?f.type.map(s=>s.trim()):null
+  if(interactive&&(new Set(labels).size!==labels.length||labels.some(s=>!s||s.length>40||/[\x00-\x1f|]/.test(s))))
+    throw Error('For choices, give each photo a distinct name on one line up to 40 characters.')
+  const text=f.type[0].replace(/\\n|\r\n?/g,'\n')
+  const lines=text.split(/[\n|]/).map(s=>s.trim().replace(/\s+/g,' '))
+  const title=lines.join(text.includes('|')?'':' ')
+  if(title.length>60||lines.length>2||lines.some(s=>!s||/[\x00-\x1f]/.test(s)))
+    throw Error('Use one or two nonempty lines, up to 60 characters total.')
+  const words=labels??[...new Set([...lines,title])]
+  const weight=f.weights??'800'
+  if(!/^\d{1,4}$/.test(weight)||weight<1||weight>1000)throw Error('Use one --weights value from 1 to 1000.')
+  if(f.out!==undefined&&(!f.out.trim()||await lstat(f.out).catch(()=>null)))throw Error('Use a new directory for --out.')
+  const {colours,rhythm}=await study(lib,refs),faces=await readFaces(f.font)
+  // Type and photo work are independent. Settle both jobs before closing
+  // the tab or returning an error, and only then prepare the output folder.
+  const [{stats,warnings},report]=await across([
+    ()=>setType(connect,faces,words,labels??[title],weight,files.length===1),
+    ()=>composeArt(lib,files,{ink:f.ink??colours.ink,ground:f.ground})
+  ],start=>start())
   const images=interactive?report.items.map(i=>({photo:basename(i.outputs.cut||i.outputs.photo),cut:!!i.outputs.cut})):await Promise.all(report.items.map(i=>measure(i,files.length===1)))
   const dir=dirname(report.path),face='display'+extname(f.font[0]).toLowerCase()
   if(f.ink){
