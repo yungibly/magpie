@@ -20,6 +20,7 @@ function plan(url,steps) {
   const names=['route','click','hover','fill','select','download']
   const prepared=steps.map((s,i)=>{
     const keys=names.filter(k=>typeof s?.[k]==='string' && s[k].trim())
+    if(s?.reload===true)keys.push('reload')
     if(keys.length!==1 || Object.keys(s).some(k=>![...keys,'label','value','capture','expect'].includes(k)) ||
        (s.capture!==undefined&&typeof s.capture!=='boolean'))throw Error('Use one action per step, with optional label and capture.')
     const [action]=keys, arg=s[action]
@@ -148,6 +149,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
       try {
         let delivery
         if(action==='route')await load(new URL(arg,url).href)
+        else if(action==='reload')await page.reload({waitUntil:'domcontentloaded',timeout:15000})
         else {
           const item=page.locator(arg)
           if(action==='click'||action==='download'){
@@ -249,7 +251,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           const {png,...info}=delivery
           const image=join(dir,width+'-'+(i+1)+'-export.png')
           await save(image,png)
-          extra.download={...info,image}
+          extra.download={...info,image,step:i+1}
         }
         if(frozen)Object.assign(frozen,{image,path:file})
         if(captured.framing) {

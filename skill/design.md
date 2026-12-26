@@ -61,7 +61,7 @@ Does the build still have the strongest part of the drawing? If the interface to
     magpie review :5173 --flow steps.json --mobile --full --crops --track result=.print
     [{"route":"/"},{"route":"/shop","capture":false},{"click":".buy","capture":false},{"route":"/bag","label":"Full"}]
 
-For a local image export, add {"download":".save"} to the flow. Open downloads to compare the page and the file.
+Use {"download":".save"} for a local image. Repeat after {"reload":true} to spot changes. Open downloads.
 
 Look at the phone after an action. Is the part that just changed still in view? Check details before scrolling back.
 

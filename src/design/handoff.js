@@ -1,4 +1,5 @@
 import {join} from 'node:path'
+import {readFile} from 'node:fs/promises'
 import sharp from 'sharp'
 import {sheet} from '../core/image.js'
 import {save} from './frames.js'
@@ -64,13 +65,43 @@ export async function receive(page,click,origin){
 export const fit=(png,width,height)=>sharp(png).resize(width,height,{fit:'contain',background:'white'})
   .flatten({background:'white'}).png({compressionLevel:2}).toBuffer()
 
+// Compare the normalized previews. SVG, EXIF and very large bitmaps can
+// have different source dimensions. Never stretch one proof to fit another.
+export async function changes(a,b){
+  const size=png=>[png.readUInt32BE(16),png.readUInt32BE(20)]
+  const [w,h]=size(a),[width,height]=size(b)
+  if(w!==width||h!==height)return {sizeChanged:true,from:[w,h],to:[width,height]}
+  if(a.equals(b))return {width,height,changed:0}
+  const rgba=png=>sharp(png).ensureAlpha().raw().toBuffer()
+  const [first,last]=await Promise.all([rgba(a),rgba(b)])
+  let changed=0,left=w,top=h,right=0,bottom=0
+  for(let i=0;i<w*h;i++){
+    if(first.readUInt32LE(i*4)===last.readUInt32LE(i*4))continue
+    changed++
+    const x=i%w,y=(i/w)|0
+    if(x<left)left=x
+    if(x>right)right=x
+    if(top===h)top=y
+    bottom=y
+  }
+  return {width,height,changed,...(changed&&{bounds:[left,top,right-left+1,bottom-top+1]})}
+}
+
 export async function outputs(rows,dir){
   const items=[]
-  for(const row of rows)for(const {view,tile} of row){
-    const file=view.download
-    if(!file)continue
-    items.push({buf:tile.image,label:tile.label+'px · page'},
-      {buf:file.image,label:file.format+(file.format==='svg'?'':' · '+file.width+'×'+file.height)+' · export'})
+  for(const row of rows){
+    const files=row.filter(v=>v.view.download)
+    let previous
+    for(const {view,tile} of files){
+      const file=view.download
+      if(files.length>1){
+        const png=await readFile(file.image)
+        if(previous)file.pixels={fromStep:previous.step,...await changes(previous.png,png)}
+        previous={step:file.step,png}
+      }
+      items.push({buf:tile.image,label:tile.label+'px · page'},
+        {buf:file.image,label:file.format+(file.format==='svg'?'':' · '+file.width+'×'+file.height)+' · export'})
+    }
   }
   const path=join(dir,'downloads.webp')
   await save(path,await sheet(items,{width:1320,maxCell:Math.min(680,Math.floor(14800/items.length*2)),bg:'#eee',webp:{quality:94,effort:1}}))

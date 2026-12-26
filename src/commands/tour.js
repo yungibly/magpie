@@ -15,6 +15,6 @@ Use --css for a second art direction across all stops. Compare the two tour IDs 
 --mobile uses touch and mobile viewport emulation for widths below 768px.
 Loads each route in order in one fresh local tab per width, sharing state. Or use --flow with a JSON
 array of steps like [{"route":"/"},{"click":".add"},{"route":"/basket","label":"full"}].
-One action per step, using route, click, hover, fill or select. For fill/select add "value".
+One action per step, using route, click, hover, fill, select, download or {"reload":true}. For fill/select add "value".
 For a delayed route change add "expect":"/receipt" on the click, even with "capture":false.
 Set "capture":false to skip intermediate pictures. Only run trusted steps against your local app.`, {multi:['route','track','ref'],bool:['mobile','crops','trace','full']})
