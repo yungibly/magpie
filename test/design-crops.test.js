@@ -52,11 +52,13 @@ test('tour --crops reports the visible image and writes its crop sheet',async t=
   assert.deepEqual(view.crops[0].visible,[37.5,0,50,100])
   assert.match(view.crops[0].selector,/img/)
   assert.ok(statSync(view.cropSheet).isFile())
+  assert.ok(statSync(result.art).isFile())
   const study=await invoke(['reference',url,'--as','center','--widths','390','--crops'],store)
   assert.deepEqual(study.sources[0].views[0].crops,view.crops)
   const offline=await invoke(['direction','--take','media=center'],store)
   assert.deepEqual(offline.sources[0].views[0].crops,view.crops)
   assert.equal(offline.sources[0].views[0].cropSheet,undefined)
+  assert.equal(offline.art,undefined)
   const {comparisons}=await invoke(['direction','--take','media=center','--against',result.id],store)
   const retained=comparisons.find(c=>c.name.includes('source retained'))
   assert.deepEqual(retained.ref,[50])
@@ -107,4 +109,47 @@ test('tour retains the screenshot and geometry when crop sheet export fails',asy
   assert.equal(view.crops.length,2)
   assert.equal(view.cropSheet,undefined)
   assert.ok(view.warnings.some(message=>/crop sheet/i.test(message)))
+})
+
+test('the source sheet uses clipped pixels, supports masked SVG photos and merges exact repeated views',async t=>{
+  const {store,close}=await workbench()
+  const png=await sharp({create:{width:240,height:240,channels:3,background:'red'}}).png().toBuffer()
+  let loads=0
+  const server=createServer((req,res)=>{
+    if(req.url==='/red.png'){
+      loads++
+      return res.writeHead(200,{'Content-Type':'image/png'}).end(png)
+    }
+    res.writeHead(200,{'Content-Type':'text/html'})
+    res.end(`<!doctype html><meta name="viewport" content="width=device-width">
+      <style>body{margin:0;background:#00f}div{overflow:hidden;width:100px;height:100px}
+      img{width:100px;display:block;transform:scale(2);filter:grayscale(1)}svg{display:block}</style>
+      <div><img src="/red.png"></div>
+      <svg width="100" height="100" viewBox="0 0 240 240">
+        <defs><clipPath id="strip"><rect width="120" height="240"/></clipPath></defs>
+        <image width="240" height="240" href="/red.png" clip-path="url(#strip)"/>
+      </svg><button>Next</button>`)
+  }).listen(0,'127.0.0.1')
+  t.after(async()=>{server.close();await close()})
+  await once(server,'listening')
+  const path=store.file('flow.json')
+  const {writeFile}=await import('node:fs/promises')
+  await writeFile(path,'[{"route":"/"},{"click":"button"}]')
+  const result=await invoke(['review',':'+server.address().port,'--widths','390','--flow',path,'--crops'],store)
+  const view=result.sources[0].views[0]
+  assert.deepEqual(view.crops[0].visible,[0,0,100,100])
+  assert.deepEqual(view.crops[0].inView,[25,25,50,50])
+  assert.ok(loads<=2)
+  assert.doesNotMatch(JSON.stringify(result),/data:image|red\.png/)
+  const {data,info}=await sharp(result.art).removeAlpha().raw().toBuffer({resolveWithObject:true})
+  // One decoded source followed by two unique placements. The CSS zoom
+  // still yields a 100px wide visible box. The right half of the SVG
+  // must show the blue backdrop revealed by the clip path.
+  assert.equal(info.width,344*3)
+  assert.equal(info.height,262)
+  const rgb=x=>[...data.subarray((140*info.width+x)*3,(140*info.width+x)*3+3)]
+  assert.ok(rgb(172)[0]>210)
+  assert.ok(Math.max(...rgb(516))-Math.min(...rgb(516))<12)
+  assert.ok(rgb(835)[0]>220)
+  assert.ok(rgb(885)[2]>220)
 })
