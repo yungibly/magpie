@@ -69,6 +69,13 @@ magpie review study.html --vary form=legend,inside --states choice=a,b --mobile
 
 Your local HTML supplies the artwork and responds to the settings. Use CSS such as `html[data-form="inside"]` or read `new URLSearchParams(location.search).get("choice")`. Open the returned sheet to see all eight frames. You can add one more axis, such as `--vary scale=.7,1,1.4`. Keep to 24 frames including widths. Each render starts fresh. [Work through a drawing](docs/DESIGN.md#try-a-drawing-at-several-settings) with live lettering.
 
+Keep the v- ID and your favourite number. Compare the untouched original to another alternative or the finished journey from disk. Match visitor choices by label, or use `--pair` to count the saved stops on each side from one. Magpie puts the actual downloaded image beside your sketch.
+
+```sh
+magpie review v-ABCDEF:2 --against v-ABCDEF:1 --fields board
+magpie review v-ABCDEF:2 --against TOUR --pair 1,4 --pair 2,5 --fields board
+```
+
 ## Draw the space for a title
 
 For a circus poster we wanted the word to hang from the silks in one scene and support an acrobat in another. Draw the upper and lower edges in SVG coordinates, separated by a slash. Supply your own licensed font.

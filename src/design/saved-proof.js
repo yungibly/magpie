@@ -10,11 +10,16 @@ const name=path=>typeof path==='string'?path.split(/[\\/]/).at(-1):''
 
 // Paths in tour.json may belong to another machine. Only the step number
 // survives. Rebuild every filename inside this project's saved tour.
-async function tour(lib,id){
-  if(typeof id!=='string'||!/^t-[a-zA-Z0-9]{6}$/.test(id))throw Error('Use --against with a saved tour ID such as t-ABCDEF.')
+async function local(lib,id,kind){
   const root=join(lib.root,'reviews'),dir=join(root,id)
   for(const path of [root,dir])if(!await lstat(path).then(s=>s.isDirectory(),()=>false))
-    throw Error('No local tour '+id+' in this project.')
+    throw Error('No local '+kind+' '+id+' in this project.')
+  return dir
+}
+
+async function tour(lib,id){
+  if(typeof id!=='string'||!/^t-[a-zA-Z0-9]{6}$/.test(id))throw Error('Use --against with a saved tour ID such as t-ABCDEF.')
+  const dir=await local(lib,id,'tour')
   const record=await readRecord(join(dir,'tour.json')).catch(()=>null)
   const sources=record?.sources,first=sources?.[0]?.views
   if(record?.format!=='magpie/tour@1'||record.id!==id||!Array.isArray(sources)||sources.length>8||
@@ -41,9 +46,9 @@ async function tour(lib,id){
   return {dir,sources,sizes,mobile}
 }
 
-async function frame(dir,{step,views},width){
+async function frame(dir,{step,views},width,slot=step){
   const {height,phone,download,warnings=[]}=views.find(v=>v.width===width)
-  const file=width+'-'+step+(download?'-export.png':'.png'),path=join(dir,file)
+  const file=width+'-'+slot+(download?'-export.png':'.png'),path=join(dir,file)
   const info=await lstat(path).catch(()=>null)
   if(!info?.isFile()||info.size>16000000)throw Error('Expected a local PNG up to 16 MB for '+file+'.')
   const image=await readFile(path)
@@ -55,6 +60,18 @@ async function frame(dir,{step,views},width){
 }
 
 export async function savedProof(lib,[file],options,connect){
+  if(/^(?:v-[a-z0-9]{6}(:\d+)?|t-[a-z0-9]{6})$/i.test(file)){
+    const {variation,compareStored}=await import('./stored.js')
+    async function read(id){
+      const choice=/^(v-[A-Za-z0-9]{6}):([1-9]\d?)$/.exec(id)
+      if(choice)return variation(await local(lib,choice[1],'study'),choice[1],Number(choice[2]))
+      if(/^v-/.test(id))throw Error('Add the alternative number to the study ID, e.g. v-ABCDEF:2.')
+      const t=await tour(lib,id)
+      return {...t,sources:t.sources.map(({id,step,views})=>({id,step,views}))}
+    }
+    return compareStored(file,options,read,frame)
+  }
+  if(options.pair)throw Error('Use --pair here with two saved records.')
   const {dir,sources,sizes,mobile}=await tour(lib,options.against)
   const widths=options.widths===undefined?sizes:parseWidths(options.widths)
   if(widths.some(w=>!sizes.includes(w)))throw Error('Choose saved widths from --widths '+sizes.join(',')+'.')

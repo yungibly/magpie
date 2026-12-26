@@ -19,6 +19,11 @@ new URLSearchParams(location.search) or CSS html[data-layout=inside].
 Change the composition with --vary, hold the same real choices across every row with --states.
 Open board to compare, then use the chosen query values in the real build.
 
+magpie review v-ABCDEF:2 --against TOUR [--pair 1,4 --pair 2,5] [--panel 3 --goal TASK]
+Compare two saved alternatives or tours offline. Append :2 to a v- ID for alternative two.
+Match by label, or pair saved positions starting at 1. A download shows the file itself.
+Use the same widths and touch mode on both sides. --widths selects a common subset.
+
 magpie review rough.html [:PORT/path] --ideas [--mobile] [--ref NAME] [--trace]
 Mark each alternative in one sketch, e.g. <main data-idea="fold"> and <main data-idea="turn">.
 Use two to six short names. Unmarked content stays. Style shared elements with html[data-idea=fold].
