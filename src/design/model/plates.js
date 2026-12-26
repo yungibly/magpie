@@ -8,7 +8,7 @@ function border(data,w,h,ground){
   for(let x=0;x<w;x++)edge.push(x,w*(h-1)+x)
   for(let y=1;y<h-1;y++)edge.push(w*y,w*y+w-1)
   const distance=(p,c)=>Math.max(Math.abs(data[4*p]-c[0]),Math.abs(data[4*p+1]-c[1]),Math.abs(data[4*p+2]-c[2]))
-  let color=ground
+  let color=ground,ramp
   if(ground==='auto'){
     const counts=new Map()
     let max=0
@@ -24,12 +24,26 @@ function border(data,w,h,ground){
     const same=edge.filter(p=>distance(p,color)<=25)
     if(same.length<edge.length*.7)return null
     color=[0,1,2].map(i=>Math.round(same.reduce((n,p)=>n+data[4*p+i],0)/same.length))
+    // A smooth backdrop can brighten gradually across one edge. Accept
+    // a narrow colour ramp only if it runs back into the ground at both
+    // corners. A single hard transition may be the edge of a subject.
+    for(const [start,step,length] of [[0,1,w],[(h-1)*w,1,w],[0,w,h],[w-1,w,h]]){
+      const samples=Array.from({length:33},(_,i)=>start+step*Math.round((length-1)*i/32))
+      if(length<96||distance(start,color)>12||distance(samples[32],color)>12)continue
+      if(samples.some((p,i)=>i&&distance(p,data.subarray(samples[i-1]*4,samples[i-1]*4+3))>12))continue
+      const ds=samples.map(p=>distance(p,color)),peak=Math.max(...ds)
+      if(peak<24||peak>70||ds.filter(v=>v>peak*.45).length<9)continue
+      const pos=samples[ds.indexOf(peak)]*4
+      const axis=color.map((v,c)=>data[pos+c]-v)
+      const length2=axis.reduce((a,b)=>a+b*b,0)
+      if(!ramp||length2>ramp.length2)ramp={axis,length2}
+    }
   }
   // A studio black can be a few levels away from black fabric. Let
   // measured noise on the border set the width of the transition.
   const noise=edge.map(p=>distance(p,color)).filter(v=>v<=26).sort((a,b)=>a-b)
   const floor=Math.min(12,Math.max(2,noise[Math.floor(noise.length*.93)]??8))
-  return {edge,color,distance,floor,span:Math.min(36,12+2*floor)}
+  return {edge,color,ramp,floor:ramp?7:floor,span:ramp?16:Math.min(36,12+2*floor)}
 }
 
 // Only remove colour connected to the outside, leaving enclosed highlights.
@@ -43,20 +57,26 @@ export function lift(data,w,h,ground){
   if(!match&&!alpha)return null
   const pixels=Buffer.from(data)
   if(match){
-    const {edge,color,floor,span}=match
+    const {edge,color,floor,span,ramp}=match
     const seen=new Uint8Array(n),queue=new Uint32Array(n),[red,green,blue]=color
     let end=0
     function admit(p){
       if(seen[p])return
       seen[p]=1
-      const k=p*4,d=Math.max(Math.abs(data[k]-red),Math.abs(data[k+1]-green),Math.abs(data[k+2]-blue))
+      const k=p*4,r=data[k]-red,g=data[k+1]-green,b=data[k+2]-blue
+      let d=Math.max(Math.abs(r),Math.abs(g),Math.abs(b)),s=0
+      if(ramp&&d>floor){
+        const [x,y,z]=ramp.axis
+        s=clamp((x*r+y*g+z*b)/ramp.length2)
+        d=Math.max(Math.abs(r-x*s),Math.abs(g-y*s),Math.abs(b-z*s))
+      }
       if(d>=floor+span&&data[k+3]>0)return
       queue[end++]=p
       if(d<=floor){pixels[k+3]=0;return}
       const a=clamp((d-floor)/span)
       pixels[k+3]=Math.round(data[k+3]*a)
       if(a>0&&a<1)for(let c=0;c<3;c++)
-        pixels[k+c]=Math.round(255*clamp((data[k+c]-(1-a)*color[c])/(255*a)))
+        pixels[k+c]=Math.round(255*clamp((data[k+c]-(1-a)*(color[c]+(s?s*ramp.axis[c]:0)))/(255*a)))
     }
     for(const p of edge)admit(p)
     for(let k=0;k<end;k++){

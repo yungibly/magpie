@@ -1,7 +1,7 @@
 import {join,parse,resolve} from 'node:path'
 import {mkdir,readFile,lstat} from 'node:fs/promises'
 import sharp from 'sharp'
-import {labelSvg} from '../core/image.js'
+import {labelSvg,opaqueGrid} from '../core/image.js'
 import {newRun,persist,save} from './frames.js'
 import {lift,separate,light} from './model/plates.js'
 
@@ -30,7 +30,7 @@ async function source(file){
 const cell=328,row=334,pad=10
 const raster=({data,width,height})=>sharp(data,{raw:{width,height,channels:4}})
 
-export async function printArt(lib,files,{ground='auto',ink='#152237',out,fields}){
+export async function printArt(lib,files,{ground='auto',ink='#152237',out,fields,compose}){
   if(files.length<1||files.length>8)throw Error('Choose one to eight local files after --art.')
   const color=rgb(ink)
   if(out!==undefined&&(!out.trim()||await lstat(resolve(out)).catch(()=>null)))throw Error('Use a new directory for --out.')
@@ -59,19 +59,18 @@ export async function printArt(lib,files,{ground='auto',ink='#152237',out,fields
         .flatten({background:col>=2?preview:col? '#c8c5b8':'#eee'}).raw().toBuffer({resolveWithObject:true})
       tiles.push({input:data,raw:{width:info.width,height:info.height,channels:3},left:x+Math.floor((cell-pad-info.width)/2),
         top:y+26+Math.floor((row-26-pad-info.height)/2)})
-      if(quick||!col||kind==='cut'&&!cut||kind==='screen'&&solid)continue
-      const key=name+'-'+kind+'.webp'
+      if(quick||!col||kind==='cut'&&!cut&&!compose||kind==='screen'&&solid)continue
+      const asset=kind==='cut'&&!cut?'photo':kind,key=name+'-'+asset+'.webp'
       const imageBytes=await raster(image).webp(col===1?{quality:92,effort:1}:{lossless:true,quality:8,effort:0}).toBuffer()
-      outputs[kind]=join(dest,key)
-      if(out===undefined)await save(outputs[kind],imageBytes)
-      else exports.push([outputs[kind],imageBytes])
+      outputs[asset]=join(dest,key)
+      if(out===undefined)await save(outputs[asset],imageBytes)
+      else exports.push([outputs[asset],imageBytes])
     }
     items.push({name,file,source:[src.width,src.height],crop:[left,top,width,height],ground:cut?.ground||null,
       reverse:!!reverse,solid,outputs})
   }
-  const bytes=await sharp({create:{width:pad+4*cell,height:pad+items.length*row,channels:3,background:'#242426'}})
-    .composite(tiles).webp({quality:93,effort:1}).toBuffer()
-  await save(board,bytes)
+  const grid=await opaqueGrid({width:pad+4*cell,height:pad+items.length*row,background:'#242426'},tiles)
+  await save(board,await grid.webp({quality:93,effort:1}).toBuffer())
   if(quick)return {report:{board},summary:board}
   if(out!==undefined){
     // Finish all processing before exporting. Never replace an existing directory.

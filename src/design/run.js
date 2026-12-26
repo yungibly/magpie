@@ -46,6 +46,7 @@ function route(cmd,{args,flags:f}) {
   }
   if(cmd==='direction'&&any('art ink ground out')){
     if(!f.art||f.widths!==undefined)throw Error('Use --art with local files and no --widths.')
+    if(f.type)return mode('compose','art ink ground out type font weights')
     return mode('print','art ink ground out')
   }
   if(cmd==='direction'&&any('type font tracks weights lines heights max clamp theme')){
@@ -80,9 +81,14 @@ export async function execute(name,ctx) {
     const guide=await readFile(new URL('../../skill/design.md',import.meta.url),'utf8')
     return print({guide},guide)
   }
-  if(args.length&&!['direction','print','proof','typeset','match','panel'].includes(cmd)) throw Error('Unexpected arguments. See magpie '+cmd+' --help.')
+  if(args.length&&!['direction','print','compose','proof','typeset','match','panel'].includes(cmd)) throw Error('Unexpected arguments. See magpie '+cmd+' --help.')
   const lib=await workspace(ctx.store)
   const connect=async()=>({browser:(await ctx.browser()).context.browser()})
+  if(cmd==='compose'){
+    const {compose}=await import('./compose.js')
+    const result=await compose(lib,ctx.args,f,connect)
+    return print(result,result.summary)
+  }
   if(cmd==='print'){
     const {printArt}=await import('./print.js')
     const {report,summary}=await printArt(lib,ctx.args,f)

@@ -121,6 +121,27 @@ This runs offline. Use one to eight still JPEG, PNG or WebP images you have perm
 
 A mostly uniform border suggests a colour to remove. Only matching pixels connected to the edge can be lifted. Existing transparency takes precedence. Use `--ground '#eee'` for a known background or `--ground keep` to keep the entire frame. Ink reverses on a dark removed ground. A cut is omitted if no ground or transparency was found, and solid ink needs no screen. Inspect hair, shadows and similarly coloured clothes at full size. The tool cannot tell a subject from a backdrop.
 
+### Put artwork and type in the same frame
+
+Before a new site's first page, try the project name with two or three pictures in a display face. Set aside a private working folder, outside the site you will ship.
+
+```sh
+magpie direction print studio@40 --art acrobat.jpg silks.jpg --type 'SOMER|SAULT' --font headline.woff2 --out studies
+magpie review studies/rough.html --ideas --mobile --ref print
+```
+
+Open the first sheet for the arrangements, then the second to compare them with the photographs. The three rows ask different questions.
+
+* Does crossing the subject with type produce a stronger silhouette? Read the whole word, especially at small sizes.
+* Does the line of type follow the gesture of the photograph? Move the curve and subject in the SVG until they relate.
+* Could repeating the subject change how you present a collection? Recompose the sequence on the phone.
+
+`rough.html` has an editable pair of SVGs for each idea at 1440 × 900 and 390 × 844. Compare your own alternatives by changing their markup. Any part may be the seed of the project. A poster alone cannot tell you how the rest of the site should work.
+
+The first saved study supplies colour samples, with defaults for missing contrast. The last supplies the rhythm of the sequence. Magpie divides the image into thirds along its longer axis and measures the centre of local contrast in each third. It uses those offsets to shift and turn the pictures. Large measured lettering near the top can put the title first. JSON shows the sampled widths and offsets. No study pixels, site fonts or page markup enter the sketch. With a single study it supplies both cues. Both studies are optional.
+
+Use one short title and one local font. `|` splits a word across lines. `\n` separates words. Use `--weights 600` for another weight. `--out` copies the font, local WebP assets and sketch to a new folder. Keep any licences if you use these assets in your project. Without it the sketch lives with the private artwork. These are rough compositions. Check cropping, reading order and font coverage before reusing anything.
+
 ## Set your own type
 
 ```sh
