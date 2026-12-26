@@ -110,13 +110,19 @@ export async function captureWidth(browser,config,width,consume) {
   } finally {await job.page.close().catch(()=>{})}
 }
 export async function across(items,fn,slots=3) {
-  const replies=[]
-  for(let i=0;i<items.length;i+=slots) {
-    const batch=await Promise.allSettled(items.slice(i,i+slots).map(fn))
-    const failed=batch.find(r=>r.status==='rejected')
-    if(failed) throw failed.reason
-    replies.push(...batch.map(r=>r.value))
+  // Refill individual slots as they finish. Once a failure is observed,
+  // drain active jobs before the caller tears down their shared browser.
+  const replies=new Array(items.length)
+  let next=0,failure
+  async function work(){
+    while(!failure&&next<items.length){
+      const i=next++
+      try{replies[i]=await fn(items[i])}
+      catch(reason){if(!failure||failure.index>i)failure={index:i,reason}}
+    }
   }
+  await Promise.all(Array.from({length:Math.min(slots,items.length)},work))
+  if(failure)throw failure.reason
   return replies
 }
 
