@@ -187,6 +187,7 @@ export function describe(result) {
   if(result.studies)return result.studies.join('\n')||'No studies. Use magpie reference URL --as NAME.'
   const tour=result.format==='magpie/tour@1'
   return [result.id,result.goal,result.board,result.glance,result.map,result.key,result.pages!==result.board&&result.pages&&'Pages  '+result.pages,
+    result.spacing&&'Check display spacing  '+result.spacing,
     result.art&&'Source and actual views  '+result.art,
     result.details&&'Tracked details  '+result.details,
     result.film&&'Before, during and after  '+result.film,

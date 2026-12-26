@@ -109,6 +109,17 @@ Map the unit square into canvas pixels. Positive z comes towards you. The defaul
 
 Call `view.paint(artwork)` after changing the texture, then draw again. After resizing the canvas, update the dimensions and draw. This uses WebGL 2. Where it is unavailable, `view.live` is false and draw paints the flat image across the canvas. Check that fallback at its actual aspect ratio. Keep real text, controls and an accessible description in the page. Redraw only when necessary, respect reduced motion and call `view.dispose()` at teardown.
 
+## Check the ink where two letters meet
+
+On a measured review of a sketch or local journey, open `spacing.webp` if present. Each row shows the actual page crop, the glyphs at measured positions and an experiment with more space. Red marks shared ink. The em value describes the shift of that pair. Test it at page scale with `--try` since a whole line may reflow.
+
+```sh
+magpie review :5173 --route / --mobile --fields board,spacing
+magpie review :5173 --sheet --mobile --try 'space=h1 { line-height: .96 }'
+```
+
+This samples large Latin letters and digits in the visible DOM. It can miss transformed text, custom font settings, drawn letters, mixed sizes, shaping and collisions outside the sample. A deliberate join may be right. Fast board-only previews skip text measurement.
+
 ## Draw the space for a title
 
 For a circus poster we wanted the word to hang from the silks in one scene and support an acrobat in another. Draw the upper and lower edges in SVG coordinates, separated by a slash. Supply your own licensed font.

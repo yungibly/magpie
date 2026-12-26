@@ -1,6 +1,6 @@
 // Local display text only. Compare neighbouring ink profiles at the glyph
 // origins measured by Range. Box intersections alone misread pairs like AV.
-// Nothing read from the actual words leaves the page.
+// Return pixels and measurements only. Never include words in a report.
 export function joins(sample){
   const elements=new Map()
   const frame=sample((el,id)=>elements.set(id,el))
@@ -80,6 +80,42 @@ export function joins(sample){
     }
     return false
   }
+  // Keep a single hard case per axis. The masks stay in the page. No
+  // content, selectors or edits are needed to make a spacing proof.
+  const pairs={}
+  function keep(axis,a,b,dx,dy){
+    let moved=0
+    const vertical=axis==='lines',step=Math.sign(vertical?dy:dx)
+    while(moved<40&&overlap(a.glyph,b.glyph,dx+(vertical?0:step*moved),dy+(vertical?step*moved:0)))moved++
+    if(!moved||moved>=40||pairs[axis]?.moved>=moved)return
+    pairs[axis]={a,b,dx,dy,moved}
+  }
+  function specimen([axis,{a,b,dx,dy,moved}]){
+    const c=document.createElement('canvas')
+    const add=moved+3,vertical=axis==='lines'
+    const delta=add*Math.sign(vertical?dy:dx)
+    const w=120+Math.abs(dx)+(vertical?0:add),h=112+Math.abs(dy)+(vertical?add:0)
+    c.width=2*w;c.height=h
+    const pen=c.getContext('2d')
+    if(!pen)return
+    const data=pen.createImageData(c.width,h)
+    for(const n of [0,1]){
+      const x=dx+(vertical?0:n*delta),y=dy+(vertical?n*delta:0)
+      const x0=n*w+Math.max(0,-x),y0=Math.max(0,-y)
+      for(const [i,mask] of [a.glyph,b.glyph].entries()){
+        for(let v=0;v<112;v++)for(let u=mask.start[v];u<mask.end[v];u++){
+          const alpha=mask.data[4*(120*v+u)+3]
+          if(alpha<32)continue
+          const k=4*((y0+v+i*y)*c.width+x0+u+i*x)
+          const both=data.data[k+3]>120&&alpha>120
+          data.data.set(both?[232,48,9,255]:[25,34,44,alpha],k)
+        }
+      }
+    }
+    pen.putImageData(data,0,0)
+    const x=(a.left+b.left)/2+a.size/4,y=(a.top+b.top+a.size)/2
+    return {axis,at:[Math.round(x),Math.round(y)],add:add/80,png:c.toDataURL().split(',')[1]}
+  }
   let checked=0,count=0,crossings=0
   const letters=[]
   for(const {node,str,size,font,title,tracking,tight,stack} of runs){
@@ -101,7 +137,10 @@ export function joins(sample){
         const advance=(left-prev.left)*scale
         let rows=0
         for(let y=0;y<112;y++)if(prev.glyph.end[y]-glyph.start[y]-advance>=1.25)rows++
-        if(rows>=2)count++
+        if(rows>=2){
+          count++
+          keep('letters',prev,{left,top,glyph},Math.round(advance),0)
+        }
       }
       const matches=Math.abs(width*scale-80*tracking-glyph.advance)<12
       prev={left,top,glyph,size,title,matches}
@@ -111,11 +150,16 @@ export function joins(sample){
         if(a.title!==title||a.size!==size)continue
         const dx=Math.round((left-a.left)*scale)
         const dy=Math.round((top-a.top)*scale+glyph.ascent-a.glyph.ascent)
-        if(Math.abs(dx)<120&&Math.abs(dy)>4&&Math.abs(dy)<112&&overlap(a.glyph,glyph,dx,dy))crossings++
+        if(Math.abs(dx)<120&&Math.abs(dy)>4&&Math.abs(dy)<112&&overlap(a.glyph,glyph,dx,dy)){
+          crossings++
+          keep('lines',a,prev,dx,dy)
+        }
       }
       letters.push(prev)
     }
   }
+  if(count<2)delete pairs.letters
+  if(pairs.lines||pairs.letters)frame.spacing=Object.entries(pairs).map(specimen).filter(Boolean)
   if(count>=2)frame.warnings.push('Display letters may join in '+count+' places. Inspect the word at full size and try looser tracking if it is hard to read.')
   if(crossings)frame.warnings.push('Display letters may overlap across lines in '+crossings+(crossings===1?' place.':' places.')+' Inspect the line spacing at full size.')
   return frame

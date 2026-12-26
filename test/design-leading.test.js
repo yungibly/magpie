@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {writeFile} from 'node:fs/promises'
+import {readFile,writeFile} from 'node:fs/promises'
+import sharp from 'sharp'
 import {join} from 'node:path'
+import {createServer} from 'node:http'
+import {once} from 'node:events'
 import {workbench} from './fixtures/explore/workbench.js'
 import {invoke} from '../src/commands/batch.js'
 
@@ -24,6 +27,12 @@ test('stacked spans need shared ink even where the V and A bounds intersect',asy
   '--try','air=h1{line-height:.86}',
   '--try','pulled=h1{line-height:1.1}h1 span+span{margin-top:-.52em}')
   assert.equal(r.visits,1)
+  assert.equal((await sharp(r.spacing).metadata()).format,'webp')
+  const [pair]=r.rows[0].views[0].spacing
+  assert.equal(pair.axis,'lines')
+  assert.ok(pair.add>0&&pair.add<.4)
+  assert.equal(r.rows[1].views[0].spacing,undefined)
+  assert.doesNotMatch(JSON.stringify(r),/iVBOR/)
   assert.deepEqual(r.rows.map(overlaps),[true,false,false,true])
 })
 
@@ -40,4 +49,21 @@ test('real wrapping and inline markup stay within one title and disclose no word
   '--ideas')
   assert.deepEqual(r.rows.filter(overlaps).map(row=>row.label),['wrap','break'])
   assert.doesNotMatch(JSON.stringify(r),/HUSH|Upper|Lower/)
+})
+
+test('a tour shows actual joins, preserving private text, controls and the subsequent action',async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const server=createServer((req,res)=>res.writeHead(200,{'content-type':'text/html'}).end(`<!doctype html>
+    <style>h1{margin:50px;font:900 100px Arial,sans-serif;letter-spacing:-.2em}</style>
+    <h1>BOOBERRY</h1><button onclick="document.querySelector('h1').style.letterSpacing='normal'">Set</button>`)).listen(0,'127.0.0.1')
+  t.after(()=>server.close())
+  await once(server,'listening')
+  const r=await invoke(['review',':'+server.address().port,'--widths','900','--flow',JSON.stringify([
+    {label:'before',route:'/'},{click:'button',label:'after'}
+  ])],store)
+  assert.equal((await sharp(r.spacing).metadata()).format,'webp')
+  assert.equal(r.sources[0].views[0].spacing[0].axis,'letters')
+  assert.equal(r.sources[1].views[0].spacing,undefined)
+  assert.doesNotMatch(await readFile(r.path,'utf8'),/BOOBERRY|iVBOR/)
 })
