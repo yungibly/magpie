@@ -14,7 +14,7 @@
 | See what a cut costs | `magpie review :5173 --edit --cut .banner` |
 | Follow a complete local site | `magpie review :5173 --route / --route /work --ref print --mobile` |
 
-Substitute your URL, local files, selectors and routes. Open the image paths it prints. For a small machine reply, append `--fields board,map` to the sketch comparison. Use `magpie help review` for options, `magpie guide` for the design process or `magpie help all` for the full command list. Existing command names work in scripts.
+Substitute your URL, local files, selectors and routes. Open the image paths it prints. For a small machine reply, append `--fields board,map` to the sketch comparison. Use `magpie help review` for options, `magpie guide` for the design process or `magpie help all` for the full command list. Existing command names work in scripts. You can also put shared options first, as in `magpie --home .work --fields board direction print --board`.
 
 ## Build from two references
 

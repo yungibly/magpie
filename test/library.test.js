@@ -301,7 +301,7 @@ test('verdict rules', () => {
 
 test('the skill and the README only mention commands and flags that exist', async () => {
   const { loadCommands } = await import('../src/cli.js'), cmds = await loadCommands()
-  for (const doc of ['skill/SKILL.md', 'README.md']) {
+  for (const doc of ['skill/SKILL.md', 'skill/inspect.md', 'skill/design.md', 'README.md']) {
     const text = readFileSync(path.join(ROOT, doc), 'utf8')
     for (const [, name, rest] of text.matchAll(/(?:^|`)magpie ([a-z]+)([^`\n]*)/gm)) {
       if (name === 'help') {

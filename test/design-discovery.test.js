@@ -48,3 +48,15 @@ test('false switches neither select a design mode nor conflict with it', async (
   ]) await assert.rejects(invoke(args,store), /Reached workspace/)
   await assert.rejects(invoke(['review',':5173','--mobile=true','--bind','hero=.hero'],store), /--bind/)
 })
+
+test('agents can set globals once before a command or a help topic', async () => {
+  const help=await invoke(['help','review'])
+  assert.deepEqual(await invoke(['--fields','summary','help','review']),{summary:help.summary})
+  assert.deepEqual(await invoke(['help','--fields=summary','review']),{summary:help.summary})
+  assert.deepEqual(await invoke(['--json','--session','help','help','review']),help)
+  await assert.rejects(invoke(['--home','tmp','help']), /Set --home/)
+  await assert.rejects(invoke(['--fields','guide','batch']), /Nested/)
+  assert.equal(cli(['--home','project-name','--help','--json']),cli(['help','--json']))
+  assert.equal(cli(['--help','--home','project-name']),cli(['--help']))
+  assert.equal(cli(['--fields','guide','guide']),cli(['guide','--fields','guide']))
+})

@@ -107,19 +107,37 @@ function overview(all) {
 // Share discovery between the shell and JSON Lines without running main()
 // (which writes to stdout and exits) inside a batch.
 export async function resolveCommand(argv) {
-  let json = argv[0] === '--json'
-  if (json) argv = argv.slice(1)
+  // Agents often keep a fixed prefix for the project and return format.
+  // Only move leading global options. Leave values, -- and command-specific
+  // options after a verb to the command's own parser.
+  const prefix = []
+  let json = false
+  function globals() {
+    while (argv.length) {
+      const [flag, value] = argv[0].split('=', 2)
+      if (argv[0] === '--json') json = true
+      else if (['--home', '--session', '--fields'].includes(flag)) {
+        prefix.push(argv[0])
+        if (value === undefined && argv.length > 1) {
+          prefix.push(argv[1])
+          argv = argv.slice(1)
+        }
+      } else break
+      argv = argv.slice(1)
+    }
+  }
+  globals()
   const discovery = !argv[0] || ['help','--help','-h'].includes(argv[0])
   if (discovery) {
-    const rest = argv.slice(1).filter(a => a !== '--json')
-    const topic = rest[0]
-    json ||= argv.includes('--json')
+    argv = argv.slice(1)
+    globals()
+    const topic = argv[0]
     const all = topic === 'all' || topic === '--all'
-    if (!topic || all || /^--fields(=|$)/.test(topic))
-      return { cmd: overview(all), argv: ['help', ...rest.slice(all ? 1 : 0)], json }
-    argv = rest
+    if (!topic || all)
+      return { cmd: overview(all), argv: ['help', ...prefix, ...argv.slice(all ? 1 : 0)], json }
   }
   const name = argv[0]
+  if (prefix.length) argv = [name, ...prefix, ...argv.slice(1)]
   // Never build an import path from user input. Keep the full registry for
   // discovery, misspellings, and third-party files with a different name.
   let cmds = await loadCommands(name)
