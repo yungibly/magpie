@@ -167,3 +167,46 @@ test('colour, rhythm, local type and photos produce an editable sketch for a sec
   await assert.rejects(invoke([...args,'--type','extra'],store),/one --type/)
   await assert.rejects(invoke([...args,'--weights','400,700'],store),/one --weights/)
 })
+
+test('direction pairs photographs and measured names as editable keyboard and touch controls',{skip:!file},async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const names=['Pear & <fig>','Apple','Apricot']
+  const photos=await Promise.all(names.map(async (_,i)=>{
+    const path=join(store.home,'picture'+i+'.png')
+    await sharp({create:{width:120,height:120,channels:3,background:['#510','#002','#ddd'][i]}}).png().toFile(path)
+    return path
+  }))
+  const args=['direction','--art',...photos,'--font',file]
+  await assert.rejects(invoke([...args,'--type','one','--type','two'],store),/per photo/)
+  await assert.rejects(invoke([...args,'--type','one','--type','one','--type','two'],store),/distinct/)
+  const r=await invoke([...args,...names.flatMap(name=>['--type',name]),'--out',join(store.home,'options')],store)
+  assert.deepEqual(r.choices,names)
+  const html=await readFile(r.sketch,'utf8')
+  assert.doesNotMatch(html,/<fig>|undefined|NaN|Infinity|<script/i)
+  const kept=await invoke(['review',r.sketch,'--keep','spread','--mobile'],store)
+  assert.equal(kept.visits,2)
+  assert.deepEqual(kept.rows.map(r=>r.label),['index / first','spread / first','index / last','spread / last'])
+  assert.deepEqual(await readFile(kept.board),await readFile(r.board))
+  const {openFile}=await import('../src/design/local-file.js')
+  const browser=await privateBrowser()
+  t.after(()=>browser.close())
+  for(const width of [1440,320]){
+    const page=await browser.newPage({viewport:{width,height:800},hasTouch:true,reducedMotion:'reduce'})
+    await openFile(page,r.sketch)
+    for(const layout of ['index','spread']){
+      const region=page.locator('.'+layout).first()
+      const options=region.locator('label')
+      const value=()=>region.locator('input:checked').inputValue()
+      assert.equal(await value(),'1')
+      assert.deepEqual(await region.locator('span').allTextContents(),names)
+      await options.nth(1).tap({timeout:3000})
+      assert.equal(await value(),'2')
+      await options.nth(1).locator('input').focus()
+      await page.keyboard.press('ArrowRight')
+      assert.equal(await value(),'3')
+      assert.equal(await region.locator('input:checked ~ img').evaluate(el=>el.naturalWidth),120)
+    }
+    await page.close()
+  }
+})

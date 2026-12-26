@@ -23,4 +23,9 @@ studies for colours and one to three project photos. Use | to split a word or \\
 Use one --weights value (default 800). --out writes a new folder with the project font and assets.
 Try your own interpretation in rough.html, then review it with --ideas --mobile.
 
+magpie direction [NAME ...] --art a.jpg b.jpg --type "First" --type "Second" --font face.woff2
+For 2–6 pictures, give one --type per picture in order to make the art itself selectable.
+Try both the words and the pictures with a keyboard or touch. --out keeps editable HTML and assets.
+Use review rough.html --keep spread --mobile to develop a choice.
+
 ${typeOptions.usage}`, {multi:['take','crop',...typeOptions.flags.multi],bool:['board','art',...typeOptions.flags.bool]})
