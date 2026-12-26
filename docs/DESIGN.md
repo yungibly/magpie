@@ -112,6 +112,8 @@ Read `--json` for breaks, fallback glyphs, ink bounds and the CSS for each fit. 
 
 ## Compare sketches and test removals
 
+To give a promising idea a fair test, try `magpie review first.html second.html --try repair.css --trace`. You get the two originals and a third row with the CSS applied to the **last** sketch. Repeat `--try` for independent treatments of that sketch. The comparison uses one tab per original per width. Each repair gets a contrast comparison with both the first draft and its own original. Keep `--edit` and `--cut` to one local target.
+
 ```sh
 magpie review a.html b.html --ref print --ref studio@40 --trace
 magpie review :5173 --ref print --cut ".badge,.kicker" --edit --try sparse.css --trace
@@ -202,6 +204,10 @@ magpie review :5173 :5174 :5175 --flow seats.json --mobile --full \
 ```
 
 Before a server exists, try `magpie review a.html b.html --panel 3 --goal "Choose a print"`. You can include a third sketch. Local HTML files load with their sibling assets and support a single opening view per width.
+
+Without `--flow` or `--route`, a live panel treats the entries as sketches. It asks which idea deserves a design pass and then which execution works today. Reviewers can choose the same design, different designs or a tie. Each names a relationship to keep. Set `develop.test` to null to leave it as drawn, or propose a change with a clear benefit for the visitor. A deliberate overlap can give an illustration depth. Compare what the visitor sees with the boxes the browser measures.
+
+Read `magpie decide RUN --fields 'inputs,preferred,develop,results.*.develop'`. The top-level preference is the execution vote. The separate `develop` object reports votes in original input order. Each reviewer's `develop.winner` is a zero-based input index or null for a tie. Missing idea votes, including older ballots, cannot create a majority. A choice between identical pictures is invalid. Check `valid` before using a reviewer's notes. Review the repair with real content and retest the entire task.
 
 For journeys use two or three loopback URLs. Run only trusted steps on resettable test data. Each build executes the shared steps in a fresh context for each width. A form submission still reaches the application. `--route` can replace `--flow`. With neither, each build opens its own URL. Magpie reads the script once, checks every route against its origin and prepares any requested reference boards before starting. A later interaction failure stops the run. Earlier actions may already have completed.
 

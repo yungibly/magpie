@@ -25,9 +25,10 @@ export function planProof(args,options,sizes) {
   for(const {name,css} of styles) {
     if (!safeId(name) || !css?.trim() || css.length>100000 || /@import\b/i.test(css))
       throw Error('Use named self-contained CSS up to 100000 characters.')
-    variants.push({kind:'style',value:css,label:name})
+    variants.push({kind:'style',value:css,label:args.length>1?'draft '+args.length+' + '+name:name})
   }
-  if (variants.length && args.length!==1) throw Error('For editing, choose one local target at a time.')
+  if (((edit||cut.length)&&args.length!==1) || (styles.length&&!args.length))
+    throw Error('For cuts and automatic edits choose one local target. Use --try with at least one draft.')
   const rows=args.length+variants.length+ref.length
   if(rows>8||sizes.length*rows>16)throw Error('Choose up to eight rows and sixteen frames.')
   const drafts=args.map((a,i)=>({kind:'draft',target:localURL(a),label:args.length===1?'original':'draft '+(i+1)}))
@@ -168,7 +169,10 @@ export async function proof(lib,args,options,connect) {
   if(drafts.length) {
     const {browser}=await connect()
     const jobs=drafts.flatMap(draft=>sizes.map(width=>({draft,width})))
-    const groups=await across(jobs,({draft,width})=>capture(browser,draft,width,plan,options),3)
+    // The last draft owns all CSS trials. Keep its competitors untouched.
+    const control={...plan,variants:[]}
+    const groups=await across(jobs,({draft,width})=>
+      capture(browser,draft,width,draft===drafts.at(-1)?plan:control,options),3)
     for(let i=0;i<groups.length;i+=sizes.length){
       const batch=groups.slice(i,i+sizes.length)
       for(const j of batch[0].keys())rows.push(batch.map(a=>a[j]))

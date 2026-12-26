@@ -25,7 +25,14 @@ Look at the specimen first. Choose the face, wrap and spacing that give the subj
 
 Open the trace, then the pictures. Cover the logo and squint. Which shape would you remember? Which one lets you do the next thing? Spot a deliberate unoccupied area and the strongest line of alignment. Read shifts to see which areas gained or lost contrast. If the two drafts still put the same shapes in the same places, change a relationship that matters. There is no overlap target.
 
-Give the bolder idea a fair test before dropping it. Separate a flaw in the idea from a flaw you can fix. If lettering swallows a silhouette, try a change of scale or an opening around the subject. If the phone overflows, recompose it. Compare the repaired version with the strongest alternative at both sizes. You can ask for a blind read with magpie review a.html b.html --panel 3 --goal "Choose a print".
+Look once at reading size before checking measurements. What hits first, what would you remember tomorrow, and what can you do next? Which idea belongs to this client? Which execution works today? Name the relationship you would protect.
+
+An overlap can give a flat picture depth. An irregular edge can carry the gesture. Leave it alone if the subject reads and the task works. Before fixing a warning, show what it costs the visitor. Check what actually paints beyond a box. If the idea is strong and the execution gets in the way, try the smallest change that preserves it before dropping it.
+
+    magpie review a.html b.html --panel 3 --goal "Choose a print"
+    magpie review a.html b.html --try repair.css --trace
+
+The optional blind review separates the two choices. After reviewers vote, run magpie decide RUN. Read the dissent even if the winners agree. To try a change, put that sketch last in the second command. It shows both originals and the revision together. Compare them at both sizes. Keep the original unless the change earns its place.
 
 Choose a direction and bring its strongest relationship to every route, including the completion state. Give the phone its own composition. At actual size, check where the subject almost meets an edge or another shape. Crop with intent or separate them. A few accidental tangencies can undo an excellent drawing.
 
@@ -34,7 +41,7 @@ Choose a direction and bring its strongest relationship to every route, includin
     magpie review :5173 --ref print --edit --cut ".intro,.badge" --try spare.css --trace
     magpie review :5173/work --scope ".item" --cut ".frame .caption"
 
-Use selectors that actually exist. Test a consequential removal on your design. Each alternative starts from the original. What gets more room? Which decision becomes harder? Open the unedited frame again before committing. An edit can remove important information. Check the moved elements and missing controls. Apply the changes you keep to source.
+Use selectors that actually exist. If something competes with the subject, try removing it. Each alternative starts from the original. What gets more room? Which decision becomes harder? Open the unedited frame again before committing. Check the moved elements and missing controls. Apply the changes you keep to source.
 
 Read every label out loud. If the picture, heading or control already says it, try silence. Look especially for repeated calls to action, serial numbers, status dots, decorative captions, boxes inside boxes, and instructions describing an obvious gesture. Keep real distinctions, constraints and recovery controls beside the choice. Preserve warmth and specificity. A denser list can make comparisons easier.
 
@@ -49,11 +56,11 @@ A steps file can contain
 
     [{"route":"/catalog"},{"click":".buy","capture":false},{"route":"/bag","label":"Full"}]
 
-End the flow on a real choice or completed result. Test two changes there in the same visit. Remove the loudest secondary shape, then give more room to the thing the visitor is deciding about. Use your own selectors and a CSS file. Inspect edits.board at both widths. Does the character survive with fewer competing accents? Is there space around a small subject that would be better spent showing its detail? Keep a signature from the opening, let its role change. A memorable scene can step back when someone needs to compare or act.
+End the flow on a real choice or completed result. Does the character survive? Is there space around a small subject that would be better spent showing its detail? Keep a signature from the opening, let its role change. A memorable scene can step back when someone needs to compare or act. If a change matters, use your own selectors and CSS, then inspect edits.board at both widths.
 
 Open art if present. Each row starts with a decoded source followed by its appearances on screen. Look for the detail that made you choose the image. What happened to the light, surface, gesture or space between people? Would you recognise the item again at the point of choice? Try changing the treatment of one image on the weakest screen. Compare it to the original in context. A strong identity can vary across the journey.
 
-Open details to read a tracked choice at each step. Can you tell what a number refers to without remembering another screen? Can you see the difference that matters before you open more information? Try putting the evidence itself where the link or miniature sits. Compare that with keeping it one tap away. Let the subject guide what stays.
+Open details to read a tracked choice at each step. Can you tell what a number refers to without remembering another screen? Can you see the difference that matters before you open more information? Try putting the evidence itself where the link or miniature sits. When a visitor personalises something, show their change on the thing itself. Compare the preview with what they take away.
 
 Open the reduced view, every full route and the populated result. Name the weakest screen. Does the person still know what they chose? Can they compare alternatives, see the price and act without remembering a previous page? Check image details in --crops. Remove accidental repetitions, fix line endings and collisions, and carry the character of the best screen through the weakest. Test keyboard use, errors, intermediate widths, real touch and motion. Re-render after revisions.
 

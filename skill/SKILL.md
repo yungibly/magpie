@@ -5,7 +5,7 @@ description: Use to design a site from web references, understand a visual effec
 
 # Magpie
 
-Decide what the visitor needs and what caught the client's eye. Give each reference one job. For a wiring fix or a brief with no reference, you can start directly with the work.
+Decide what the visitor needs and what caught the client's eye. Give each reference one job. Look at the design before the numbers. Protect what makes the idea memorable. Act on a warning when you can explain its effect on the visitor. For a wiring fix or a brief with no reference, you can start directly with the work.
 
 1. Save a study with `magpie reference URL --as print --stops 40,80 --board`. Open the pictures. Check warnings for hidden, late or moving content. List existing studies with `magpie reference`.
 2. Put two ideas together with `magpie direction print studio@40 --board`. Try the client's actual copy with `magpie direction print --type "Autumn" --font display.woff2`.
