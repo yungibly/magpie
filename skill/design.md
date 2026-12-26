@@ -10,7 +10,9 @@ Start with the studies saved in this project. Use `magpie reference` to list the
 
 ## Give the work a life of its own
 
-Decide what you would pay a specialist to make for this client. Do that work now. Draw the subject in a specific action. Try the words as part of the drawing. With a photograph, find what must survive every crop. With information, make the most important answer unmistakable.
+Decide what you would pay a specialist to make for this client. Do that work now. Sketch a specific action. Think about what has just happened or is about to happen. Draw the reaction, the consequence, a revealing detail. Try the words as part of the drawing. With photographs, compare the scene as shot with a daring crop. With information, make the most important answer unmistakable.
+
+For illustration you have a programmable brush, curved hatching and lettering below. If you have scans or photos, inspect `magpie direction --art` treatments before deciding how to frame them. Try one drawing that fills the space edge to edge. Inspect your source before removing its background.
 
 Build one small HTML study with your actual artwork and a function of the visitor’s choice. Use the same drawing code you intend to ship. Leave navigation and instructions off the drawing table. Put the study beside its assets folder. Use a viewport meta tag.
 
@@ -22,9 +24,26 @@ Open the board. Look at it small first. Can you tell which choice made each resu
 
 **Keep the strongest idea alive.** Name one relationship to protect. Build the opening, the working state and the result out of that same material. Let it take over the composition. A safe sketch often looks finished sooner. Keep the v- ID and the number of the bolder one. Test what would make it work. An extra label rarely fixes an uncertain drawing.
 
+## Give the whole site a form
+
+Before you commit to a layout, draw the opening and the hardest working screen together at both widths. What could this whole interface become in the world of the client? Try letting a visitor handle the subject itself. Carry its physical behaviour, proportions or rhythm through the act of choosing. Can you use it to replace a conventional list of cards, sidebar or footer? The opening should promise what the user actually gets.
+
+Try one pass removing every surface around the work, the repeated titles and the setup copy. Reintroduce only what makes the next action clearer or the experience more distinctive. Keep helpful labels and focus states. A visitor on a small screen deserves a composition of their own. Check what the first tap reveals.
+
 ## Tools for making the drawing
 
-Use your own code and licensed materials. These are optional.
+Use your own code and licensed materials. Pick what fits.
+
+    magpie direction --live --out drawing
+
+Open the sample sheet. Import `{stroke,hatch,follow}` from `./drawing/ink.js`. Draw in SVG or canvas. Stroke takes [x,y,pressure] points, hatch maps a field of lines and follow places repeated details by distance along a curve.
+
+    const d = stroke([[0,70,0],[80,10,1],[175,55,.5],[210,20,0]],{width:28,rough:.6,dry:.25})
+    const cut = hatch((u,v)=>[210*u,80*v+32*Math.sin(6*u),Math.sin(Math.PI*u)],{lines:18,width:2})
+    path.setAttribute('d',d)
+    ctx.fill(new Path2D(cut))
+
+Give your subject a clear silhouette first. Use these for forms, motion or details that belong to this subject. Cache paths while unchanged.
 
     magpie direction --type "Small Hours" --font face.woff2 --live --out art
 

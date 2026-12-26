@@ -45,6 +45,10 @@ function route(cmd,{args,flags:f}) {
     }
     return mode('points','at board')
   }
+  if(cmd==='direction'&&f.live&&!f.type&&!f.art&&!f.shape){
+    if(args.length||any('widths'))throw Error('Use --live alone for drawing tools or with --type and --font for lettering.')
+    return mode('ink','live out')
+  }
   if(cmd==='direction'&&f.live&&(!f.type||f.art||f.shape))throw Error('Use --live with --type and --font. Map the shape in your own code.')
   if(cmd==='direction'&&(f.svg||f.live)&&!f.art&&f.type){
     if(args.length||any('widths'))throw Error('Use lettering with a local font and without studies or --widths.')
@@ -105,6 +109,11 @@ export async function execute(name,ctx) {
   if(args.length&&!['direction','print','compose','proof','typeset','match','panel'].includes(cmd)) throw Error('Unexpected arguments. See magpie '+cmd+' --help.')
   const lib=await workspace(ctx.store)
   const connect=async()=>({browser:(await ctx.browser()).context.browser()})
+  if(cmd==='ink'){
+    const {ink}=await import('./ink.js')
+    const result=await ink(lib,f)
+    return print(result,result.summary)
+  }
   if(cmd==='lettering'){
     const {lettering}=await import('./lettering.js')
     const result=await lettering(lib,f,connect)

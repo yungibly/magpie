@@ -78,6 +78,22 @@ magpie review v-ABCDEF:2 --against v-ABCDEF:1 --fields board
 magpie review v-ABCDEF:2 --against TOUR --pair 1,4 --pair 2,5 --fields board
 ```
 
+## Draw with pressure
+
+Run `magpie direction --live --out drawing` for a sample sheet and a standalone module with three drawing functions. Use the same marks in a page and in a download. Everything runs locally without a font, browser session or additional library.
+
+```js
+import {stroke,hatch,follow} from './drawing/ink.js'
+
+const line = [[10,60,0],[80,30,1],[140,55,.6],[200,10,0]]
+const gesture = stroke(line,{width:24,rough:.7,dry:.4,seed:7})
+const cuts = hatch((u,v)=>[200*u,100*v+15*Math.sin(u*6),Math.sin(Math.PI*u)],
+  {lines:15,width:3})
+const positions = follow(line,9)
+```
+
+Fill the resulting paths with SVG or `ctx.fill(new Path2D(gesture))`. The third coordinate is pressure, defaulting to 1. You can pass a function of t from 0 to 1 in place of a list of points. `follow` returns evenly spaced positions with `x,y,p,angle,t` including the endpoints. Angles are radians. `dry` splits the nib into bristles. Start with smooth marks. For a detailed shape, calculate the paths once and reuse them. The generated file includes more examples.
+
 ## Draw the space for a title
 
 For a circus poster we wanted the word to hang from the silks in one scene and support an acrobat in another. Draw the upper and lower edges in SVG coordinates, separated by a slash. Supply your own licensed font.
