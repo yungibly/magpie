@@ -45,6 +45,13 @@ Open the sample sheet. Import `{stroke,hatch,follow}` from `./drawing/ink.js`. D
 
 Give your subject a clear silhouette first. Use these for forms, motion or details that belong to this subject. Cache paths while unchanged.
 
+The same folder includes `surface.js`. Use it when the spatial form of the subject matters. Import `{surface}` and put your artwork onto a lit mesh. Give it a dedicated canvas, your source image or drawing, and a function that sets the real shape. Coordinates are canvas pixels with z towards you.
+
+    const model = surface(canvas, artwork)
+    model.draw((u,v)=>[u*canvas.width, v*canvas.height, heightAt(u,v)])
+
+Write your own heightAt, or change all three coordinates. Call `model.paint(artwork)` when the drawing changes and draw again. Keep a flat master for export. Redraw only when needed. Inspect small type and the flat fallback. Respect reduced motion.
+
     magpie direction --type "Small Hours" --font face.woff2 --live --out art
 
 Import `{lettering,aspect}` from `./art/lettering.js` in a module. This is your lettering in points. Map each point from the unit square into your artwork. Make the shape respond to the subject, pose or choice.

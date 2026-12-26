@@ -39,7 +39,10 @@ Use pressure points [x,y,pressure] or a function to draw a line. Fill the return
 stroke([[0,50,0],[50,20,1],[100,60,0]],{width:25,rough:.6,dry:.3})
 hatch((u,v)=>[200*u,100*v+20*Math.sin(5*u)],{lines:20,width:2})
 follow(points,7) places seven marks at equal intervals. Read x,y and angle in radians.
-Use --fields module to skip the sample sheet.
+Use surface.js to light an image or canvas on a 3D mesh. Import {surface} from surface.js.
+const view=surface(canvas,image) then view.draw((u,v)=>[x,y,z]) in canvas pixels, z towards you.
+Use view.paint(image) when the texture changes. Draw again. Flat fallback without WebGL 2.
+Use --fields module or --fields surface for just one file without the sample sheet.
 
 magpie direction --type "Small Hours" --font face.woff2 --live --out art
 Draw with type in your own SVG or canvas. Import {lettering,aspect} from './art/lettering.js'.
