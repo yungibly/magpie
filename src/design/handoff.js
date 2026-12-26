@@ -93,6 +93,7 @@ async function comparePreview(tile,view,t,maxCell){
   const file=view.download
   const skip=skipped=>{file.preview={skipped}}
   if(t.total!==1||!t.firstFull)return skip('Choose one fully visible preview.')
+  if(t.paintUncertain)return skip('Other layers may cover the preview.')
   // The tracker rounds position and extent independently. A fully visible
   // element at the bottom edge can add up to one pixel past the viewport.
   const [left,top,wantedW,wantedH]=t.firstFull

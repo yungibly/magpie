@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {join,dirname} from 'node:path'
-import {readFile,writeFile,readdir} from 'node:fs/promises'
+import {readFile,writeFile,readdir,mkdir} from 'node:fs/promises'
 import {createServer} from 'node:http'
-import {once} from 'node:events'
+import {EventEmitter,once} from 'node:events'
 import sharp from 'sharp'
 import {invoke} from '../src/commands/batch.js'
 import {workbench} from './fixtures/explore/workbench.js'
@@ -602,4 +602,26 @@ test('a fully visible preview tolerates separate position and height rounding at
   await outputs([[{tile,view}]],store.home)
   assert.equal(view.download.preview.width,356)
   assert.equal(view.download.preview.height,348)
+  const dest=join(store.home,'covered')
+  await mkdir(dest)
+  view.tracks.preview.paintUncertain=1
+  view.warnings=[]
+  await outputs([[{tile,view}]],dest)
+  assert.match(view.download.preview.skipped,/cover/)
+})
+
+test('a late gesture keeps recent compositor frames and bounds the rolling window',async()=>{
+  const {watch}=await import('../src/design/gesture.js')
+  const cdp=new EventEmitter()
+  const send=i=>cdp.emit('Page.screencastFrame',{metadata:{timestamp:Date.now()/1000+i/10},
+    sessionId:i,data:Buffer.from([i]).toString('base64')})
+  cdp.send=async method=>{if(method==='Page.startScreencast')send(0)}
+  cdp.detach=async()=>{}
+  const stop=await watch({context:()=>({newCDPSession:async()=>cdp})},600)
+  for(let i=1;i<=28;i++)send(i)
+  const {first,samples}=await stop()
+  assert.equal(cdp.listenerCount('Page.screencastFrame'),0)
+  assert.equal(first[0],0)
+  assert.equal(samples.length,14)
+  assert.equal(samples.at(-1).buf[0],28)
 })

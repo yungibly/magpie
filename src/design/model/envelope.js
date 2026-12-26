@@ -2,6 +2,7 @@
 // Pair points by distance along each edge so the strip can turn or taper.
 export function envelope(shapes){
   function edge(d){
+    d=d.replace(/[\r\n\t]+/g,' ')
     if(!d||d.length>768||!/^[Mm][0-9EeCcSsTtVvHhLlQqAa+.,\s-]+$/.test(d)||
       !CSS.supports('d','path("'+d+'")'))throw Error('Use a single open SVG path for each edge of --shape.')
     const p=document.createElementNS('http://www.w3.org/2000/svg','path')
