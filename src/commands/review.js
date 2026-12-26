@@ -13,6 +13,7 @@ magpie review :PORT --route / --route /catalog [--ref NAME] [--mobile] [--crops]
   [--flow path.json] [--track actions=.buy] [--live MS] [--css file.css] [--goal TASK]
 --full saves entire pages alongside the original viewports, including after actions.
 --crops shows source images beside their final appearance across routes and widths in art.
+--track groups first visible examples across steps in details. Large examples show their scale.
 --cut, --edit and --try test changes on the final captured state, without replaying the steps.
 Use --fields board,pages,edits.board for the three sheets with --full and an edit.
 Or use --flow instead of routes with a JSON file of steps, e.g.
