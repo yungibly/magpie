@@ -562,3 +562,44 @@ test('board-only journeys keep action order and write just the same sheet',async
   assert.deepEqual(await readFile(fast.board),await readFile(full.board))
   await assert.rejects(run('--route','https://example.org','--fields','board'),/local origin/)
 })
+
+test('an explicit scroll shows the answer without another selection or moving the pointer',async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const server=createServer((req,res)=>{
+    res.writeHead(200,{'content-type':'text/html'}).end(`<!doctype html>
+      <meta name="viewport" content="width=device-width">
+      <title>Ready</title>
+      <button onclick="document.title+='!'">Choose</button>
+      <div style="height:1400px"></div>
+      <article style="margin-left:80px;height:160px" onpointerenter="document.title='hovered'">Your picture</article>
+      <div style="height:900px"></div>`)
+  }).listen(0,'127.0.0.1')
+  t.after(()=>server.close())
+  await once(server,'listening')
+  const args=['review',':'+server.address().port,'--widths','390','--mobile','--track','answer=article']
+  const run=steps=>invoke([...args,'--flow',JSON.stringify(steps)],store)
+  await assert.rejects(run([{scroll:true}]),/action/)
+  await assert.rejects(run([{scroll:'article',click:'button'}]),/action/)
+  const {sources}=await run([{click:'button'},{scroll:'article'}])
+  const [a,b]=sources.map(s=>s.views[0])
+  assert.equal(a.offset,0)
+  assert.equal(a.tracks.answer.outside,1)
+  assert.equal(b.tracks.answer.full,1)
+  assert.ok(b.offset>600)
+  assert.equal(b.title,'Ready!')
+})
+
+test('a fully visible preview tolerates separate position and height rounding at the edge',async t=>{
+  const {outputs}=await import('../src/design/handoff.js')
+  const {store,close}=await workbench()
+  t.after(close)
+  const image=await sharp({create:{width:390,height:844,channels:3,background:'white'}}).png().toBuffer()
+  const path=join(store.home,'download.png')
+  await writeFile(path,image)
+  const tile={image,width:390,height:844,label:'2 / 390'}
+  const view={tracks:{preview:{total:1,firstFull:[17,496,356,349]}},download:{image:path,format:'png',width:390,height:844}}
+  await outputs([[{tile,view}]],store.home)
+  assert.equal(view.download.preview.width,356)
+  assert.equal(view.download.preview.height,348)
+})

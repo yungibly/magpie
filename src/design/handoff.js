@@ -93,8 +93,11 @@ async function comparePreview(tile,view,t,maxCell){
   const file=view.download
   const skip=skipped=>{file.preview={skipped}}
   if(t.total!==1||!t.firstFull)return skip('Choose one fully visible preview.')
-  const [left,top,width,height]=t.firstFull
-  if(view.mismatched||t.scale||left<0||top<0||width<1||height<1||left+width>tile.width||top+height>tile.height)
+  // The tracker rounds position and extent independently. A fully visible
+  // element at the bottom edge can add up to one pixel past the viewport.
+  const [left,top,wantedW,wantedH]=t.firstFull
+  const width=Math.min(wantedW,tile.width-left),height=Math.min(wantedH,tile.height-top)
+  if(view.mismatched||t.scale||left<0||top<0||width<1||height<1||width<wantedW-1||height<wantedH-1)
     return skip('Preview coordinates do not match the viewport.')
   const {width:w,height:h}=await sharp(file.image).metadata()
   const size=Math.floor(Math.min(636,width,maxCell*width/height,maxCell*w/h))
