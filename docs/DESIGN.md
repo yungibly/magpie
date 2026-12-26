@@ -106,6 +106,21 @@ For a virtual scene or nested scroll panel, use `--wheel` with `--scroll` to sen
 
 To aim inside a panel, try `magpie sequence :5173 --scroll 600 --wheel --selector .results`. The first match needs an exposed area inside the viewport. Without a scroll distance, the selector triggers a hover.
 
+## Work with your own photographs
+
+Try one or two images from the project. Put a treatment beside the original before building around it.
+
+```sh
+magpie direction --art photos/dancer.jpg photos/stage.png --ink '#ea3016' --fields board
+magpie direction --art photos/dancer.jpg --ink '#ea3016' --out public/plates
+```
+
+Open the board. The first column shows the source. Next are a possible cut, continuous ink and a halftone. Try the ink on coloured paper, or layer the photograph through a headline. Keep the original if it has the better silhouette or expression.
+
+This runs offline. Use one to eight still JPEG, PNG or WebP images you have permission to use, up to 24 MiB and 36 megapixels each. The board alone skips file generation. A regular run saves WebP files in the review folder. With `--out`, assets go directly into a **new** directory under an existing parent. JSON gives the file paths and crop [left, top, width, height] after orientation and resizing to a maximum edge of 1800 pixels.
+
+A mostly uniform border suggests a colour to remove. Only matching pixels connected to the edge can be lifted. Existing transparency takes precedence. Use `--ground '#eee'` for a known background or `--ground keep` to keep the entire frame. Ink reverses on a dark removed ground. A cut is omitted if no ground or transparency was found, and solid ink needs no screen. Inspect hair, shadows and similarly coloured clothes at full size. The tool cannot tell a subject from a backdrop.
+
 ## Set your own type
 
 ```sh
@@ -119,6 +134,29 @@ Use your own licensed fonts. Open the specimen sheet. With a study, the first ro
 Read `--json` for breaks, fallback glyphs, ink bounds and the CSS for each fit. The browser tests real font metrics and checks the rendered lines for overhang. Automatic breaks use spaces. Use `\n` for a required break. Two widths with `--clamp` request one set of breaks across both. Use the emitted CSS inside an inline-size container. Verify the three intermediate samples and the final implementation. A conspicuous heading can be smaller than its largest possible fit.
 
 ## Compare sketches and test removals
+
+You can use a single HTML file while the composition is still open. Share the words, assets and styles that should stay fixed. Change where the idea comes from.
+
+```html
+<meta name="viewport" content="width=device-width">
+<style>
+  html[data-idea=print] img { width: 90vw }
+  html[data-idea=letters] h1 { font-size: 15vw }
+</style>
+<header>Night school</header>
+<main data-idea="print"><img src="etching.jpg" alt="An oak at dusk"></main>
+<main data-idea="letters"><h1>Make a mark</h1></main>
+<a href="/sessions">See workshops</a>
+```
+
+```sh
+magpie review rough.html --ideas --mobile --fields board
+magpie review rough.html --ideas --mobile --ref print --trace
+```
+
+Inside the body, mark elements with two to six short `data-idea` names. Several elements may belong to one idea. Keep groups separate without nesting. Each render sets the name on `html` and hides other groups. Use the same names in the same order at every width. A single visit per width keeps shared assets and state together. For independent scripts, use separate sketches. Up to eight rows including references and sixteen frames fit on one sheet.
+
+With `--ideas --fields board` alone, the quick pass skips DOM measurements and writes only the sheet. Omit `--fields` to keep individual images and reports. Ideas can have different controls without triggering warnings about a lost button between designs.
 
 To give a promising idea a fair test, try `magpie review first.html second.html --try repair.css --mobile --trace`. You get the two originals and a third row with the CSS applied to the **last** sketch. Repeat `--try` for independent treatments of that sketch. The comparison uses one tab per original per width. Each repair gets a contrast comparison with both the first draft and its own original. Keep `--edit` and `--cut` to one local target.
 

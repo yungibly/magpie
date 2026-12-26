@@ -12,6 +12,11 @@ Each --cut hides matching elements and lets the layout close up. Each --try appl
 Alternatives share a tab per width. Inspect what they cost. --png saves lossless frames.
 Use --scope to start at a section. Use --sheet with only saved references to work offline.
 
+magpie review rough.html --ideas [--mobile] [--ref NAME] [--trace]
+Mark each alternative in one sketch, e.g. <main data-idea="fold"> and <main data-idea="turn">.
+Use two to six short names. Unmarked content stays. Style shared elements with html[data-idea=fold].
+Compare whole compositions in a single visit per width. Use --fields board for a quick look.
+
 magpie review :PORT (--route / --route /catalog | --flow path.json) [--ref NAME] [--mobile]
   [--crops] [--full] [--trace] [--track actions=.buy] [--live MS] [--css file.css] [--goal TASK]
 --full saves entire pages alongside the original viewports, including after actions.
@@ -38,4 +43,4 @@ With a single source, read hierarchy, wrapping and spacing. Bind in intended rea
 --pair measures separation. --map shows contrast. --full checks below the fold.
 --stress accepts [{"name":"long","text":{"h1":"A longer title"}}]. --raw --json gives all findings.
 Use trusted local builds and styles. --wait allows up to 10000 ms to render.`,
-{multi:['ref','cut','try','route','track','bind','pair'],bool:['sheet','edit','trace','png','mobile','crops','map','full','raw']})
+{multi:['ref','cut','try','route','track','bind','pair'],bool:['ideas','sheet','edit','trace','png','mobile','crops','map','full','raw']})

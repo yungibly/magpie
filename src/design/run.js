@@ -44,12 +44,17 @@ function route(cmd,{args,flags:f}) {
     }
     return mode('points','at board')
   }
+  if(cmd==='direction'&&any('art ink ground out')){
+    if(!f.art||f.widths!==undefined)throw Error('Use --art with local files and no --widths.')
+    return mode('print','art ink ground out')
+  }
   if(cmd==='direction'&&any('type font tracks weights lines heights max clamp theme')){
     if(args.length>1)throw Error('Use one study with --type.')
     return mode('typeset','type font tracks weights lines heights max clamp theme')
   }
   if(cmd==='review') {
     const shared='theme wait ref '
+    if(f.ideas)return mode('proof',shared+'ideas sheet trace png mobile')
     if(f.panel!==undefined)return mode('panel',shared+'panel goal route flow mobile full')
     // A single running app with --mobile is still a journey. Local files,
     // competing drafts and explicit sheets can request the same emulation.
@@ -74,9 +79,14 @@ export async function execute(name,ctx) {
     const guide=await readFile(new URL('../../skill/design.md',import.meta.url),'utf8')
     return print({guide},guide)
   }
-  if(args.length&&!['direction','proof','typeset','match','panel'].includes(cmd)) throw Error('Unexpected arguments. See magpie '+cmd+' --help.')
+  if(args.length&&!['direction','print','proof','typeset','match','panel'].includes(cmd)) throw Error('Unexpected arguments. See magpie '+cmd+' --help.')
   const lib=await workspace(ctx.store)
   const connect=async()=>({browser:(await ctx.browser()).context.browser()})
+  if(cmd==='print'){
+    const {printArt}=await import('./print.js')
+    const {report,summary}=await printArt(lib,ctx.args,f)
+    return print(report,summary)
+  }
   if(cmd==='points'){
     const {inspect,describePoints}=await import('./pick.js')
     const data=await inspect(lib,arg,f)

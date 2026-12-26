@@ -96,12 +96,20 @@ export function makeProof(extract, scope, keepPosition=false) {
     if(!changes.has(el)) changes.set(el,el.getAttribute('style'))
     el.style.setProperty(prop,value,'important')
   }
-  function prepare({kind,value}) {
+  function prepare({kind,value,label}) {
     for (const [el,attr] of changes) {
       if(attr===null) el.removeAttribute('style')
       else el.setAttribute('style',attr)
     }
     changes.clear()
+    if(kind==='draft'){
+      document.documentElement.dataset.idea=label
+      for(const el of document.body.querySelectorAll('[data-idea]'))
+        if(el.dataset.idea!==label)set(el,'display','none')
+      base=undefined
+      align()
+      return {}
+    }
     css.replaceSync(kind==='style'?value:'')
     if (kind==='style' && !css.cssRules.length) throw Error('No CSS rules in alternative.')
     let targets=[]

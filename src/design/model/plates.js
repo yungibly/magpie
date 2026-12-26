@@ -1,0 +1,130 @@
+// Pixel operations for photographic artwork. Coordinates refer to the
+// oriented, web-sized source. Never infer a person or object from the scene.
+const clamp=v=>Math.max(0,Math.min(1,v))
+export const light=([r,g,b])=>(54*r+183*g+19*b)/256
+
+function border(data,w,h,ground){
+  const edge=[]
+  for(let x=0;x<w;x++)edge.push(x,w*(h-1)+x)
+  for(let y=1;y<h-1;y++)edge.push(w*y,w*y+w-1)
+  const distance=(p,c)=>Math.max(Math.abs(data[4*p]-c[0]),Math.abs(data[4*p+1]-c[1]),Math.abs(data[4*p+2]-c[2]))
+  let color=ground
+  if(ground==='auto'){
+    const counts=new Map()
+    let max=0
+    for(const p of edge){
+      const i=4*p,key=(data[i]>>4)*256+(data[i+1]>>4)*16+(data[i+2]>>4)
+      const n=(counts.get(key)||0)+1
+      counts.set(key,n)
+      if(n>max){
+        max=n
+        color=[key>>8,(key>>4)&15,key&15].map(v=>16*v+8)
+      }
+    }
+    const same=edge.filter(p=>distance(p,color)<=25)
+    if(same.length<edge.length*.7)return null
+    color=[0,1,2].map(i=>Math.round(same.reduce((n,p)=>n+data[4*p+i],0)/same.length))
+  }
+  // A studio black can be a few levels away from black fabric. Let
+  // measured noise on the border set the width of the transition.
+  const noise=edge.map(p=>distance(p,color)).filter(v=>v<=26).sort((a,b)=>a-b)
+  const floor=Math.min(12,Math.max(2,noise[Math.floor(noise.length*.93)]??8))
+  return {edge,color,distance,floor,span:Math.min(36,12+2*floor)}
+}
+
+// Only remove colour connected to the outside, leaving enclosed highlights.
+// Keep a soft transition and subtract the backing colour in the fringe.
+export function lift(data,w,h,ground){
+  const n=w*h
+  if(ground==='keep')return null
+  let alpha=false
+  for(let i=3;i<data.length;i+=4)if(data[i]<255){alpha=true;break}
+  const match=alpha&&ground==='auto'?null:border(data,w,h,ground)
+  if(!match&&!alpha)return null
+  const pixels=Buffer.from(data)
+  if(match){
+    const {edge,color,floor,span}=match
+    const seen=new Uint8Array(n),queue=new Uint32Array(n),[red,green,blue]=color
+    let end=0
+    function admit(p){
+      if(seen[p])return
+      seen[p]=1
+      const k=p*4,d=Math.max(Math.abs(data[k]-red),Math.abs(data[k+1]-green),Math.abs(data[k+2]-blue))
+      if(d>=floor+span&&data[k+3]>0)return
+      queue[end++]=p
+      if(d<=floor){pixels[k+3]=0;return}
+      const a=clamp((d-floor)/span)
+      pixels[k+3]=Math.round(data[k+3]*a)
+      if(a>0&&a<1)for(let c=0;c<3;c++)
+        pixels[k+c]=Math.round(255*clamp((data[k+c]-(1-a)*color[c])/(255*a)))
+    }
+    for(const p of edge)admit(p)
+    for(let k=0;k<end;k++){
+      const p=queue[k]
+      if(p>=w)admit(p-w)
+      if(p<n-w)admit(p+w)
+      if(p%w)admit(p-1)
+      if(p%w!==w-1)admit(p+1)
+    }
+    if(end<n*.003&&!alpha)return null
+  }
+  let left=w,top=h,right=-1,bottom=-1
+  for(let p=0;p<n;p++)if(pixels[4*p+3]>8){
+    const x=p%w,y=(p/w)|0
+    if(x<left)left=x
+    if(x>right)right=x
+    if(y<top)top=y
+    bottom=y
+  }
+  if(right<left)return null
+  left=Math.max(0,left-1);top=Math.max(0,top-1)
+  const width=Math.min(w,right+2)-left,height=Math.min(h,bottom+2)-top
+  const crop=Buffer.allocUnsafe(width*height*4)
+  for(let y=0;y<height;y++){
+    const row=4*((top+y)*w+left)
+    pixels.copy(crop,4*y*width,row,row+width*4)
+  }
+  return {data:crop,width,height,left,top,ground:match?.color||null}
+}
+
+// Map a rotated dot screen to fractional ink coverage. The cumulative
+// histogram keeps midtones and shadows near the same value as the wash.
+const ranks=new Uint16Array(1024)
+const wave=Float64Array.from({length:4096},(_,i)=>255.75*Math.cos(Math.PI*i/2048))
+for(let i=0;i<128;i++)for(let j=0;j<128;j++)
+  ranks[Math.round(511.5+255.75*(Math.cos(Math.PI*i/64)+Math.cos(Math.PI*j/64)))]++
+for(let i=1;i<1024;i++)ranks[i]+=ranks[i-1]
+
+export function separate({data,width,height},ink,reverse){
+  const n=width*height,gray=new Uint8Array(n),hist=new Uint32Array(256)
+  let count=0
+  for(let p=0;p<n;p++){
+    const i=p*4
+    gray[p]=(54*data[i]+183*data[i+1]+19*data[i+2])>>8
+    if(data[i+3]>100){hist[gray[p]]++;count++}
+  }
+  let low=0,high=255,loss=0
+  while(low<255&&(loss+=hist[low])<count*.025)low++
+  loss=0
+  while(high>0&&(loss+=hist[high])<count*.025)high--
+  const solid=high-low<12
+  const step=Math.max(5,Math.max(width,height)/82)
+  const a=4096*Math.cos(Math.PI/8)/step,b=4096*Math.sin(Math.PI/8)/step
+  const wash=Buffer.allocUnsafe(n*4),screen=Buffer.allocUnsafe(n*4)
+  const soft=Math.min(4,step/6)
+  const ramp=Float64Array.from({length:256},(_,v)=>{
+    if(solid)return 1
+    const tone=clamp((v-low)/(high-low))
+    return reverse?Math.sqrt(tone):1-tone
+  })
+  for(let y=0,p=0;y<height;y++)for(let x=0;x<width;x++,p++){
+    const i=p*4,amount=ramp[gray[p]]
+    const t=ranks[Math.round(511.5+wave[Math.round(x*a+y*b)&4095]+wave[Math.round(y*a-x*b)&4095])]/16384
+    const alpha=data[i+3]
+    for(let c=0;c<3;c++)wash[i+c]=screen[i+c]=ink[c]
+    wash[i+3]=Math.round(amount*alpha)
+    screen[i+3]=Math.round(alpha*(amount===0||amount===1?amount:clamp(.5+(amount-t)*soft)))
+  }
+  return {wash,screen,solid}
+}
+
