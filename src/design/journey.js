@@ -464,7 +464,7 @@ export async function journey(lib,options,{browser}) {
   if(quick)return pictures
   const sources=rows[0].map(({label},i)=>({id:label,views:rows.map(row=>row[i].view)}))
   if(steps.some(s=>s.action==='download'))
-    pictures.downloads=await (await import('./handoff.js')).outputs(rows,dir)
+    Object.assign(pictures,await (await import('./handoff.js')).outputs(rows,dir))
   if(options.live)pictures.film=await (await import('./gesture.js')).film(rows,dir)
   if(options.editPlan){
     const {finishProof}=await import('./proof.js')

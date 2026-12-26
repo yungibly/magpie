@@ -67,7 +67,7 @@ export const fit=(png,width,height)=>sharp(png).resize(width,height,{fit:'contai
 
 // Compare the normalized previews. SVG, EXIF and very large bitmaps can
 // have different source dimensions. Never stretch one proof to fit another.
-export async function changes(a,b){
+export async function changes(a,b,onChange){
   const size=png=>[png.readUInt32BE(16),png.readUInt32BE(20)]
   const [w,h]=size(a),[width,height]=size(b)
   if(w!==width||h!==height)return {sizeChanged:true,from:[w,h],to:[width,height]}
@@ -84,7 +84,20 @@ export async function changes(a,b){
     if(top===h)top=y
     bottom=y
   }
-  return {width,height,changed,...(changed&&{bounds:[left,top,right-left+1,bottom-top+1]})}
+  if(!changed)return {width,height,changed}
+  const bounds=[left,top,right-left+1,bottom-top+1]
+  if(onChange)await onChange(first,last,{width,height,channels:4},bounds)
+  return {width,height,changed,bounds}
+}
+
+// When a whole print has to shrink to fit the sheet, a lost accent can
+// disappear. Read the same small region of both decoded images at 1:1.
+async function detail(first,last,raw,[x,y,w,h]){
+  if((raw.width<=642&&raw.height<=680)||w>520||h>144)return []
+  const width=Math.min(640,raw.width),height=Math.min(224,raw.height)
+  const start=(x,w,size,edge)=>Math.max(0,Math.min(edge-size,x-Math.floor((size-w)/2)))
+  const box={left:start(x,w,width,raw.width),top:start(y,h,height,raw.height),width,height}
+  return Promise.all([first,last].map(buf=>sharp(buf,{raw}).extract(box).png().toBuffer()))
 }
 
 // Compare the rendered element and the download at a common width.
@@ -113,7 +126,8 @@ async function comparePreview(tile,view,t,maxCell){
 }
 
 export async function outputs(rows,dir){
-  const items=[]
+  const items=[],comparisons=[]
+  let details=0
   const slots=rows.flat().reduce((n,{view:v})=>n+(v.download?(v.tracks?.preview?2:1):0),0)
   const maxCell=Math.min(680,Math.floor(14200/slots))
   for(const row of rows){
@@ -121,13 +135,28 @@ export async function outputs(rows,dir){
     let previous
     for(const {view,tile} of files){
       const file=view.download
+      let crops=[]
       if(files.length>1){
         const png=await readFile(file.image)
-        if(previous)file.pixels={fromStep:previous.step,...await changes(previous.png,png)}
+        if(previous){
+          const {step:fromStep}=previous
+          // Bound the total sheet height even on long journeys.
+          const zoom=slots<=14&&details<6?async(...args)=>{crops=await detail(...args)}:undefined
+          const diff=await changes(previous.png,png,zoom)
+          file.pixels={fromStep,...diff}
+          const {width,height,...result}=diff
+          comparisons.push({width:view.width,fromStep,step:file.step,...result})
+        }
         previous={step:file.step,png}
       }
+      const p=file.pixels
+      const note=p?' · '+(p.sizeChanged?'size changed':p.changed+' pixels changed'):''
       items.push({buf:tile.image,label:tile.label+'px · page'},
-        {buf:file.image,label:file.format+(file.format==='svg'?'':' · '+file.width+'×'+file.height)+' · export'})
+        {buf:file.image,label:file.format+(file.format==='svg'?'':' · '+file.width+'×'+file.height)+' · export'+note})
+      if(crops.length){
+        details++
+        items.push(...crops.map((buf,i)=>({buf,label:view.width+'px · step '+(i?file.step:p.fromStep)+' · print detail'})))
+      }
       if(view.tracks?.preview){
         const pair=await comparePreview(tile,view,view.tracks.preview,maxCell)
         if(pair)items.push(...pair)
@@ -137,5 +166,5 @@ export async function outputs(rows,dir){
   }
   const path=join(dir,'downloads.webp')
   await save(path,await sheet(items,{width:1320,maxCell,bg:'#eee',webp:{quality:94,effort:1}}))
-  return path
+  return {downloads:path,...(comparisons.length&&{changes:comparisons})}
 }
