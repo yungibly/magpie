@@ -221,3 +221,31 @@ test('blind sketch panels separate what to keep from what works today',async t=>
     assert.equal(split.results[2].develop.valid,false)
   }
 })
+
+test('one sketch can go straight to a blind panel without another visit or staging files',async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const file=join(store.home,'rough.html'),names=['inkstone','counterform','relief']
+  const source=names.map((n,i)=>'<main data-idea="'+n+'" style="background:rgb('+i*100+',40,50);height:80vh"></main>').join('')
+  await writeFile(file,'<!doctype html><meta name=viewport content="width=device-width">'+source)
+  const run=(...args)=>invoke(['review',file,'--ideas','--mobile','--panel','3',...args],store)
+  const opts=['--goal','Choose a print']
+  await assert.rejects(run(),/--goal/)
+  await assert.rejects(run(...opts,'--route','/'),/--route/)
+  const r=await run(...opts)
+  assert.equal(r.visits,2)
+  const record=JSON.parse(await readFile(join(r.packets[0],'../record.json')))
+  assert.deepEqual(record.inputs,names)
+  assert.equal(record.sketches,true)
+  for(const [i,path] of r.packets.entries()){
+    const task=await readFile(join(path,'task.txt'),'utf8')
+    assert.match(task,/"develop"/)
+    assert.doesNotMatch(task,/inkstone|counterform|relief|rough\.html/)
+    for(const [j,letter] of [...'ABC'].entries())for(const width of [1440,390]){
+      const pixels=await sharp(join(path,letter,width+'-1.png')).extract({left:40,top:40,width:1,height:1}).raw().toBuffer()
+      assert.equal(pixels[0],100*record.key[i].order[j])
+    }
+  }
+  await writeFile(file,source+'<main data-idea="fourth"></main>')
+  await assert.rejects(run(...opts),/2 to 3/)
+})

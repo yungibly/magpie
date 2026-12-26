@@ -24,16 +24,22 @@ const task = (goal,sketches)=>[
 const dimensions=sketches=>sketches?axes.with(2,'coherence of type, image and composition'):axes
 
 async function frames(dir) {
+  if(dir instanceof Map)return [...dir.keys()]
   if(!(await lstat(dir)).isDirectory())throw Error('Use a tour ID or a directory of PNG screenshots.')
   const files=(await readdir(dir)).filter(f=>parseName(f)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))
   if(!files.length||files.length>24)throw Error('Expected 1–24 WIDTH-STEP.png files per candidate.')
   return files
 }
 
-async function read(dir,file,columns,budget) {
+async function bytes(dir,file) {
+  if(dir instanceof Map)return dir.get(file)
   const path=join(dir,file),info=await lstat(path)
   if(!info.isFile()||info.size>32000000)throw Error('Use regular PNG files of at most 32 MB.')
-  const raw=sharp(await readFile(path),{limitInputPixels:16000000})
+  return readFile(path)
+}
+
+async function read(dir,file,columns,budget) {
+  const raw=sharp(await bytes(dir,file),{limitInputPixels:16000000})
   const {format,width,height}=await raw.metadata()
   if(format!=='png'||width!==Number(parseName(file)[1])||height>16384)throw Error('Invalid PNG dimensions for '+file+'.')
   // Strip metadata, normalize to sRGB and make the board tile from the
@@ -65,8 +71,10 @@ function shuffle(items){
 
 export async function match(lib,inputs,options,connect) {
   const {goal,panel=1,ref=[]}=options,count=inputs.length
-  if(![2,3].includes(count)||inputs.some(s=>!s)||!goal?.trim()||goal.length>4000||!/^[1-9]$/.test(panel))
-    throw Error(connect?'Choose two or three local builds, --goal and --panel 1–9.':
+  const ideas=connect&&options.ideas
+  if((ideas?count!==1:![2,3].includes(count))||inputs.some(s=>!s)||!goal?.trim()||goal.length>4000||!/^[1-9]$/.test(panel))
+    throw Error(ideas?'Choose one sketch with two or three ideas, --goal and --panel 1–9.':
+      connect?'Choose two or three local builds, --goal and --panel 1–9.':
       'Choose two or three tours or folders, --goal and optionally --panel 1–9.')
   if(ref.length>3)throw Error('Include at most three saved studies in the review.')
   const studies=[]
@@ -78,6 +86,18 @@ export async function match(lib,inputs,options,connect) {
     }
   }
   const sketches=!!connect&&options.flow===undefined&&!options.route
+  if(ideas){
+    if(!/^\d{1,5}$/.test(options.wait??'0'))throw Error('Use --wait with 0–10000 milliseconds.')
+    // Keep the key private. Pass the original PNGs directly to the same
+    // normalization and hashing path as separate files, without a staging copy.
+    const {collectProof}=await import('./proof.js')
+    const {rows,visits}=await collectProof(lib,inputs,{...options,waitMs:Number(options.wait||0),ref:[],png:true},connect)
+    const dirs=rows.map(row=>new Map(row.map(v=>[v.width+'-1.png',v.image])))
+    const names=rows.map(row=>row[0].label)
+    const result=await packetSet(lib,names,dirs,{goal,panel,studies,sketches})
+    const warnings=[...new Set(rows.flatMap(row=>row.flatMap(v=>v.warnings.map(w=>v.width+'px · '+w))))]
+    return {...result,visits,...(warnings.length&&{warnings})}
+  }
   const assemble=dirs=>packetSet(lib,inputs,dirs,{goal,panel,studies,sketches})
   if(connect){
     const {reviewPanel}=await import('./journey.js')

@@ -158,6 +158,14 @@ Inside the body, mark elements with two to six short `data-idea` names. Several 
 
 With `--ideas --fields board` alone, the quick pass skips DOM measurements and writes only the sheet. Omit `--fields` to keep individual images and reports. Ideas can have different controls without triggering warnings about a lost button between designs.
 
+For two or three ideas, you can go straight to an independent review. This loads the sketch once per width. It sends the rendered PNGs to the same blind review as separate files without writing an intermediate copy.
+
+```sh
+magpie review rough.html --ideas --mobile --panel 3 --goal "Choose a workshop"
+```
+
+Give each reviewer only their folder. Keep design names out of the visible sketch and goal. After they write their ballots, `magpie decide RUN` reveals the idea names and distinguishes what to develop from what works now.
+
 To give a promising idea a fair test, try `magpie review first.html second.html --try repair.css --mobile --trace`. You get the two originals and a third row with the CSS applied to the **last** sketch. Repeat `--try` for independent treatments of that sketch. The comparison uses one tab per original per width. Each repair gets a contrast comparison with both the first draft and its own original. Keep `--edit` and `--cut` to one local target.
 
 Use `--mobile` for the same phone scaling and touch emulation as a blind panel below 768 px. For a single running app, request `--sheet --mobile` to stay in the sketch view. A single app with `--mobile` alone starts a journey. Check the pictures if the visible width differs from the device width. Even transparent corners on a rotated image can make Chromium shrink the whole layout. In scaled views the trace keeps the picture and omits measurements that would put type and images in the wrong place.
