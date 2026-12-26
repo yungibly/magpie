@@ -57,3 +57,48 @@ In 16 alternating pairs against the earlier screenshot path at `34c5833` we saw 
 These were paired calls as above, with 1440 and 390 px for Hoist and Veld. Decoded RGB matched in 74 of 80 viewport pairs. Four Hoist pairs differed on six pixels of a rounded button, by at most four levels. Two Veld pairs differed on 19 pixels along a small image edge, by at most 14 levels. A CSS experiment still replays its baseline to check for drift.
 
 For `peel` we replayed the exact same 1440 × 900 input PNGs from [Stripe](https://stripe.com), [Casa Momo](https://www.casamomo.at/) and [Aardvark](https://aardvarkbookclub.com). Each site contributed one layer removal and one text ink removal, including restored baselines. All 24 paired runs agreed on every report value and every mask byte. After one warm-up per input, 18 alternating pairs had median times of 1,006 ms in a disposable tab and 147 ms in Node with Sharp. Median paired time fell 86.4%. WebP change maps grew 2.7% in the median pair. This times only analysis and map encoding, excluding loading the site and taking screenshots. Stripe warned of moving content even though the tested layers replayed cleanly.
+
+## End-to-end comparison with the starting CLI
+
+For the local comparison, the starting point was `1c5c037` and the measured build was `0805d58`. These were alternating warm batch calls against the same local inputs. Both versions ran with the same browser, server, store, dimensions and motion settings. Four pairs per case covered 24 comparisons. All 24 completed faster. The median within-pair change was **34.8% less wall time, 35.0% less estimated CPU time and 0.5% more output**. This measures these local review and tour tasks. It excludes public capture, agent reasoning, design time and first browser startup.
+
+| Case | Median before, ms | Median after, ms | Paired time saved | Paired CPU saved |
+| --- | ---: | ---: | ---: | ---: |
+| Hoist, three routes | 7,362 | 4,798 | 38.2% | 36.0% |
+| Veld, three routes | 4,958 | 3,355 | 32.3% | 29.8% |
+| Common Kiln, three routes | 4,793 | 3,595 | 24.7% | 29.7% |
+| Text fixture, five steps | 3,861 | 2,999 | 23.8% | 21.2% |
+| Rule of Three, home review | 4,436 | 2,636 | 41.5% | 37.0% |
+| Common Kiln, home review | 3,570 | 1,529 | 56.6% | 54.1% |
+
+The three new sites used 1440 and 390 px. The text fixture and Rule of Three used 1360 and 390 px. The estimated CPU includes Node, the server and the browser process tree. Out of 128 pairs of PNGs, 72 were byte-identical and 124 had the same RGB pixels. Three pairs differed at a rounded button on Hoist and one at the edge of an image on Veld. Each difference affected at most 19 pixels. Later work on mobile tap highlights, tracked details and live panels is outside this measurement.
+
+## Installed package
+
+We installed both local npm tarballs in clean folders with the same versions of Playwright and Sharp. From `1c5c037` to `a237b3a`, the archive went from 720,459 to 768,496 bytes. The installation grew from 26,068 to 26,228 KiB, excluding browser binaries. Runtime dependencies stayed the same. The archive includes the README, so later documentation edits can change its size.
+
+For each operation we alternated fresh CLI processes against the same Aardvark Book Club and Noho captures. Each version had a separate private store. After one warm-up per operation, the revised CLI was faster in 25 of 27 comparisons. Timings were especially sensitive to concurrent rendering on this machine. Use the within-pair changes when comparing versions.
+
+| Warm operation | Pairs | Median paired time saved | Stdout before → after, bytes |
+| --- | ---: | ---: | ---: |
+| Default help | 7 | 84.3% | 2,736 → 491 |
+| Two-study direction with board | 6 | 74.7% | 22,284 → 7,857 |
+| Saved reference with board | 4 | 47.8% | 28,985 → 10,395 |
+| Saved review | 5 | 48.4% | 3,271 → 2,001 |
+| Saved review with map | 5 | 40.4% | 3,905 → 2,524 |
+
+Default help now covers three workflows and points to the full index. JSON can change with file paths and analysis fields. For the shortest response pass the fields actually needed, for example `--fields board`. A cache hit may avoid composing a new board entirely.
+
+## Preparing independent reviews
+
+We compared two ways to prepare a three-person panel at `c72e4c7`. In one, run three full journeys and pass their full-page folders to `match`. In the other, run `review --panel 3` on the three builds with the same steps. Each build still executes every step at 1440 px and again with touch at 390 px. The live panel omits the extra reports, intermediate boards and permanent originals. Choose separate reviews if you need those.
+
+We ran both orders on Veld, Common Kiln and First Set. The panel needed one batch request instead of four. It won all six time comparisons, with median paired savings of 16.4% elapsed time and 32.4% retained bytes. We counted each inode once in the run directories. All 156 full-page PNGs matched after normalization. An earlier test had caught a transient mobile tap highlight. The measurements here include the fix.
+
+## Building the blind folders from saved screenshots
+
+A separate experiment started from `1ad2be3`. We used Veld, Common Kiln and Nib. Each provided three local builds, four states and two widths. We timed the preparation of three independent reviewer folders in one Node process. Each pair used the same source images. We alternated order and included all four pairs per client. Random board rotations and the sample for the identity check can differ.
+
+Keeping up to 32 MiB of thumbnails as raw pixels saved 8.2% median elapsed time in a preliminary nine pairs, winning five. The selected implementation also changed the WebP encoder settings on the boards. It won 12 of 12 pairs with median savings of **34.9% elapsed and 29.3% process CPU**. The median paired directory size grew 0.7% including directories. These results describe the measured encoder and tile changes in isolation. Do not add them to the live panel figures.
+
+Each pair had identical normalized full-page PNG hashes, 288 comparisons. The overview boards use lossy WebP. To check the change, we took the first rotation with the first input on the left in each first-round run, at both widths. We reconstructed the uncompressed board for that layout and decoded both encodings. In all 12 comparisons the new encoding reduced mean absolute error. The median fell from 1.36 to 1.29 RGB levels out of 255. The sample check is lossless.

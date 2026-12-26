@@ -30,7 +30,7 @@ async function frames(dir) {
   return files
 }
 
-async function read(dir,file,columns) {
+async function read(dir,file,columns,budget) {
   const path=join(dir,file),info=await lstat(path)
   if(!info.isFile()||info.size>32000000)throw Error('Use regular PNG files of at most 32 MB.')
   const raw=sharp(await readFile(path),{limitInputPixels:16000000})
@@ -40,10 +40,17 @@ async function read(dir,file,columns) {
   // same decode. Re-encoding protects the blind packet from source tags.
   const {data:pixels,info:raster}=await raw.toColourspace('srgb').raw().toBuffer({resolveWithObject:true})
   const image=()=>sharp(pixels,{raw:{width,height,channels:raster.channels}})
+  const w=Math.min(width,columns===2?740:516),h=Math.min(height,width<=500?844:900)
+  const tile=image().extract({left:0,top:0,width,height:h}).resize({width:w})
+  // Never enlarge. Charge the full crop height before the asynchronous
+  // resize, so all concurrent decodes share one upper bound for raw tiles.
+  const bound=w*h*raster.channels
+  if(bound<=budget.left) {
+    budget.left-=bound
+    tile.raw()
+  } else tile.png({compressionLevel:2})
   const [data,{data:buf,info:thumb}]=await Promise.all([
-    image().png({compressionLevel:2}).toBuffer(),
-    image().extract({left:0,top:0,width,height:Math.min(height,width<=500?844:900)})
-      .resize({width:columns===2?740:516,withoutEnlargement:true}).png().toBuffer({resolveWithObject:true})
+    image().png({compressionLevel:2}).toBuffer(),tile.toBuffer({resolveWithObject:true})
   ])
   return {data,thumb:{buf,thumb},hash:digest(data)}
 }
@@ -86,7 +93,7 @@ async function packetSet(lib,inputs,dirs,{goal,panel,studies,sketches}) {
     if(files.join()!==(await frames(other)).join())throw Error('All sites need matching width and step numbers.')
   const {dir,id}=await newRun(lib,'m')
   const filesByWidth=new Map(),hashes={},cache=new Map()
-  const key=[],packets=[]
+  const key=[],packets=[],budget={left:32*1024*1024}
   const order=shuffle(inputs.map((_,i)=>i))
   const orders=shuffle(Array.from({length:Number(panel)},(_,i)=>i%count))
   for(const [i,shift] of orders.entries()) {
@@ -101,7 +108,7 @@ async function packetSet(lib,inputs,dirs,{goal,panel,studies,sketches}) {
     const width=Number(parseName(file)[1])
     if(!filesByWidth.has(width))filesByWidth.set(width,[])
     filesByWidth.get(width).push(file)
-    const pair=await Promise.all(dirs.map(d=>read(d,file,count)))
+    const pair=await Promise.all(dirs.map(d=>read(d,file,count,budget)))
     hashes[file]=pair.map(f=>f.hash)
     cache.set(file,pair.map(f=>f.thumb))
     await Promise.all(packets.flatMap((blind,i)=>key[i].order.map((side,pos)=>
@@ -119,12 +126,12 @@ async function packetSet(lib,inputs,dirs,{goal,panel,studies,sketches}) {
       if(!memo.has(width)){
         const tiles=names.flatMap(file=>order.map((side,k)=>({...cache.get(file)[side],label:letters[k]+'   '+parseName(file)[2]})))
         const maxCell=Math.min(950,Math.floor(16000/names.length)-40)
-        memo.set(width,await sheet(tiles,{cols:count,width:Math.min(width,ranked?516:740)*count+12*(count+1),maxCell,bg:'#777',webp:{quality:91}}))
+        memo.set(width,await sheet(tiles,{cols:count,width:Math.min(width,ranked?516:740)*count+12*(count+1),maxCell,bg:'#777',webp:{quality:93,effort:1}}))
       }
       await write(width+'.webp',memo.get(width))
     }
     const sample=cache.get(files[randomInt(files.length)])[randomInt(count)]
-    const check=await sheet([sample,sample],{width:1152,bg:'#777',webp:{lossless:true}})
+    const check=await sheet([sample,sample],{width:1152,bg:'#777',webp:{lossless:true,effort:1}})
     await write('check.webp',check)
     for(const [index,data] of studies.entries())await write('reference-'+(index+1)+'.png',data)
     await write('task.txt',(ranked?rankTask:task)(goal,sketches)+'\nSave your answer as ballot.json in this folder.'+

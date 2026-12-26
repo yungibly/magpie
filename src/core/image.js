@@ -31,19 +31,25 @@ export async function sheet(items, { cols = 2, gap = 12, width = MAX, bg = '#d4d
   cols = Math.min(cols, items.length)
   const cw = Math.floor((width - gap * (cols + 1)) / cols), cells = []
   for (const it of items) {
-    // The blind review pipeline already made PNG thumbnails at cell size.
-    // Only resize again when an especially tall sheet needs smaller cells.
+    // Blind review boards can share the decoded tile across all rotations.
+    const raw = it.thumb?.format === 'raw'
+      ? { width: it.thumb.width, height: it.thumb.height, channels: it.thumb.channels }
+      : undefined
     if (it.thumb?.width <= cw && it.thumb?.height <= maxCell) {
-      cells.push({ b: it.buf, label: it.label, width: it.thumb.width, height: it.thumb.height })
+      cells.push({ b: it.buf, raw, label: it.label, width: it.thumb.width, height: it.thumb.height })
     } else {
-      const { data, info } = await sharp(it.buf).resize({ width: cw, height: maxCell, fit: 'inside', withoutEnlargement: true }).png().toBuffer({ resolveWithObject: true })
+      const { data, info } = await sharp(it.buf, raw && { raw }).resize({ width: cw, height: maxCell, fit: 'inside', withoutEnlargement: true }).png().toBuffer({ resolveWithObject: true })
       cells.push({ b: data, label: it.label, width: info.width, height: info.height })
     }
   }
   const comp = []; let y = gap
   for (let i = 0; i < cells.length; i += cols) {
     const row = cells.slice(i, i + cols), lh = row.some(c => c.label) ? 26 : 0
-    row.forEach((c, k) => { const x = gap + k * (cw + gap); if (c.label) comp.push({ input: labelSvg(c.label, cw), left: x, top: y }); comp.push({ input: c.b, left: x, top: y + lh }) })
+    row.forEach((c, k) => {
+      const x = gap + k * (cw + gap)
+      if (c.label) comp.push({ input: labelSvg(c.label, cw), left: x, top: y })
+      comp.push({ input: c.b, raw: c.raw, left: x, top: y + lh })
+    })
     y += lh + Math.max(...row.map(c => c.height)) + gap
   }
   const image = sharp({ create: { width, height: y, channels: 3, background: bg } }).composite(comp)

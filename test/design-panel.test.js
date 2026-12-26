@@ -6,6 +6,21 @@ import sharp from 'sharp'
 import {invoke} from '../src/commands/batch.js'
 import {workbench} from './fixtures/explore/workbench.js'
 import {workspace} from '../src/design/library.js'
+import {sheet} from '../src/core/image.js'
+
+test('decoded review tiles match encoded ones on the board, including alpha and tall cells',async()=>{
+  const tile=sharp({create:{width:160,height:218,channels:4,background:'#ff482281'}})
+  const items=await Promise.all([tile.clone().raw(),tile.clone().png()].map(async img=>{
+    const {data:buf,info:thumb}=await img.toBuffer({resolveWithObject:true})
+    return {buf,thumb,label:'A'}
+  }))
+  for(const maxCell of [120,280]){
+    const render=item=>sheet([item,item],{width:380,maxCell})
+    const [a,b]=await Promise.all(items.map(render))
+    assert.ok(a.equals(b))
+    assert.ok(a.equals(await sheet(items,{width:380,maxCell})))
+  }
+})
 
 async function setup(t){
   const {store,close}=await workbench()
