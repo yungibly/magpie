@@ -191,6 +191,17 @@ magpie match TOUR_A TOUR_B --goal "Choose a print and revise its price" --panel 
 magpie decide MATCH --votes panel.json --json
 ```
 
+If the builds are running locally, prepare the same blind folders in one command.
+
+```sh
+magpie review :5173 :5174 :5175 --flow seats.json --mobile --full \
+  --goal "Choose a date and seats" --panel 3
+```
+
+Use two or three loopback URLs. Run only trusted steps on resettable test data. Each build executes the shared steps in a fresh context for each width. A form submission still reaches the application. `--route` can replace `--flow`. With neither, each build opens its own URL. Magpie reads the script once, checks every route against its origin and prepares any requested reference boards before starting. A later interaction failure stops the run. Earlier actions may already have completed.
+
+This path keeps only the anonymous packets and a private record. It skips per-site reports and extra sheets. With `--full` a page beyond the usual height or pixel limit stops the comparison. Omit `--full` for viewports. Check warnings before sharing the individual folders and run `magpie decide RUN` after the ballots arrive. The goal and rendered pages can still give away identities. Use neutral content. For different steps per build, collect independent journeys first.
+
 `match` also accepts two directories of matching `WIDTH-STEP.png` files. For example, `390-2.png` is step two at 390 pixels wide. Each reviewer gets a separate anonymous folder. A and B stay consistent across routes and widths for that person. Keep the key private. Collect the JSON objects in reviewer order as an array. `decide` verifies that the supplied review images and instructions have stayed intact, excludes failed identical-image checks and reports ties, costs and dissent. Check actual workflows separately. Neither command calls a model or makes a taste prediction.
 
 ### Compare three complete designs
@@ -208,7 +219,7 @@ For three inputs, each reviewer ranks craft, restraint and overall separately. G
 
 ## Keep the agent loop small
 
-`magpie help` shows the three starting commands. Use `magpie help all --json` for discovery or `magpie help direction --json` for one command. Inside `batch` use `["help","review"]`. `review --route` and `review --flow` use the same engine and saved run format as `tour`. Include `--ref print` to see the study above the stops. If the usual phone and desktop pair is unavailable, Magpie uses the widths shared by the studies. Add `--trace` for the composition sheet. Saved studies keep their stop numbers. Only an explicit `match --ref` includes reference boards in blind reviewer packets.
+`magpie help` shows the three starting commands. Use `magpie help all --json` for discovery or `magpie help direction --json` for one command. Inside `batch` use `["help","review"]`. `review --route` and `review --flow` use the same engine and saved run format as `tour`. Include `--ref print` to see the study above the stops. If the usual phone and desktop pair is unavailable, Magpie uses the widths shared by the studies. Add `--trace` for the composition sheet. Saved studies keep their stop numbers. Add `--ref` to `match` or `review --panel` only when the reviewers may see those private studies.
 
 ```sh
 magpie direction print studio --board --fields 'board,sources.*.views.*.type.px'

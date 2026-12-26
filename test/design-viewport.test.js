@@ -29,12 +29,15 @@ test('large media keep their exact pixels and text entry retains the caret-safe 
   const baseline=await rgb(await pw())
   const output=await rgb(await shoot(sample))
   assert.equal(baseline.equals(output),true)
+  assert.ok(baseline.equals(await rgb(await shoot(null,true))))
   assert.equal(regular,0)
   await shoot({...sample,boxes:[]})
   assert.equal(regular,1)
   await page.locator('input').fill('A')
   await shoot(sample)
   assert.equal(regular,2)
+  await shoot(null,true)
+  assert.equal(regular,3)
 })
 
 test('paint replay resolves near-noise per channel and keeps the true mask',async()=>{

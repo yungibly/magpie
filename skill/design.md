@@ -51,4 +51,8 @@ Open art if present. Each row starts with a decoded source followed by its appea
 
 Open the reduced view, every full route and the populated result. Name the weakest screen. Does the person still know what they chose? Can they compare alternatives, see the price and act without remembering a previous page? Check image details in --crops. Remove accidental repetitions, fix line endings and collisions, and carry the character of the best screen through the weakest. Test keyboard use, errors, intermediate widths, real touch and motion. Re-render after revisions.
 
-Use magpie help review for options and scripted steps. To judge revisions blind give each reviewer only their folder from magpie match TOUR_A TOUR_B --goal "Complete the order" --panel 3. Add a third tour for separate rankings of craft, restraint and overall quality. Have reviewers save ballot.json in their folders and run magpie decide RUN. Keep dissent and the cost of the change visible.
+## Judge the alternatives
+
+    magpie review :5173 :5174 --flow steps.json --mobile --full --goal "Complete the order" --panel 3
+
+Use trusted local test builds. Every build runs the steps once per width. If you already have captures, use magpie match TOUR_A TOUR_B with the same goal and panel size. A third build gives separate rankings for craft, restraint and overall quality. Give each reviewer only their own folder. Ask for ballot.json in each one and run magpie decide RUN. Keep dissent and the cost of the change visible.

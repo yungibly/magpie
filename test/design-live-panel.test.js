@@ -1,0 +1,92 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {join} from 'node:path'
+import {readFile,writeFile,readdir} from 'node:fs/promises'
+import {createServer} from 'node:http'
+import {once} from 'node:events'
+import sharp from 'sharp'
+import {invoke} from '../src/commands/batch.js'
+import {workbench} from './fixtures/explore/workbench.js'
+
+test('one flow across local builds produces independent, anonymous full-page packets',async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const run=(...args)=>invoke(args,store)
+  const file=join(store.home,'steps.json')
+  const urls=[],visits=[],clicks=[]
+  const builds=['print','drawing','poster']
+  for(const name of builds){
+    const server=createServer(async(req,res)=>{
+      if(req.url==='/bought')clicks.push(name)
+      if(req.url!=='/')return res.writeHead(204).end()
+      visits.push(name)
+      // Editing the on-disk recipe mid-run must not change another visit.
+      await writeFile(file,'[]')
+      res.writeHead(200,{'content-type':'text/html'})
+      res.end(`<!doctype html><meta name="viewport" content="width=device-width">
+        <style>body{margin:0;height:1270px}</style>
+        <button onclick="this.remove();document.body.style.background='pink';fetch('/bought')">${name}</button>`)
+    }).listen(0,'127.0.0.1')
+    t.after(()=>server.close())
+    await once(server,'listening')
+    urls.push(':'+server.address().port)
+  }
+  const opts=['--goal','Choose an illustration','--panel','3','--mobile','--widths','390','--full']
+  const request=(...args)=>run('review',...urls,...opts,...args)
+  await writeFile(file,JSON.stringify([{route:'/'},{click:'button'}]))
+  await assert.rejects(request('--ref','missing'),/missing|unknown|no study|not found|no such/i)
+  await assert.rejects(request('--route','/','--flow',file),/either/)
+  await assert.rejects(request('--cut','button'),/--cut/)
+  await assert.rejects(request('--route','http://127.0.0.1'+urls[0]+'/'),/origin/)
+  await assert.rejects(run('review',urls[0],'https://example.org',...opts),/loopback/)
+  await assert.rejects(run('review',urls[0],file,...opts),/running local/)
+  await assert.rejects(run('review',...urls,'--panel','3'),/goal/)
+  await assert.rejects(request('--wait','10001'),/--wait/)
+  await assert.rejects(request('--theme','blue'),/theme/)
+  assert.deepEqual(visits,[])
+  const r=await request('--flow',file)
+  assert.deepEqual(visits,builds)
+  assert.deepEqual(clicks,builds)
+  assert.equal(r.packets.length,3)
+  for(const url of urls)assert.ok(!JSON.stringify(r).includes(url))
+  for(const dir of r.packets){
+    const task=await readFile(join(dir,'task.txt'),'utf8')
+    assert.ok(!urls.some(k=>task.includes(k)))
+    for(const letter of 'ABC'){
+      const folder=join(dir,letter)
+      assert.deepEqual((await readdir(folder)).sort(),['390-1.png','390-2.png'])
+      const image=await readFile(join(folder,'390-2.png'))
+      assert.equal(image.readUInt32BE(16),390)
+      assert.equal(image.readUInt32BE(20),1270)
+    }
+  }
+  assert.deepEqual(JSON.parse(await readFile(join(r.packets[0],'../record.json'))).inputs,urls)
+  const pair=await run('review',...urls.slice(0,2),'--panel','1','--goal','Compare','--widths','390')
+  assert.equal((await readFile(join(pair.packets[0],'B/390-1.png'))).readUInt32BE(20),844)
+  assert.equal(visits.length,5)
+  assert.equal(clicks.length,3)
+})
+
+test('mobile panels wait for the browser tap tint without changing the control',async t=>{
+  const {store,close}=await workbench()
+  t.after(close)
+  const server=createServer((req,res)=>{
+    res.writeHead(200,{'content-type':'text/html'})
+    res.end(`<!doctype html><meta name="viewport" content="width=device-width">
+      <style>body{margin:0}button{width:210px;height:125px;cursor:pointer;background:white;
+      -webkit-tap-highlight-color:rgba(0,180,255,.8)}[aria-pressed=true]{background:#ff4c30}</style>
+      <button aria-pressed="false" onclick="this.ariaPressed='true'">Choose</button>`)
+  }).listen(0,'127.0.0.1')
+  t.after(()=>server.close())
+  await once(server,'listening')
+  const url=':'+server.address().port,file=join(store.home,'taps.json')
+  await writeFile(file,JSON.stringify([{click:'button'}]))
+  const steps=['--flow',file,'--widths','390','--mobile']
+  const r=await invoke(['review',url,url+'/alt','--goal','Choose','--panel','1',...steps],store)
+  const trip=await invoke(['review',url,...steps],store)
+  const files=['A','B'].map(letter=>join(r.packets[0],letter,'390-1.png'))
+  for(const file of [...files,trip.sources[0].views[0].image]){
+    const pixel=await sharp(file).extract({left:20,top:20,width:1,height:1}).removeAlpha().raw().toBuffer()
+    assert.equal(pixel.toString('hex'),'ff4c30')
+  }
+})
