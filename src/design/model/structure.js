@@ -1,5 +1,6 @@
 import {quietAreas} from './quiet.js'
 import {measurePaint} from './raster.js'
+import {groupOf} from './group.js'
 
 const round = x => Math.round(x*10)/10
 const pct = (n,total) => round(100*n/total)
@@ -55,7 +56,9 @@ function typeScale(boxes) {
   const sizes=words.filter(b=>b!==lead && b.style.size<=size*.8).map(b=>b.style.size).sort((a,b)=>a-b)
   const typical=sizes[Math.floor(sizes.length/2)]
   const heading=order.find(b=>b.role==='heading')
+  const block=groupOf(boxes,lead)
   return {id:lead.id,role:lead.role,px:size,rect:rect(lead),family,face,weight,tracking,leading,
+    ...(block!==lead&&{block:{id:block.id,role:block.role,rect:rect(block)}}),
     pieces:peers.length,typical,ratio:typical?round(size/typical):null,
     ...(heading && heading.style.size<size*.8 && {headingPx:heading.style.size})}
 }

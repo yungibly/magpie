@@ -57,6 +57,20 @@ Magpie considers up to six loaded `img` elements per viewport, ranked by interse
 
 A public study records only geometry for this check. A local sheet reuses decoded images without extra requests and skips previews the browser cannot read. The tour warns if the image geometry changed during the screenshot. With crop data on both sides, `direction --take media=studio@40 --against TOUR` also compares the share of the largest image retained.
 
+### Measure the relationship between two points
+
+Open an original image at native size. On the saved screenshot, choose a point inside the headline and one inside the first action.
+
+```sh
+magpie reference print:1440 --at 260,334 --at 254,540 --board
+magpie reference print@40:390 --at e12 --fields 'points.*.rect,points.*.type'
+magpie reference https://stripe.com/ --at 260,334 --effects layer,ink --wait 3600
+```
+
+The first two commands work offline. For two to eight points, `gaps` reports the horizontal and vertical space between successive visible rectangles, edges aligned within one CSS pixel and the first type size divided by the second. A zero gap includes overlapping projections. These measurements use box edges. For the distance between painted strokes see `peel --near`. Box IDs are specific to a saved frame. An exact ID selects that box. A coordinate prioritizes small text, media and controls and includes the enclosing heading, link or button where the saved hierarchy supports it. Check the numbered overlay and `alternatives`, especially for overlapping layers. Coordinates belong to the original, unscaled frame.
+
+The last command visits the explicit URL and runs the same experiment as `peel` on one point. On a Stripe visit, `h1` matched multiple elements. The visible heading contained inline fragments, including one that covered only its last three lines. Picking its second line identified a shared left edge with the action, a 40 px vertical gap and a 3× size ratio. The paint experiment on a fresh visit found the same 1018 × 221 px heading area. It also reported moving content. A new visit can change the layout. Check the original frame before trusting the result.
+
 For an element whose appearance is hard to account for, mute and restore layers around it. Or sample a scroll, hover or animation. Network and animation timing can vary between runs.
 
 ```sh

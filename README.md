@@ -11,6 +11,7 @@
 | Save a responsive study | `magpie reference https://example.org --as print --stops 40 --board` |
 | Try your own words in the measured space | `magpie direction print --type "Summer season" --font display.woff2` |
 | Put sketches beside the real page | `magpie review a.html b.html --ref print --trace` |
+| Measure the gap between two points in a saved frame | `magpie reference print:1440 --at 260,334 --at 254,540 --board` |
 | See what a cut costs | `magpie review :5173 --edit --cut .banner` |
 | Follow a complete local site | `magpie review :5173 --route / --route /work --ref print --mobile` |
 
