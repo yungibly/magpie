@@ -29,7 +29,7 @@ export function planProof(args,options,sizes) {
   }
   if (((edit||cut.length)&&args.length!==1) || (styles.length&&!args.length))
     throw Error('For cuts and automatic edits choose one local target. Use --try with at least one draft.')
-  const ideaLimit=options.ideas?Math.min(6,8-ref.length,Math.floor(16/sizes.length)-ref.length):0
+  const ideaLimit=options.ideas?Math.min(options.panel?3:6,8-ref.length,Math.floor(16/sizes.length)-ref.length):0
   if(options.ideas&&(args.length!==1||variants.length||scope||ideaLimit<2))
     throw Error('Use --ideas with one sketch and room for at least two ideas.')
   const rows=args.length+variants.length+ref.length
@@ -187,10 +187,9 @@ export async function traceSheet(rows,dir) {
   return {map,key,trace,...(shifts&&{shifts})}
 }
 
-export async function proof(lib,args,options,connect) {
+export async function collectProof(lib,args,options,connect) {
   const sizes=await commonWidths(lib,options)
   const plan=planProof(args,options,sizes), {ref,drafts}=plan
-  options={...options,quick:!!(options.ideas&&options.fields==='board'&&!options.trace)}
   const rows=[]
   for(const name of ref) rows.push(await across(sizes,w=>reference(lib,name,w)))
   if(drafts.length) {
@@ -207,7 +206,13 @@ export async function proof(lib,args,options,connect) {
       for(const j of batch[0].keys())rows.push(batch.map(a=>a[j]))
     }
   }
-  return finishProof(lib,rows,options,drafts.length*sizes.length)
+  return {rows,visits:drafts.length*sizes.length}
+}
+
+export async function proof(lib,args,options,connect) {
+  options={...options,quick:!!(options.ideas&&options.fields==='board'&&!options.trace)}
+  const {rows,visits}=await collectProof(lib,args,options,connect)
+  return finishProof(lib,rows,options,visits)
 }
 
 export async function finishProof(lib,rows,options,visits) {
