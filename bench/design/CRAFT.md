@@ -110,11 +110,21 @@ All three reviewers put the shorter-guide edit **first for craft, first overall 
 
 This is the most useful example of what to ask before changing a site. What does the visitor want to take away, and where can they see it? The editor changed how the gift was presented without redrawing the product or adding a tour of its features. The result supports trying the shorter guide. With only one editor per condition it cannot tell us how much of the difference came from the instructions.
 
+### Was the unanimous recommendation worth taking?
+
+The three reviewers had all suggested a paler area near the plate. We tried that advice before applying it. We also tried leaving the red alone and removing the stars. Only the preview background changed. The versions shared one opening and the exact same prints.
+
+Three fresh reviewers saw the opening, the empty press and two filled orders at both widths. They saw black, vermilion and cobalt on the three different illustrations. They knew the print files were identical. They saw neither the recommendation nor the names of the treatments. Each treatment appeared once in each position.
+
+**Every reviewer put the original first for craft and overall, the plain red first for restraint and the lighter treatment last on all three measures.** The original stars recalled the book in the opening. My attempt to make the centre paler created a glow around the print. The reviewers thought it weakened the paper edge. All three still had suggestions for the treatment of stars near that edge. We kept the original.
+
+This was a separate comparison of three backgrounds, with three more valid duplicate checks. It tells us about one implementation of the advice. A different version of the fade could have worked. A reviewer can point out a real cost and still propose a change that makes the design worse. Keep the original in the comparison.
+
 ## What the extra work cost
 
 A faster command can still invite more experiments. Across the four frozen clients, builders using the revised workflow left 32 review directories and 117.0 MB of review and analysis files. Those using earlier Magpie left 24 and 95.4 MB. The revised folders were smaller for Veld and Nib and larger for Common Kiln and First Set. These figures count retained files, including interrupted attempts, and exclude the two source studies, browser profile, project and the builders’ own screenshots. They measure neither total work nor reasoning tokens.
 
-We shortened the guide, removed the requirement to try a subtraction in the final fresh assignment and combined a journey, its full pages and CSS trials in one review. Ask for the files you will actually inspect. Use a blind panel when a decision warrants it. On the measured local tasks the new review and journey code used 35.8% less elapsed time and 35.5% less estimated CPU in the median pair. At the last timed revision the clean installation had grown by 176 KiB. See the [paired measurements](../../docs/PERF-ART.md) for the workloads, regressions and the earlier run.
+We shortened the guide, removed the requirement to try a subtraction in the final fresh assignment and combined a journey, its full pages and CSS trials in one review. Ask for the files you will actually inspect. Use a blind panel when a decision warrants it. Across 24 pairs of local review and journey calls, the median reductions were 35.8% in elapsed time and 35.5% in estimated CPU time. At the last timed revision the clean installation had grown by 176 KiB. See the [paired measurements](../../docs/PERF-ART.md) for the workloads, regressions and the earlier run.
 
 ## What a vote means
 
@@ -155,7 +165,7 @@ For sketch pairs each row records execution validity, the execution choice, idea
 
 The `mobile` rows record the sketch, viewport and differences from the blind reviewer PNGs. `pixels` counts RGB pixels with a difference and `max` is the largest channel difference. The initial sketch votes for Nib and Near Earth used touch emulation. The other four clients' opening packets for this replay were generated later for pixel comparison alone.
 
-The `prints` rankings have a validity flag and one set of three ranks in the same input order as the websites. Each `storage` row counts one builder's saved review and analysis files, with each hard-linked file counted once. Saved tours, comparisons, direction boards, ordinary reviews, sketch sheets and type proofs use keys `t`, `c`, `d`, `r`, `p` and `type` respectively.
+The `prints` rankings have a validity flag and one set of three ranks in the same input order as the websites. The `paper` entry uses the whole-site rank format with the original, paler and plain backgrounds in that order. Each `storage` row counts one builder's saved review and analysis files, with each hard-linked file counted once. Saved tours, comparisons, direction boards, ordinary reviews, sketch sheets and type proofs use keys `t`, `c`, `d`, `r`, `p` and `type` respectively.
 
 The same script recomputes [local review costs](craft-runs.jsonl), [installed CLI timings](craft-cli.jsonl), [live panels](craft-panel.jsonl), [thumbnail preparation](craft-tiles.jsonl), [board encoding fidelity](craft-boards.jsonl) and [terminal output](craft-text.jsonl). Timings use milliseconds. Sizes use bytes. See [performance notes](../../docs/PERF-ART.md) for versions, workloads, pixel checks and limitations.
 

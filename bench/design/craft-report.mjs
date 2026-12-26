@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 
 const text=file=>readFileSync(new URL(file,import.meta.url),'utf8').trim()
 const lines=file=>text(file).split('\n').map(line=>JSON.parse(line))
-const {conditions,ballot,qualified,cases,editions,ideas,mobile,prints,storage}=JSON.parse(text('craft.json'))
+const {conditions,ballot,qualified,cases,editions,ideas,mobile,prints,paper,storage}=JSON.parse(text('craft.json'))
 const selected=cases.filter(row=>qualified.includes(row.id))
 assert.equal(selected.length,4)
 const votes=cases=>cases.flatMap(c=>c.ranks.filter(([valid])=>valid))
@@ -36,6 +36,10 @@ if(editions)for(const pair of pairs){
   console.log('Nib',pair.map(i=>editions.conditions[i]),...ballot.slice(1).map((_,i)=>compare([editions],pair,i+1)))
 }
 if(prints)for(const pair of pairs)console.log('Prints',comparison(pair),compare([prints],pair,1))
+assert.equal(votes([paper]).length,3)
+for(const pair of pairs){
+  console.log('Endpaper',pair.map(i=>paper.conditions[i]),...ballot.slice(1).map((_,i)=>compare([paper],pair,i+1)))
+}
 const sites=cases.flatMap(c=>Object.values(c.sites))
 if(editions)sites.push(editions.sites.chosen,editions.sites.revived)
 console.log('Sites',sites.length,'first pass',sites.filter(s=>s.first).length,'final checks',sites.reduce((n,s)=>n+s.visits,0))
