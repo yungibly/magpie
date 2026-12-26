@@ -30,6 +30,7 @@ test('offline art compares a source with cut, continuous and screened versions',
   assert.deepEqual(item.ground,[255,255,255])
   assert.deepEqual(item.crop,[4,3,32,18])
   assert.deepEqual(await readdir(dirname(report.board)).then(f=>f.sort()),['art.json','proof.webp'])
+  assert.deepEqual(Object.keys(item.outputs),['cut','ink','screen'])
   const {cut,ink,screen}=item.outputs
   assert.equal(dirname(ink),out)
   assert.equal((await sharp(report.board).metadata()).width,1322)

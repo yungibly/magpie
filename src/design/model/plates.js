@@ -130,20 +130,26 @@ export function separate({data,width,height},ink,reverse){
   const solid=high-low<12
   const step=Math.max(5,Math.max(width,height)/82)
   const a=4096*Math.cos(Math.PI/8)/step,b=4096*Math.sin(Math.PI/8)/step
-  const wash=Buffer.allocUnsafe(n*4),screen=Buffer.allocUnsafe(n*4)
+  const colour=Buffer.from([...ink,0])
+  const wash=Buffer.allocUnsafe(n*4).fill(colour)
+  if(solid){
+    for(let i=3;i<wash.length;i+=4)wash[i]=data[i]
+    return {wash,screen:wash,solid}
+  }
+  const screen=Buffer.allocUnsafe(n*4).fill(colour)
   const soft=Math.min(4,step/6)
   const ramp=Float64Array.from({length:256},(_,v)=>{
-    if(solid)return 1
     const tone=clamp((v-low)/(high-low))
     return reverse?Math.sqrt(tone):1-tone
   })
   for(let y=0,p=0;y<height;y++)for(let x=0;x<width;x++,p++){
-    const i=p*4,amount=ramp[gray[p]]
+    const i=p*4+3,alpha=data[i],amount=ramp[gray[p]]
+    // No dot phase is needed on paper or under a solid layer of ink.
+    if(!alpha||amount===0)continue
+    if(amount===1){wash[i]=screen[i]=alpha;continue}
     const t=ranks[Math.round(511.5+wave[Math.round(x*a+y*b)&4095]+wave[Math.round(y*a-x*b)&4095])]/16384
-    const alpha=data[i+3]
-    for(let c=0;c<3;c++)wash[i+c]=screen[i+c]=ink[c]
-    wash[i+3]=Math.round(amount*alpha)
-    screen[i+3]=Math.round(alpha*(amount===0||amount===1?amount:clamp(.5+(amount-t)*soft)))
+    wash[i]=Math.round(amount*alpha)
+    screen[i]=Math.round(alpha*clamp(.5+(amount-t)*soft))
   }
   return {wash,screen,solid}
 }
