@@ -33,6 +33,14 @@ For 2–6 pictures, give one --type per picture in order to make the art itself 
 Try both the words and the pictures with a keyboard or touch. --out keeps editable HTML and assets.
 Use review rough.html --keep spread --mobile to develop a choice.
 
+magpie direction --live --out drawing
+Write ink.js for original SVG or canvas drawings. Import {stroke,hatch,follow} as an ES module.
+Use pressure points [x,y,pressure] or a function to draw a line. Fill the returned path data.
+stroke([[0,50,0],[50,20,1],[100,60,0]],{width:25,rough:.6,dry:.3})
+hatch((u,v)=>[200*u,100*v+20*Math.sin(5*u)],{lines:20,width:2})
+follow(points,7) places seven marks at equal intervals. Read x,y and angle in radians.
+Use --fields module to skip the sample sheet.
+
 magpie direction --type "Small Hours" --font face.woff2 --live --out art
 Draw with type in your own SVG or canvas. Import {lettering,aspect} from './art/lettering.js'.
 lettering((u,v)=>[u*800,v*140+50*Math.sin(u*6.28)]) returns SVG path data from normalized ink.
