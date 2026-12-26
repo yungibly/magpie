@@ -229,6 +229,9 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           }
           const before=scan?await page.evaluate(scan()):null
           const image=await viewport(!live&&action==='route'?sample:null)
+          // Full-page screenshots can briefly resize Chromium's compositor.
+          const shots=await stop?.()
+          stop=undefined
           // Do not rewind, navigate or repeat any input to see below the fold.
           // Keep the true viewport even when sticky elements move in a full shot.
           let documentImage
@@ -241,12 +244,10 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           if(framing)framing.changed=JSON.stringify(before.crops)!==
             JSON.stringify(framing.crops.map(({preview,...geometry})=>geometry))||
             JSON.stringify(before.art)!==JSON.stringify(framing.art.map(({preview,...geometry})=>geometry))
-          return {ready,motion,sample,findings,tracks,coverage,extra,image,copy,framing,documentImage}
+          return {ready,motion,sample,findings,tracks,coverage,extra,image,copy,framing,documentImage,shots}
         })
         if(!show)continue
-        const shots=await stop?.()
-        stop=undefined
-        const {ready,motion,sample,findings,tracks,coverage,extra,image,copy}=captured
+        const {ready,motion,sample,findings,tracks,coverage,extra,image,copy,shots}=captured
         const tile={width,height,image,label:(i+1)+' / '+width}
         if(quick){frames.push({tile});continue}
         const file=join(dir,width+'-'+(i+1)+'.png')

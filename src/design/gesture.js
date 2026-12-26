@@ -16,8 +16,10 @@ export async function watch(page,ms){
     const at=Math.round(metadata.timestamp*1000)
     if(!start){first=Buffer.from(data,'base64');ready();return}
     const time=at-start
-    if(time<=0||time>ms+300||samples.length>=14)return
+    if(time<=0)return
     if(samples.length&&time-samples.at(-1).time<Math.max(25,ms/14))return
+    // The target may become actionable well after observation starts.
+    if(samples.length===14)samples.shift()
     samples.push({time,buf:Buffer.from(data,'base64')})
   }
   async function stop(){

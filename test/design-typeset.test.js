@@ -274,7 +274,7 @@ test('one word follows the space between two drawn edges, in the coordinates of 
   t.after(close)
   const args=['direction','--font',file,'--type','Floating','--svg']
   const run=(...shapes)=>invoke([...args,...shapes.flatMap(d=>['--shape',d])],store)
-  const r=await run('M20 10h400 / M20 80h400','M20 40 Q220 -40 420 40 / M20 115 Q220 35 420 115')
+  const r=await run('M20 10\nh400 / M20\r\n80h400','M20 40 Q220 -40 420 40 / M20 115 Q220 35 420 115')
   assert.equal(r.outputs.length,2)
   const [a,b]=await Promise.all(r.outputs.map(f=>readFile(f,'utf8')))
   assert.match(a,/viewBox="19\.99 9\.99 400\.02 70\.02"/)
