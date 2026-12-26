@@ -34,7 +34,7 @@ export function planProof(args,options,sizes) {
   const drafts=args.map((a,i)=>({kind:'draft',target:localURL(a),label:args.length===1?'original':'draft '+(i+1)}))
   const names=[...drafts,...variants].map(v=>v.label)
   if(new Set(names).size!==names.length)throw Error('Use different names for alternatives.')
-  return {ref,variants,drafts,theme,waitMs,scope}
+  return {ref,variants,drafts,theme,waitMs,scope,mobile:options.mobile}
 }
 
 // Let new fonts, responsive images and lazy media settle after reflow. A
@@ -59,8 +59,9 @@ async function ready(page) {
 async function capture(browser,draft,width,plan,options) {
   const {target}=draft, {variants,theme,waitMs}=plan
   const height=width<=500?844:900
+  const phone=!!plan.mobile&&width<768
   const page=await browser.newPage({viewport:{width,height},colorScheme:theme,reducedMotion:'reduce',
-    deviceScaleFactor:1,serviceWorkers:'block',acceptDownloads:false})
+    isMobile:phone,hasTouch:phone,deviceScaleFactor:1,serviceWorkers:'block',acceptDownloads:false})
   try {
     const local=target.protocol==='file:', origin=local?fixtureOrigin:target.origin
     await prepareViewport(page)
@@ -107,13 +108,19 @@ export async function captureProof(page,width,plan,options,draft,errors,frozen) 
     }
     const settled=await ready(page)
     if (new URL(page.url()).origin!==origin) throw Error('The target left the local site.')
-    const {boxes,...view}=await probe.evaluate((p,b)=>p.read(b),first)
+    const {boxes,visibleWidth,...view}=await probe.evaluate((p,b)=>p.read(b),first)
     const reuse=first&&frozen
     const image=reuse?frozen.image:Buffer.from((await cdp.send('Page.captureScreenshot',options.png?
       {format:'png',optimizeForSpeed:true}:{format:'jpeg',quality:94,optimizeForSpeed:true})).data,'base64')
     const warnings=[...errors]
     if (!settled) warnings.push('Media or fonts still loading')
-    if (view.viewport!==width) warnings.push('Viewport width changed')
+    if (plan.mobile && width<768) {
+      view.phone=true
+      view.visibleWidth=visibleWidth
+    }
+    if (view.phone && visibleWidth!==width) {
+      warnings.push(visibleWidth+'px visible on a '+width+'px device. Check scaling and viewport metadata.')
+    } else if (view.viewport!==width) warnings.push('Viewport width changed')
     if (view.broken) warnings.push(view.broken+' unloaded images')
     if (view.limited) warnings.push('DOM sample truncated')
     if (view.overflow) warnings.push(view.overflow+'px overflow')
@@ -218,7 +225,7 @@ export function describe(r) {
   for(const row of r.rows) {
     lines.push(row.label)
     for(const v of row.views) {
-      const info=[v.width+'px',...(v.display?[v.display+'px display',v.chars+' chars',v.sizes+' sizes']:[]),v.rules+' borders/shadows']
+      const info=[v.width+'px'+(v.phone?' touch':''),...(v.display?[v.display+'px display',v.chars+' chars',v.sizes+' sizes']:[]),v.rules+' borders/shadows']
       if(v.controls!=null)info.push(v.controls+' controls')
       if(v.unchanged)info.push('unchanged')
       if(v.hidden)info.push('hide '+v.hidden+' ('+v.removed.join(', ')+')')

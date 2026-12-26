@@ -9,7 +9,7 @@ Decide what the visitor needs and what caught the client's eye. Give each refere
 
 1. Save a study with `magpie reference URL --as print --stops 40,80 --board`. Open the pictures. Check warnings for hidden, late or moving content. List existing studies with `magpie reference`.
 2. Put two ideas together with `magpie direction print studio@40 --board`. Try the client's actual copy with `magpie direction print --type "Autumn" --font display.woff2`.
-3. Compare real alternatives with `magpie review a.html b.html --ref print --trace`. Check the hardest populated state with `magpie review :5173 --flow steps.json --mobile --full --cut .intro`. Look at both sizes. Inspect what the edit costs before applying it.
+3. Compare real alternatives with `magpie review a.html b.html --ref print --mobile --trace`. Check the hardest populated state with `magpie review :5173 --flow steps.json --mobile --full --cut .intro`. Look at both sizes. Inspect what the edit costs before applying it.
 
 Run `magpie guide` for [the design process](design.md), `magpie help review` for syntax, or read [how to isolate an effect](inspect.md). Return small answers with `--fields board,path`. If needed use `node <repo>/bin/magpie.js`. Finish with `magpie close`.
 

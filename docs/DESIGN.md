@@ -112,7 +112,9 @@ Read `--json` for breaks, fallback glyphs, ink bounds and the CSS for each fit. 
 
 ## Compare sketches and test removals
 
-To give a promising idea a fair test, try `magpie review first.html second.html --try repair.css --trace`. You get the two originals and a third row with the CSS applied to the **last** sketch. Repeat `--try` for independent treatments of that sketch. The comparison uses one tab per original per width. Each repair gets a contrast comparison with both the first draft and its own original. Keep `--edit` and `--cut` to one local target.
+To give a promising idea a fair test, try `magpie review first.html second.html --try repair.css --mobile --trace`. You get the two originals and a third row with the CSS applied to the **last** sketch. Repeat `--try` for independent treatments of that sketch. The comparison uses one tab per original per width. Each repair gets a contrast comparison with both the first draft and its own original. Keep `--edit` and `--cut` to one local target.
+
+Use `--mobile` for the same phone scaling and touch emulation as a blind panel below 768 px. For a single running app, request `--sheet --mobile` to stay in the sketch view. A single app with `--mobile` alone starts a journey. Check the pictures if the visible width differs from the device width. Even transparent corners on a rotated image can make Chromium shrink the whole layout. In scaled views the trace keeps the picture and omits measurements that would put type and images in the wrong place.
 
 ```sh
 magpie review a.html b.html --ref print --ref studio@40 --trace
