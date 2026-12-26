@@ -28,6 +28,8 @@ Use --fields board,pages,edits.board for the three sheets with --full and an edi
 Or use --flow instead of routes with a JSON file of steps, e.g.
 [{"route":"/catalog"},{"click":".buy","capture":false},{"route":"/bag","label":"Full"}].
 Use route, click, hover, fill or select and a string "value" for fill and select.
+{"download":".print"} clicks and shows a local image download beside its page in downloads.
+Use still PNG, JPEG, WebP or self-contained SVG up to 12 MiB. A panel shows the export at this step.
 Add "expect":"/receipt" on a click to wait for a redirect. Only run trusted steps.
 
 magpie review :5173 :5174 [:5175] --panel 3 --goal "Choose a seat" [--flow path.json] [--mobile] [--full]

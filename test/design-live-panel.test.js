@@ -249,3 +249,40 @@ test('one sketch can go straight to a blind panel without another visit or stagi
   await writeFile(file,source+'<main data-idea="fourth"></main>')
   await assert.rejects(run(...opts),/2 to 3/)
 })
+
+test('a download action shows the rendered output and keeps its original name private',async t=>{
+  const {store,close}=await workbench()
+  const run=(...args)=>invoke(args,store)
+  const flow=join(store.home,'flow.json')
+  const art=fill=>'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="100%" height="100%" fill="'+fill+'"/></svg>'
+  const png=await sharp(Buffer.from(art('blue'))).png().toBuffer()
+  const server=createServer((req,res)=>{
+    const source=req.url==='/other'?art('green'):art('red')
+    res.writeHead(200,{'content-type':'text/html'}).end(`<!doctype html><meta name="viewport" content="width=device-width"><a id="pass" download="private-id.svg" href="data:image/svg+xml;base64,${Buffer.from(source).toString('base64')}">Print</a>
+      <a id="picture" download="private.png" href="data:image/png;base64,${png.toString('base64')}">Save a photo</a>
+      <a id="other" download="private.html" href="data:text/html,hello">Wrong format</a>`)
+  }).listen(0,'127.0.0.1')
+  t.after(async()=>{server.close();await close()})
+  await once(server,'listening')
+  const url='http://127.0.0.1:'+server.address().port
+  await writeFile(flow,JSON.stringify([{download:'#pass'},{download:'#picture'}]))
+  const args=['--flow',flow,'--widths','390','--mobile']
+  const r=await run('review',url,...args)
+  const pixel=file=>sharp(file).extract({left:100,top:50,width:1,height:1}).removeAlpha().raw().toBuffer()
+  const [a,b]=r.sources.map(s=>s.views[0].download)
+  assert.equal(a.format,'svg')
+  assert.equal(b.format,'png')
+  assert.deepEqual([a.width,a.height],[200,100])
+  assert.deepEqual([...await pixel(a.image)],[255,0,0])
+  assert.deepEqual([...await pixel(b.image)],[0,0,255])
+  assert.ok((await sharp(r.downloads).metadata()).height>400)
+  assert.doesNotMatch(JSON.stringify(r),/private-id|data:image/)
+  const panel=await run('review',url,url+'/other',...args,'--panel','1','--goal','Print')
+  const record=JSON.parse(await readFile(join(panel.packets[0],'../record.json')))
+  assert.notEqual(...record.hashes['390-1.png'])
+  assert.equal(...record.hashes['390-2.png'])
+  await writeFile(flow,JSON.stringify([{download:'#other'}]))
+  await assert.rejects(run('review',url,...args),/image|self-contained/)
+  await writeFile(flow,JSON.stringify([{download:'#pass',capture:false}]))
+  await assert.rejects(run('review',url,...args),/Capture the download/)
+})

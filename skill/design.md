@@ -33,6 +33,8 @@ Design the phone in its own right. Give each page a clear purpose. Read the page
     magpie review :5173 --flow steps.json --mobile --full --track result=.print
     [{"route":"/"},{"route":"/shop","capture":false},{"click":".buy","capture":false},{"route":"/bag","label":"Full"}]
 
+For a local image export, add {"download":".save"} to the flow. Open downloads to compare the page and the file.
+
 Put the opening beside the populated result. Change one detail and look again. Where did the work lose something worth keeping? Fix that first. Show what a warning costs the visitor before acting on it.
 
     magpie review :5173 --flow steps.json --mobile --cut .promo --try closer.css --fields board,edits.board

@@ -15,12 +15,13 @@ import {labels,omissions,unnamedLinks} from './content.js'
 
 function plan(url,steps) {
   if(!Array.isArray(steps)||!steps.length||steps.length>24)throw Error('Choose 1–24 steps.')
-  const names=['route','click','hover','fill','select']
+  const names=['route','click','hover','fill','select','download']
   const prepared=steps.map((s,i)=>{
     const keys=names.filter(k=>typeof s?.[k]==='string' && s[k].trim())
     if(keys.length!==1 || Object.keys(s).some(k=>![...keys,'label','value','capture','expect'].includes(k)) ||
        (s.capture!==undefined&&typeof s.capture!=='boolean'))throw Error('Use one action per step, with optional label and capture.')
     const [action]=keys, arg=s[action]
+    if(action==='download'&&s.capture===false)throw Error('Capture the download step to inspect the export.')
     if(['fill','select'].includes(action)&&typeof s.value!=='string') throw Error('Give '+action+' a string value.')
     if(action==='route') {
       const dest=new URL(arg,url)
@@ -104,9 +105,10 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
   const height=width<=500?844:900
   const limit=Math.min(12000,Math.floor(12000000/width))
   const phone=!!mobile&&width<768
+  const handoff=steps.some(s=>s.action==='download')?await import('./handoff.js'):null
   const localFile=url.protocol==='file:',origin=localFile?fixtureOrigin:url.origin
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:theme,
-    isMobile:phone,hasTouch:phone,serviceWorkers:'block',acceptDownloads:false,reducedMotion:live?'no-preference':'reduce'})
+    isMobile:phone,hasTouch:phone,serviceWorkers:'block',acceptDownloads:!!handoff,reducedMotion:live?'no-preference':'reduce'})
   try {
     await prepareViewport(page)
     page.setDefaultTimeout(7000)
@@ -142,11 +144,14 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
     const read=panel?null:`(${readFrame})(${extract},${inspect},${checkLabels?labels:null})`
     for(const [i,{action,arg,show,value,expect,label}] of steps.entries()) {
       try {
+        let delivery
         if(action==='route')await load(new URL(arg,url).href)
         else {
           const item=page.locator(arg)
-          if(action==='click'){
-            await (phone?item.tap():item.click())
+          if(action==='click'||action==='download'){
+            const click=()=>phone?item.tap():item.click()
+            if(action==='download')delivery=await handoff.receive(page,click,origin)
+            else await click()
             if(phone&&!live)tapUntil=performance.now()+210
           }
           if(action==='hover')await item.hover()
@@ -180,6 +185,7 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           // navigation checks and readiness, but skip unused measurements,
           // duplicate screenshots, per-site reports and contact sheets.
           if(panel){
+            if(delivery)return {image:await handoff.fit(delivery.png,width,height),issues:[],ready}
             const shot=await panelImage(page,viewport,{full,phone,width,height})
             return {...shot,ready}
           }
@@ -231,6 +237,12 @@ async function run(browser,url,steps,width,{theme='light',waitMs,live,mobile,css
           for(const issue of problems)frames.push(width+'px, step '+(i+1)+' · '+issue)
           problems.clear()
           continue
+        }
+        if(delivery){
+          const {png,...info}=delivery
+          const image=join(dir,width+'-'+(i+1)+'-export.png')
+          await save(image,png)
+          extra.download={...info,image}
         }
         if(frozen)Object.assign(frozen,{image,path:file})
         if(captured.framing) {
@@ -386,6 +398,8 @@ export async function journey(lib,options,{browser}) {
   const sources=rows[0].map(({label},i)=>({id:label,views:rows.map(row=>row[i].view)}))
   const tiles=[...studies,...rows[0].map((_,i)=>rows.map(row=>row[i].tile))]
   const pictures=await board(browser,tiles,dir)
+  if(steps.some(s=>s.action==='download'))
+    pictures.downloads=await (await import('./handoff.js')).outputs(rows,dir)
   if(options.editPlan){
     const {finishProof}=await import('./proof.js')
     const edits=runs[0].alternatives.map((_,i)=>runs.map(r=>r.alternatives[i]))
