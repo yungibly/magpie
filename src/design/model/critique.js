@@ -33,6 +33,11 @@ export function critique(views) {
     for(const c of v.checks) for(const f of c.findings) {
       if(c.regressions.includes(f))continue
       if(v.source&&f.at&&(f.at[1]>=v.height||f.at[1]+f.at[3]<=0||f.at[0]>=v.width))continue
+      if(f.kind==='img-stretched'){
+        add(5,f.kind,f.el||xy(f.at),c.name+' · the image box and natural proportions differ.',
+          'Compare the visible subject with its source. An SVG can preserve its shape inside that box.')
+        continue
+      }
       if(v.source&&f.kind==='text-overlap'){
         if(overlaps.has(c.name))continue
         overlaps.add(c.name)
@@ -96,7 +101,7 @@ export function describeReview(report){
     if(v.pageHeight>v.height&&!v.full&&!v.source)lines.push('Page continues to '+v.pageHeight+'px. Use review --full for the rest.')
   }
   lines.push('',report.limit)
-  for(const f of review) lines.push([f.width+'px',f.code,f.where].filter(Boolean).join(' · ')+'   '+f.why+' '+f.probe)
+  for(const f of review) lines.push([f.width+'px',f.code==='img-stretched'?'image fit':f.code,f.where].filter(Boolean).join(' · ')+'   '+f.why+' '+f.probe)
   if(more) lines.push(more+' more observations in the report.')
   if(memory) {
     lines.push('Previous decision · '+memory.goal+' ('+memory.status+')')

@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {privateBrowser} from '../src/core/browser.js'
+import {critique} from '../src/design/model/critique.js'
+import {describe} from '../src/design/direction.js'
 import {inspect} from '../src/design/fastshot.js'
 
 test('image stretch follows the painted content axes through padding and rotation',async t=>{
@@ -33,4 +35,26 @@ test('image stretch follows the painted content axes through padding and rotatio
   assert.deepEqual(stretched[0].from,[600,100])
   const bounds=await page.locator('#wide').boundingBox()
   assert.deepEqual(stretched[0].at,[bounds.x,bounds.y,bounds.width,bounds.height].map(Math.round))
+})
+
+test('a change of image proportions calls for a visual check, even with a large box mismatch',async t=>{
+  const browser=await privateBrowser()
+  t.after(()=>browser.close())
+  const page=await browser.newPage()
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><rect width="80" height="80"/></svg>'
+  await page.setContent('<img width="160" height="80" src="data:image/svg+xml,'+encodeURIComponent(svg)+'">')
+  const {findings}=await page.evaluate(inspect)
+  const img=page.locator('img')
+  const original=await img.screenshot()
+  await img.evaluate(el=>el.style.objectFit='contain')
+  assert.deepEqual(await img.screenshot(),original)
+  const f=findings.find(f=>f.kind==='img-stretched')
+  assert.ok(f)
+  const view={width:1280,findings:[f],warnings:[],pins:{},paint:{findings:[]},
+    checks:[{name:'original',findings:[f],regressions:[]}]}
+  const [item]=critique([view])
+  assert.match(item.probe,/SVG/)
+  const text=describe({format:'magpie/tour@1',board:'board.webp',sources:[{id:'Home',views:[view]}]})
+  assert.match(text,/image fit .*verify by eye/)
+  assert.doesNotMatch(text,/img-stretched/)
 })

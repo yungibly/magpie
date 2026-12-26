@@ -4,6 +4,7 @@ import {join} from 'node:path'
 import {readFile,writeFile,stat} from 'node:fs/promises'
 import {createServer} from 'node:http'
 import {once} from 'node:events'
+import {describe} from '../src/design/direction.js'
 import {invoke} from '../src/commands/batch.js'
 import {workbench} from './fixtures/explore/workbench.js'
 
@@ -29,6 +30,11 @@ test('full journeys keep the clicked viewport and collect entire pages in one vi
   await writeFile(css,'button{font-size:36px}')
   const review=await invoke(['review',url,'--mobile','--widths','390','--flow',path,'--full',
     '--trace','--edit','--cut','button','--try',css],store)
+  const text=describe(review)
+  assert.match(text,/390px touch/)
+  assert.match(text,/largest measured DOM text/)
+  assert.ok(text.includes(review.board)&&text.includes(review.pages))
+  assert.doesNotMatch(text,/\bquiet\b/)
   assert.equal(visits,1)
   assert.ok((await stat(review.pages)).isFile())
   assert.ok((await stat(review.map)).isFile())
@@ -63,6 +69,7 @@ test('full journeys keep the clicked viewport and collect entire pages in one vi
   const simple=await invoke(['review',url+'/short','--full','--cut','p','--widths','390'],store)
   const v=simple.sources[0].views[0]
   assert.equal(simple.pages,simple.board)
+  assert.equal(describe(simple).split(simple.board).length,2)
   assert.equal(simple.edits.rows[1].views[0].hidden,1)
   assert.equal(v.full,join(simple.fullDir,'390-1.png'))
   assert.deepEqual(await readFile(v.image),await readFile(v.full))

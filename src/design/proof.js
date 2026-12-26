@@ -212,7 +212,7 @@ export async function finishProof(lib,rows,options,visits) {
     })
     result.rows.push({label:row[0].label,kind:row[0].kind,views})
   }
-  result.limit='Visible DOM estimates. Layers and clipping can mislead. Cuts test alternatives, not utility.'
+  result.limit='Check the pictures. DOM counts miss drawn lettering and can include hidden layers.'
   await persist(path,result)
   return result
 }
@@ -220,13 +220,13 @@ export async function finishProof(lib,rows,options,visits) {
 export function describe(r) {
   const lines=[r.id+'   '+r.board]
   if(r.map)lines.push(r.map,r.key)
-  if(r.shifts)lines.push(...r.shifts.map(describeShift),'Contrast overlap measures placement on an 8×8 grid. Check the pictures for subject, intent and reading order.')
   if(r.note)lines.push(r.note)
+  const size=v=>v.width+'px'+(v.phone?' touch':'')
+  lines.push([...new Set(r.rows.flatMap(row=>row.views.map(size)))].join(' · '))
   for(const row of r.rows) {
     lines.push(row.label)
     for(const v of row.views) {
-      const info=[v.width+'px'+(v.phone?' touch':''),...(v.display?[v.display+'px display',v.chars+' chars',v.sizes+' sizes']:[]),v.rules+' borders/shadows']
-      if(v.controls!=null)info.push(v.controls+' controls')
+      const info=[]
       if(v.unchanged)info.push('unchanged')
       if(v.hidden)info.push('hide '+v.hidden+' ('+v.removed.join(', ')+')')
       if(v.matched>v.hidden)info.push(v.matched-v.hidden+' matched outside the visible view')
@@ -236,8 +236,9 @@ export function describe(r) {
       if(v.moved)info.push(v.moved.at+' top '+v.moved.from+'→'+v.moved.to+'px')
       if(v.heightChange)info.push('page '+(v.heightChange>0?'+':'')+v.heightChange+'px')
       if(row.kind==='draft')for(const d of v.destinations.slice(0,2))info.push(d.count+' links to the same destination ('+d.at.join(', ')+')')
-      lines.push('  '+info.join(' · '),...v.warnings.map(s=>'  ! '+s))
+      if(info.length||v.warnings.length)lines.push('  '+[size(v),...info].join(' · '),...v.warnings.map(s=>'  ! '+s))
     }
   }
+  if(r.shifts)lines.push('Contrast on an 8×8 grid. Check subject and reading order by eye.',...r.shifts.map(describeShift))
   return [...lines,r.limit,r.path].join('\n')
 }

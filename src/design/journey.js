@@ -446,7 +446,7 @@ export async function journey(lib,options,{browser}) {
     const views=row.map(s=>s.view), w=views[0].width
     const sizes=views.map(v=>v.type?.px??'–')
     const air=views.map(v=>v.layout.quiet)
-    observations.push(w+'px · largest type '+sizes.join(' → ')+' · low-detail area (%) '+air.join(' → '))
+    observations.push(w+'px · largest measured DOM text (px) '+sizes.join(' → ')+' · low-detail area (%) '+air.join(' → '))
     if(new Set(views.map(v=>v.route)).size>1 && new Set(views.map(v=>v.title)).size===1)
       observations.push(w+'px · different routes share one document title. Check how a visitor tells them apart.')
   }
