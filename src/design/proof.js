@@ -50,7 +50,7 @@ export function planProof(args,options,sizes) {
 
 // Let new fonts, responsive images and lazy media settle after reflow. A
 // paused page clock must never hold the caller indefinitely.
-async function ready(page) {
+export async function waitForProof(page) {
   let timeout
   try {
     return await Promise.race([
@@ -159,7 +159,7 @@ export async function captureProof(page,width,plan,options,draft,errors,frozen) 
       frames.push({...base,...item,view:{...view,...effect,unchanged:true,heightChange:0,gained:0}})
       continue
     }
-    const settled=await ready(page)
+    const settled=await waitForProof(page)
     if (new URL(page.url()).origin!==origin) throw Error('The target left the local site.')
     const {boxes,visibleWidth,...view}=options.quick?{}:await probe.evaluate((p,b)=>p.read(b),first)
     const reuse=first&&frozen

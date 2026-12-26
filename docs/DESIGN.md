@@ -370,6 +370,16 @@ magpie review :5173 :5174 :5175 --flow seats.json --mobile --full \
   --goal "Choose a date and seats" --panel 3
 ```
 
+To settle a disagreement over a change, give the same final state to each treatment. Magpie makes one visit per width and sends only that state for review. You can also use a single sketch file without steps.
+
+```sh
+magpie review :5173 --flow seats.json --mobile --full \
+  --cut .extra-summary --try 'larger=.total { font-size: 1.5rem }' \
+  --goal "Check the date, seats and price before buying" --panel 3
+```
+
+Use up to two edits in total. Both start from the original. The same action happens once, even if it changes the document. Each review folder conceals which treatment is the original. Capture the final step and omit downloads for this comparison. Keep the flow and CSS for your own use. The decision names the original, each numbered cut and each CSS trial by name. Inspect a losing treatment for a useful detail before discarding it.
+
 Before a server exists, try `magpie review a.html b.html --panel 3 --goal "Choose a print"`. You can include a third sketch. Local HTML files load with their sibling assets and support a single opening view per width.
 
 Without `--flow` or `--route`, a live panel of multiple entries treats them as sketches. It asks which idea deserves a design pass and then which execution works today. Reviewers can choose the same design, different designs or a tie. Each names a relationship to keep. Set `develop.test` to null to leave it as drawn, or propose a change with a clear benefit for the visitor. A deliberate overlap can give an illustration depth. Compare what the visitor sees with the boxes the browser measures.
